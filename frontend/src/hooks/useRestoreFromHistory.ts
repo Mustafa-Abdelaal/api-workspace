@@ -5,7 +5,7 @@ import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { buildHistoryRestore } from '@/lib/historyRestore'
-import { describeRequestChanges, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { describeRequestChanges, snapshotBodyMode, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { interpolate } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { WorkspaceTab } from '@/lib/store'
@@ -66,6 +66,7 @@ export function useRestoreFromHistory({
       bodyMode: textBodyMode(state.bodyModes[tab.id] ?? 'form'),
       formRows: state.formRows[tab.id] ?? EMPTY,
       urlencodedRows: state.urlencodedRows[tab.id] ?? EMPTY,
+      multipartRows: state.multipartRows[tab.id] ?? EMPTY,
     }
 
     const restore = buildHistoryRestore({
@@ -92,13 +93,16 @@ export function useRestoreFromHistory({
       pathParams: current.pathParams,
       queryParams: current.queryParams,
       headers: current.headers,
-      bodyMode: current.bodyMode,
+      // The tab's own mode, so a switch from Form-data to a text body (or back) is a Body mode line.
+      bodyMode: snapshotBodyMode(state.bodyModes[tab.id] ?? 'form'),
       body: current.body,
       formRows: current.formRows,
       urlencodedRows: current.urlencodedRows,
+      multipartRows: current.multipartRows.filter((r) => r.kind !== 'binary'),
     }
-    // An unrecognised recorded method keeps the tab's own (restore.method is null then).
-    const lines = describeRequestChanges(before, { ...restore, method: restore.method ?? before.method }, kept)
+    // An unrecognised recorded method keeps the tab's own (restore.method is null then); a restore with no
+    // Form-data rows of its own leaves the tab's.
+    const lines = describeRequestChanges(before, { ...restore, method: restore.method ?? before.method, multipartRows: restore.multipartRows ?? before.multipartRows }, kept)
 
     restoreDraftFromHistory(tab.id, restore)
     // A restore that changed anything makes the tab unsaved, so the returning Run view's

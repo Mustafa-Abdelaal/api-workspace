@@ -38,6 +38,7 @@ function undoRows<T extends { id: string; key: string; enabled: boolean }>(
   baseline: T[],
   line: RequestChangeLine,
   insensitive: boolean,
+  keepRowId = true,
 ): T[] {
   const now = enabledPositionsOf(current, line.key, insensitive)
   const was = enabledPositionsOf(baseline, line.key, insensitive)
@@ -45,14 +46,14 @@ function undoRows<T extends { id: string; key: string; enabled: boolean }>(
   if (line.kind === 'changed') {
     const recorded = baseline[was[line.index]]
     if (!recorded) return current
-    return current.map((row, position) => (position === now[line.index] ? { ...recorded, id: row.id } : row))
+    return current.map((row, position) => (position === now[line.index] ? { ...recorded, id: keepRowId ? row.id : recorded.id } : row))
   }
   const recorded = baseline[was[line.index]]
   if (!recorded) return current
   // A line the user turned off comes back by turning that row on and restoring it, not as a second row of the same name.
   const norm = (k: string) => (insensitive ? normalizeHeaderKey(k) : k)
   const off = current.findIndex((row) => !row.enabled && norm(row.key) === norm(line.key))
-  if (off !== -1) return current.map((row, position) => (position === off ? { ...recorded, id: row.id } : row))
+  if (off !== -1) return current.map((row, position) => (position === off ? { ...recorded, id: keepRowId ? row.id : recorded.id } : row))
   return [...current, { ...recorded, id: crypto.randomUUID() }]
 }
 
@@ -88,9 +89,11 @@ export function undoRequestChange(current: RequestSnapshot, baseline: RequestSna
       return { headers: undoRows(current.headers, baseline.headers, line, true) }
     case 'bodyMode':
       // The mode's own contents come back with it, so the body reads as recorded in that mode.
-      return { bodyMode: baseline.bodyMode, body: baseline.body, formRows: baseline.formRows, urlencodedRows: baseline.urlencodedRows }
+      return { bodyMode: baseline.bodyMode, body: baseline.body, formRows: baseline.formRows, urlencodedRows: baseline.urlencodedRows, multipartRows: baseline.multipartRows }
     case 'body':
       if (current.bodyMode === 'raw') return { body: baseline.body }
+      // A File row comes back under the recording's own id, so a file picked since is not sent under the recorded name.
+      if (current.bodyMode === 'multipart') return { multipartRows: undoRows(current.multipartRows, baseline.multipartRows, line, false, false) }
       if (current.bodyMode === 'form') return { formRows: undoRows(current.formRows, baseline.formRows, line, false) }
       return { urlencodedRows: undoRows(current.urlencodedRows, baseline.urlencodedRows, line, false) }
   }

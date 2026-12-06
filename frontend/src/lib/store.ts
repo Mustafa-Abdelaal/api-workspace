@@ -1003,7 +1003,7 @@ interface RequestState {
 
   /** Writes back the request parts of one History-tab Undo (`undoRequestChange`): only the parts
    *  given change, and a missing draft is left alone. */
-  applyRequestPatch: (tabId: string, patch: Partial<Pick<RequestSnapshot, 'method' | 'url' | 'pathParams' | 'headers' | 'body' | 'bodyMode' | 'formRows' | 'urlencodedRows'>>) => void
+  applyRequestPatch: (tabId: string, patch: Partial<Pick<RequestSnapshot, 'method' | 'url' | 'pathParams' | 'headers' | 'body' | 'bodyMode' | 'formRows' | 'urlencodedRows' | 'multipartRows'>>) => void
 
   /** Unconditionally replace (or create) the draft for `tabId`. Used by CurlEditMode and Run Only. */
   replaceDraft: (tabId: string, draft: RequestDraft) => void
@@ -1775,7 +1775,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => {
       const draft = s.requestDrafts[tabId]
       if (!draft) return {}
-      const { pathParams, bodyMode, formRows, urlencodedRows, method, url, headers, body } = patch
+      const { pathParams, bodyMode, formRows, urlencodedRows, multipartRows, method, url, headers, body } = patch
       return {
         requestDrafts: {
           ...s.requestDrafts,
@@ -1791,6 +1791,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         ...(bodyMode !== undefined ? { bodyModes: { ...s.bodyModes, [tabId]: bodyMode } } : {}),
         ...(formRows !== undefined ? { formRows: { ...s.formRows, [tabId]: formRows } } : {}),
         ...(urlencodedRows !== undefined ? { urlencodedRows: { ...s.urlencodedRows, [tabId]: urlencodedRows } } : {}),
+        // The Binary body's file row shares this list but is not part of a Form-data change: Undo keeps it.
+        ...(multipartRows !== undefined
+          ? { multipartRows: { ...s.multipartRows, [tabId]: [...multipartRows.filter((r) => r.kind !== 'binary'), ...(s.multipartRows[tabId] ?? []).filter((r) => r.kind === 'binary')] } }
+          : {}),
       }
     })
   },
@@ -2125,6 +2129,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       bodyModes: { ...bodyModes, [tabId]: restore.bodyMode },
       formRows: { ...formRows, [tabId]: restore.formRows },
       urlencodedRows: { ...urlencodedRows, [tabId]: restore.urlencodedRows },
+      // A Form-data recording's rows; any other restore leaves the tab's own Form-data rows alone.
+      ...(restore.multipartRows ? { multipartRows: { ...state.multipartRows, [tabId]: restore.multipartRows } } : {}),
     })
   },
 

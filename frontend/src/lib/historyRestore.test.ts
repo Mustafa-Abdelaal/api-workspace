@@ -427,3 +427,55 @@ describe('buildHistoryRestore — masked URL secrets (HIST-MASK-URL-SECRETS)', (
     expect(restore.url).toBe('{{baseUrl}}/keys/{{apiKey}}/usage?sig=v1-{{apiKey}}&page={{page}}')
   })
 })
+
+describe('buildHistoryRestore — a Form-data recording', () => {
+  const parts: NonNullable<JournalEntry['request']['multipart']> = [
+    { name: 'title', kind: 'text', value: 'Hello' },
+    { name: 'avatar', kind: 'file', fileId: 'f1', fileName: 'me.png', size: 12 },
+  ]
+
+  it('restores as Form-data rows (files to choose again), with no body text', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: null, multipart: parts }) }))
+    expect(restore.bodyMode).toBe('multipart')
+    expect(restore.body).toBe('')
+    expect(restore.multipartRows?.map((r) => [r.key, r.kind, r.kind === 'file' ? r.fileName : r.value])).toEqual([['title', 'text', 'Hello'], ['avatar', 'file', 'me.png']])
+  })
+
+  it('adds no Content-Type row for the recorded multipart header', () => {
+    const entry = makeEntry({ body: null, multipart: parts, headers: { 'Content-Type': 'multipart/form-data; boundary=xyz', 'X-Trace': 'a' } })
+    const restore = buildHistoryRestore(makeInput({ entry }))
+    expect(restore.headers.map((h) => h.key)).toEqual(['X-Trace'])
+  })
+
+  it("keeps the tab's own value where the recording holds a masked one, and its picked file", () => {
+    const own = [
+      { id: 'own-pw', key: 'password', value: '{{token}}', enabled: true, kind: 'text' as const },
+      { id: 'own-file', key: 'avatar', value: '', enabled: true, kind: 'file' as const, fileName: 'me.png', fileSize: 12 },
+    ]
+    const entry = makeEntry({
+      body: null,
+      multipart: [{ name: 'password', kind: 'text', value: '[redacted]' }, parts[1]],
+    })
+    const restore = buildHistoryRestore(makeInput({ entry }, { multipartRows: own }))
+    expect(restore.multipartRows?.map((r) => r.id)).toEqual(['own-pw', 'own-file'])
+    expect(restore.kept).toEqual([{ location: 'body', name: 'password', keptBy: 'own-value' }])
+  })
+
+  it('gives two recorded fields with one name two separate rows, each matching one own row', () => {
+    const own = [
+      { id: 'A', key: 'tags', value: 'red', enabled: true, kind: 'text' as const },
+      { id: 'B', key: 'tags', value: 'blue', enabled: true, kind: 'text' as const },
+    ]
+    const entry = makeEntry({
+      body: null,
+      multipart: [{ name: 'tags', kind: 'text', value: 'red' }, { name: 'tags', kind: 'text', value: 'blue' }],
+    })
+    const restore = buildHistoryRestore(makeInput({ entry }, { multipartRows: own }))
+    expect(restore.multipartRows?.map((r) => r.id)).toEqual(['A', 'B'])
+  })
+
+  it('leaves multipartRows unset for any other body', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'plain text' }) }))
+    expect(restore.multipartRows).toBeUndefined()
+  })
+})

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { historyTabId, buildHistoryDraftSeed, buildHistoryBaseline, requestSnapshotOf, recordedFacts, sentAgainOf } from './historyTab'
 import { describeRequestChanges } from './requestChanges'
+import { parseMultipartRows } from './multipartBody'
 import type { JournalEntry } from '@/types/execution'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
@@ -159,6 +160,35 @@ describe('sentAgainOf after a Send from the tab', () => {
   })
 })
 
+describe('a Form-data recording', () => {
+  const plain = makeEntry()
+  const multipart: JournalEntry = {
+    ...plain,
+    request: {
+      ...plain.request,
+      body: null,
+      multipart: [
+        { name: 'title', kind: 'text', value: 'Hello' },
+        { name: 'avatar', kind: 'file', fileId: 'f1', fileName: 'me.png', size: 12 },
+      ],
+    },
+  }
+
+  it('opens as Form-data rows with the file name and no file', () => {
+    const seed = buildHistoryDraftSeed(multipart)
+    expect(seed.bodyMode).toBe('multipart')
+    expect(parseMultipartRows(seed.body)?.map((r) => [r.key, r.kind, r.fileName ?? r.value])).toEqual([['title', 'text', 'Hello'], ['avatar', 'file', 'me.png']])
+  })
+
+  it('is its own baseline: an untouched tab has no changes, a retyped field does', () => {
+    const baseline = buildHistoryBaseline(multipart)
+    expect(baseline.bodyMode).toBe('multipart')
+    expect(baseline.multipartRows.map((r) => r.key)).toEqual(['title', 'avatar'])
+    const edited = { ...baseline, multipartRows: baseline.multipartRows.map((r) => (r.key === 'title' ? { ...r, value: 'Bye' } : r)) }
+    expect(describeRequestChanges(baseline, edited, []).map((l) => l.label)).toEqual(['Body field title'])
+  })
+})
+
 describe('buildHistoryBaseline', () => {
   it('equals the request a freshly opened tab holds, so an untouched tab has no changes', () => {
     const entry = makeEntry()
@@ -173,6 +203,7 @@ describe('buildHistoryBaseline', () => {
       body: seed.body ?? '',
       formRows: baseline.formRows,
       urlencodedRows: baseline.urlencodedRows,
+      multipartRows: baseline.multipartRows,
     })
     expect(describeRequestChanges(baseline, opened, [])).toEqual([])
     expect(baseline.queryParams).toEqual([{ key: 'page', value: '2', enabled: true }])

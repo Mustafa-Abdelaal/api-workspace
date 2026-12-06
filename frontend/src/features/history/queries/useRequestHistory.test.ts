@@ -14,7 +14,7 @@ import {
 const API = 'http://localhost:8000/api'
 const ENDPOINT_ID = '01JRTEST000000ENDPOINT0A'
 
-function makeServerEntry(overrides: Partial<{ id: string; url: string; response_status_code: number }> = {}) {
+function makeServerEntry(overrides: Partial<{ id: string; url: string; response_status_code: number; request_body: string | null; request_headers: Record<string, string> }> = {}) {
   return {
     id: 'hist-1',
     endpoint_id: ENDPOINT_ID,
@@ -73,6 +73,56 @@ describe('useRequestHistoryList', () => {
         },
       },
     ])
+  })
+
+  it('turns a recorded Form-data send into parts, with no body text', async () => {
+    const recorded = JSON.stringify([
+      { key: 'title', type: 'text', value: 'Hello' },
+      { key: 'avatar', type: 'file', file_name: 'me.png', size: 12 },
+    ])
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ request_body: recorded })] }),
+      ),
+    )
+
+    const { result } = renderHookWithProviders(() => useRequestHistoryList(ENDPOINT_ID))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const request = result.current.data?.[0].request
+    expect(request?.body).toBeNull()
+    expect(request?.multipart).toHaveLength(2)
+    expect(request?.multipart?.[0]).toEqual({ name: 'title', kind: 'text', value: 'Hello' })
+    expect(request?.multipart?.[1]).toMatchObject({ name: 'avatar', kind: 'file', fileName: 'me.png', size: 12 })
+  })
+
+  it('keeps any other recorded body as text', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ request_body: '[1,2]' })] }),
+      ),
+    )
+
+    const { result } = renderHookWithProviders(() => useRequestHistoryList(ENDPOINT_ID))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.[0].request.body).toBe('[1,2]')
+    expect(result.current.data?.[0].request.multipart).toBeUndefined()
+  })
+
+  it('keeps a JSON body shaped like the parts list as text when its Content-Type says JSON', async () => {
+    const body = JSON.stringify([{ key: 'a', type: 'text', value: 'x' }])
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ request_body: body, request_headers: { 'content-type': 'application/json' } })] }),
+      ),
+    )
+
+    const { result } = renderHookWithProviders(() => useRequestHistoryList(ENDPOINT_ID))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.[0].request.body).toBe(body)
+    expect(result.current.data?.[0].request.multipart).toBeUndefined()
   })
 
   it('is disabled (fires no request) when endpointId is null', () => {

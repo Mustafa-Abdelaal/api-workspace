@@ -1,11 +1,12 @@
 import { useCallback, useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { requestSnapshotOf } from '@/lib/historyTab'
-import { describeRequestChanges, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { describeRequestChanges, snapshotBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { undoRequestChange } from '@/lib/requestUndo'
-import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 
 const NO_ROWS: FormBodyRow[] = []
+const NO_MULTIPART_ROWS: MultipartRow[] = []
 const NO_HEADERS: RequestHeader[] = []
 const NO_PATH_VALUES: Record<string, string> = {}
 const NO_LINES: RequestChangeLine[] = []
@@ -22,6 +23,7 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? NO_ROWS)
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? NO_ROWS)
+  const multipartRows = useUIStore((s) => s.multipartRows[tabId] ?? NO_MULTIPART_ROWS)
   const pathParams = useUIStore((s) => s.pathParamDrafts[tabId] ?? NO_PATH_VALUES)
   const applyRequestPatch = useUIStore((s) => s.applyRequestPatch)
 
@@ -31,12 +33,13 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
       url: draft.url,
       pathParams,
       headers: draft.headers ?? NO_HEADERS,
-      bodyMode: textBodyMode(bodyMode),
+      bodyMode: snapshotBodyMode(bodyMode),
       body: draft.body,
       formRows,
       urlencodedRows,
+      multipartRows: multipartRows.filter((r) => r.kind !== 'binary'),
     }),
-    [draft, pathParams, bodyMode, formRows, urlencodedRows],
+    [draft, pathParams, bodyMode, formRows, urlencodedRows, multipartRows],
   )
   // Send ignores a row with no name, so a row just added and not yet named is not a change. Only the
   // comparison drops them: Undo works on the tab's own rows and leaves them in place.
@@ -45,7 +48,7 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
     const named = <T extends { key: string }>(rows: T[]) => rows.filter((row) => row.key.trim() !== '')
     const differences = describeRequestChanges(
       baseline,
-      { ...current, headers: named(current.headers), formRows: named(current.formRows), urlencodedRows: named(current.urlencodedRows) },
+      { ...current, headers: named(current.headers), formRows: named(current.formRows), urlencodedRows: named(current.urlencodedRows), multipartRows: named(current.multipartRows) },
       [],
     )
     return kept.length > 0 ? [...differences, ...kept] : differences
@@ -68,6 +71,7 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
       body: baseline.body,
       formRows: baseline.formRows,
       urlencodedRows: baseline.urlencodedRows,
+      multipartRows: baseline.multipartRows,
     })
   }, [baseline, applyRequestPatch, tabId])
 

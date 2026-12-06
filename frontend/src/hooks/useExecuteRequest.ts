@@ -10,6 +10,7 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { rawQueryPairs } from '@/lib/historyRestore'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
+import type { ExecutionRequest } from '@/types/execution'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
 import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, maskSentCredentialEchoes, maskRetypedUrlSegments, redactSharedRequestBody, redactSharedResponseBody, redactSharedUrl, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
@@ -589,9 +590,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     // A History tab's body fields the recording held as `[redacted]` are masked again in the History row, and
     // the values typed over them are masked wherever the shared copies hold them, Save as Example's too (SEC-03).
-    const retypedBody = (sentBody: string | null) => maskRetypedBodyFields(recordedMasked?.request.body ?? null, sentBody)
+    // A Form-data send keeps its parts in `multipart`, not `body`, so both sides are compared as the parts' JSON list.
+    const recordedText = recordedMasked?.request.multipart
+      ? recordedMultipartBody(recordedMasked.request.multipart)
+      : recordedMasked?.request.body ?? null
+    const retypedBody = (sent: ExecutionRequest) => maskRetypedBodyFields(recordedText, sent.multipart ? recordedMultipartBody(sent.multipart) : sent.body)
     let request = built.request
-    let retyped = retypedBody(request.body)
+    let retyped = retypedBody(request)
     let bodySecrets = [...built.bodySecretValues, ...retyped.replaced]
     let urlSecrets = [...built.urlSecretValues]
     let urlVariables = built.urlVariableValues
@@ -644,7 +649,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          retyped = retypedBody(request.body)
+          retyped = retypedBody(request)
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
@@ -658,7 +663,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          retyped = retypedBody(request.body)
+          retyped = retypedBody(request)
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
@@ -724,7 +729,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         request_headers: shared.headers,
         // A History tab's body field the recording held as `[redacted]` is masked again, whatever its name.
         // A Form-data send has no text body: its parts are recorded as a list (files by name and size).
-        request_body: redactSharedRequestBody(request.binary ? recordedBinaryBody(request.binary) : request.multipart ? recordedMultipartBody(request.multipart) : retyped.body, [...bodySecrets, ...sentValues]),
+        request_body: redactSharedRequestBody(request.binary ? recordedBinaryBody(request.binary) : retyped.body, [...bodySecrets, ...sentValues]),
         response_status_code: result.response.status,
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
         response_body: redactSharedResponseBody(maskEchoedValues(result.response.body, retyped.replaced), [...sentValues, ...bodySecrets]),

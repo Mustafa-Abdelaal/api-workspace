@@ -2,9 +2,10 @@ import { HTTP_METHODS } from '@/lib/constants'
 import { rawQueryPairs } from '@/lib/historyRestore'
 import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { parseFormBody } from '@/lib/parseCurl'
-import { textBodyMode, type RequestSnapshot } from '@/lib/requestChanges'
+import { snapshotBodyMode, type RequestSnapshot } from '@/lib/requestChanges'
+import { parseMultipartRows, partsToMultipartRows, serializeMultipartRows } from '@/lib/multipartBody'
 import type { DraftSeedDefaults } from '@/lib/store'
-import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { JournalEntry } from '@/types/execution'
 
@@ -32,7 +33,8 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
     .map((p) => ({ key: p.key, value: p.value, enabled: true }))
 
   const contentType = recordedHeaders.find((h) => h.key.toLowerCase() === 'content-type')?.value ?? ''
-  const bodyMode = contentType.includes('x-www-form-urlencoded') ? 'urlencoded' : defaultBodyMode(entry.request.body ?? '')
+  const parts = entry.request.multipart
+  const bodyMode = parts ? 'multipart' : contentType.includes('x-www-form-urlencoded') ? 'urlencoded' : defaultBodyMode(entry.request.body ?? '')
 
   const method = entry.method.toUpperCase()
   const validMethod = HTTP_METHODS.includes(method as HttpMethod) ? (method as HttpMethod) : 'GET'
@@ -47,7 +49,8 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
     // form opens on, so that choice never falls back to the endpoint's own auth.
     authType: 'bearer',
     authConfig: { type: 'bearer' },
-    body: entry.request.body ?? '',
+    // A Form-data send opens as Form-data rows (the seed reads its saved body as the rows).
+    body: parts ? serializeMultipartRows(partsToMultipartRows(parts)) : entry.request.body ?? '',
     bodyMode,
     chainRules: [],
   }
@@ -61,10 +64,11 @@ export function requestSnapshotOf(parts: {
   url: string
   pathParams: Record<string, string>
   headers: RequestHeader[]
-  bodyMode: 'form' | 'raw' | 'urlencoded'
+  bodyMode: RequestSnapshot['bodyMode']
   body: string
   formRows: FormBodyRow[]
   urlencodedRows: FormBodyRow[]
+  multipartRows: MultipartRow[]
 }): RequestSnapshot {
   const { query } = splitUrl(parts.url)
   return {
@@ -83,12 +87,13 @@ export function buildHistoryBaseline(entry: JournalEntry): RequestSnapshot {
     url: seed.url,
     pathParams: {},
     headers: seed.headers ?? [],
-    bodyMode: textBodyMode(bodyMode),
+    bodyMode: snapshotBodyMode(bodyMode),
     body,
     formRows: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [],
     urlencodedRows: bodyMode === 'urlencoded' && body.trim()
       ? parseFormBody(body).filter((p) => p.key).map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
       : [],
+    multipartRows: bodyMode === 'multipart' ? parseMultipartRows(body) ?? [] : [],
   })
 }
 

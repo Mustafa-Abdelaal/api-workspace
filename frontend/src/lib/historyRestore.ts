@@ -5,7 +5,8 @@ import { holdsMaskedValue, redactSharedRequestBody, redactSharedUrl, secretVaria
 import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
-import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
+import { partsToMultipartRows } from '@/lib/multipartBody'
 import type { JournalEntry } from '@/types/execution'
 import type { KeptHiddenValue } from './requestChanges'
 
@@ -31,7 +32,7 @@ import type { KeptHiddenValue } from './requestChanges'
  * - keeps the tab's body mode (Form/Urlencoded rows) when the recorded body fits it.
  */
 
-export type RestoreBodyMode = 'form' | 'raw' | 'urlencoded'
+export type RestoreBodyMode = 'form' | 'raw' | 'urlencoded' | 'multipart'
 
 export interface HistoryRestoreInput {
   entry: JournalEntry
@@ -46,6 +47,8 @@ export interface HistoryRestoreInput {
     bodyMode: RestoreBodyMode
     formRows: FormBodyRow[]
     urlencodedRows: FormBodyRow[]
+    /** The tab's Form-data rows, read when the recording is a Form-data send. */
+    multipartRows?: MultipartRow[]
   }
   /** Header names the request builder adds on its own: project defaults and auth. */
   injectedHeaderKeys: string[]
@@ -72,6 +75,9 @@ export interface HistoryRestore {
   bodyMode: RestoreBodyMode
   formRows: FormBodyRow[]
   urlencodedRows: FormBodyRow[]
+  /** The Form-data rows of a recorded Form-data send (`bodyMode` is `multipart`); absent for any other body,
+   *  which leaves the tab's own Form-data rows alone. */
+  multipartRows?: MultipartRow[]
   /** False when the recorded URL didn't match any path template — the current path is
    *  kept and the caller should say so. */
   pathMatched: boolean
@@ -249,7 +255,30 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   const disabledUrlencodedRows = current.urlencodedRows.filter((r) => !r.enabled)
   let formRows: FormBodyRow[] = disabledFormRows
   let urlencodedRows: FormBodyRow[] = disabledUrlencodedRows
-  if (recordedBody) {
+  let multipartRows: MultipartRow[] | undefined
+  const recordedParts = entry.request.multipart
+  if (recordedParts && recordedParts.length > 0) {
+    // A Form-data send comes back as Form-data rows, never as text. Disabled rows were never recorded.
+    bodyMode = 'multipart'
+    const own = current.multipartRows ?? []
+    // Each of the tab's own rows is used for one recorded field at most, so two fields with one name keep two ids.
+    const spare = own.filter((r) => r.enabled)
+    multipartRows = [
+      ...partsToMultipartRows(recordedParts).map((row) => {
+        const at = spare.findIndex((r) => r.kind === row.kind && r.key === row.key && (row.kind === 'file' ? (r.fileName ?? '') === (row.fileName ?? '') : true))
+        const existing = at === -1 ? undefined : spare.splice(at, 1)[0]
+        // A masked credential was never stored — the user's own row (its `{{password}}`) is the best we have.
+        if (existing && row.kind === 'text' && holdsMaskedValue(row.value)) {
+          kept.push({ location: 'body', name: row.key, keptBy: 'own-value' })
+          return existing
+        }
+        // The same file as the tab's own row stays picked (same id); a text value keeps its `{{template}}`.
+        if (existing && row.kind === 'file') return { ...row, id: existing.id, fileSize: existing.fileSize ?? row.fileSize }
+        return existing ? { ...row, value: keepTemplate(existing.value, row.value), id: existing.id } : row
+      }),
+      ...own.filter((r) => !r.enabled || r.kind === 'binary'),
+    ]
+  } else if (recordedBody) {
     if (bodyMode === 'form') {
       let parsed: unknown = null
       try { parsed = JSON.parse(recordedBody) } catch { /* not JSON */ }
@@ -331,7 +360,9 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     }
     if (!existing) {
       if (input.injectedHeaderKeys.some((k) => sameKey(k, key))) continue
-      if (sameKey(key, 'content-type') && value === defaultContentType(bodyMode)) continue
+      // A Form-data send's Content-Type carries its boundary, which Send makes again: never a row.
+      const isDefaultContentType = bodyMode === 'multipart' ? value.toLowerCase().startsWith('multipart/form-data') : value === defaultContentType(bodyMode)
+      if (sameKey(key, 'content-type') && isDefaultContentType) continue
     }
     headers.push({
       id: existing?.id ?? crypto.randomUUID(),
@@ -353,6 +384,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     bodyMode,
     formRows,
     urlencodedRows,
+    ...(multipartRows ? { multipartRows } : {}),
     pathMatched,
     pathVariablesChanged,
     kept,

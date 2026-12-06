@@ -1371,6 +1371,24 @@ describe('baseUrlDisabled', () => {
   })
 })
 
+describe('useUIStore.applyRequestPatch — Form-data rows', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it("writes the Form-data rows and keeps the tab's Binary file row", () => {
+    const binary = { id: 'bin', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'a.zip' }
+    useUIStore.setState({
+      requestDrafts: { 'ep-1': { method: 'POST', url: 'https://api.test/x', headers: [], body: '' } },
+      multipartRows: { 'ep-1': [{ id: 'old', key: 'a', value: '1', enabled: true, kind: 'text' }, binary] },
+    })
+
+    useUIStore.getState().applyRequestPatch('ep-1', { multipartRows: [{ id: 'new', key: 'a', value: '0', enabled: true, kind: 'text' }] })
+
+    expect(useUIStore.getState().multipartRows['ep-1'].map((r) => r.id)).toEqual(['new', 'bin'])
+  })
+})
+
 // Per-project "last viewed" timestamp for the Contract Health tab — lets
 // ContractHealthTab flag rows whose lastModifiedAt is newer than the last time this
 // user opened the tab, with no new backend persistence (2026-08-22 UX audit

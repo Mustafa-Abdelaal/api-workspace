@@ -27,6 +27,15 @@ describe('redactedPlaceholderFields', () => {
     ])
   })
 
+  it('names Form-data text fields still holding the placeholder, not file parts', () => {
+    const multipart = [
+      { name: 'username', kind: 'text' as const, value: 'me' },
+      { name: 'password', kind: 'text' as const, value: '[redacted]' },
+      { name: 'avatar', kind: 'file' as const, fileId: 'f1', fileName: '[redacted].png', size: 3 },
+    ]
+    expect(redactedPlaceholderFields(request({ multipart }))).toEqual([{ name: 'password', location: 'body' }])
+  })
+
   it('names the whole body when it is text', () => {
     expect(redactedPlaceholderFields(request({ body: 'secret is [redacted] here' }))).toEqual([{ name: 'body', location: 'body' }])
   })

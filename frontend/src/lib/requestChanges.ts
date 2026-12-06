@@ -1,7 +1,7 @@
 import { holdsMaskedValue } from '@/lib/scenarioRunRedaction'
 import { looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
 import type { QueryParamRow } from '@/types/endpoint'
-import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 
 /** A tab's request reduced to the fields the History load note compares. */
 export interface RequestSnapshot {
@@ -11,10 +11,12 @@ export interface RequestSnapshot {
   pathParams: Record<string, string>
   queryParams: QueryParamRow[]
   headers: RequestHeader[]
-  bodyMode: 'form' | 'raw' | 'urlencoded'
+  bodyMode: 'form' | 'raw' | 'urlencoded' | 'multipart'
   body: string
   formRows: FormBodyRow[]
   urlencodedRows: FormBodyRow[]
+  /** The Form-data rows (never the Binary row); compared only while `bodyMode` is `multipart`. */
+  multipartRows: MultipartRow[]
 }
 
 /** A recorded value the tab keeps instead of restoring — why it wasn't brought back. */
@@ -60,7 +62,17 @@ export function textBodyMode(mode: 'form' | 'raw' | 'urlencoded' | 'multipart' |
   return mode === 'multipart' || mode === 'binary' ? 'raw' : mode
 }
 
-const MODE_NAME: Record<'form' | 'raw' | 'urlencoded', string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded' }
+/** The mode a What changed comparison reads a tab in: Form-data has rows of its own, Binary is read as Raw. */
+export function snapshotBodyMode(mode: 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'): RequestSnapshot['bodyMode'] {
+  return mode === 'binary' ? 'raw' : mode
+}
+
+const MODE_NAME: Record<RequestSnapshot['bodyMode'], string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded', multipart: 'Form-data' }
+
+/** Form-data rows as comparable rows: a File row's value is its file name. */
+function multipartComparable(rows: MultipartRow[]): Array<{ key: string; value: string; enabled: boolean }> {
+  return rows.filter((r) => r.kind !== 'binary').map((r) => ({ key: r.key, value: r.kind === 'file' ? r.fileName ?? '' : r.value, enabled: r.enabled }))
+}
 
 /** Cuts any value over 60 characters to 57 plus an ellipsis. */
 function truncate(value: string): string {
@@ -243,6 +255,8 @@ export function describeRequestChanges(before: RequestSnapshot, after: RequestSn
         from: hidden !== null ? null : before.body, to: hidden !== null ? null : after.body, hidden,
       })
     }
+  } else if (before.bodyMode === 'multipart') {
+    lines.push(...changedLines(enabledRows(multipartComparable(before.multipartRows)), enabledRows(multipartComparable(after.multipartRows)), 'body', (key) => `Body field ${key}`))
   } else {
     const rows = before.bodyMode === 'form' ? before.formRows : before.urlencodedRows
     const afterRows = before.bodyMode === 'form' ? after.formRows : after.urlencodedRows

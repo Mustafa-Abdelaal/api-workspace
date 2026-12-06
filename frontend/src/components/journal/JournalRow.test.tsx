@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -416,5 +416,40 @@ describe('JournalRow — without fill keeps the request open', () => {
     await user.click(screen.getByRole('button', { expanded: false }))
 
     expect(screen.getByText('Content-Type')).toBeInTheDocument()
+  })
+})
+
+describe('JournalRow — Form-data send', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('shows the fields as name/value rows and a file as its name, not as JSON', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-form', endpoint_id: ENDPOINT_ID, kind: 'request', method: 'POST', url: 'http://localhost:8000/api/avatars',
+            request_headers: {},
+            request_body: JSON.stringify([
+              { key: 'title', type: 'text', value: 'Hello' },
+              { key: 'avatar', type: 'file', file_name: 'me.png', size: 12 },
+            ]),
+            response_status_code: 201, response_headers: {}, response_body: '{}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        })),
+    )
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
+    await user.click(await screen.findByRole('button', { expanded: false }))
+    await user.click(screen.getByRole('button', { name: 'Request' }))
+
+    const table = screen.getByRole('table', { name: 'Request body fields' })
+    expect(within(table).getByText('title')).toBeInTheDocument()
+    expect(within(table).getByText('Hello')).toBeInTheDocument()
+    expect(within(table).getByText('avatar')).toBeInTheDocument()
+    expect(within(table).getByText('me.png')).toBeInTheDocument()
+    expect(screen.queryByText(/"file_name"/)).not.toBeInTheDocument()
   })
 })

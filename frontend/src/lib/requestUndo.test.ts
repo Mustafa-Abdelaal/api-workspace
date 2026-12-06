@@ -14,6 +14,7 @@ const baseline: RequestSnapshot = requestSnapshotOf({
   body: '',
   formRows: [row('name', 'Alice'), row('role', 'admin')],
   urlencodedRows: [],
+  multipartRows: [],
 })
 
 /** Applies the undo of the line the edit produced and returns the lines still left. */
@@ -111,5 +112,38 @@ describe('undoRequestChange', () => {
     const headers = undoRequestChange(current, baseline, line).headers!
     expect(headers.filter((h) => h.key === 'X-Trace')).toHaveLength(1)
     expect(headers.find((h) => h.key === 'X-Trace')).toMatchObject({ value: 'abc', enabled: true, id: current.headers[1].id })
+  })
+})
+
+describe('undoRequestChange — Form-data rows', () => {
+  const file = (key: string, fileName: string) => ({ id: crypto.randomUUID(), key, value: '', enabled: true, kind: 'file' as const, fileName })
+  const text = (key: string, value: string) => ({ id: crypto.randomUUID(), key, value, enabled: true, kind: 'text' as const })
+  const recorded: RequestSnapshot = { ...baseline, bodyMode: 'multipart', formRows: [], multipartRows: [text('title', 'Hello'), file('avatar', 'me.png')] }
+
+  it('puts a changed field and a swapped file back, the file under its recorded id', () => {
+    const swapped = { id: 'picked-now', key: 'avatar', value: '', enabled: true, kind: 'file' as const, fileName: 'you.png' }
+    const now: RequestSnapshot = { ...recorded, multipartRows: [text('title', 'Bye'), swapped] }
+    const lines = describeRequestChanges(recorded, now, [])
+    const afterTitle = { ...now, ...undoRequestChange(now, recorded, lines[0]) }
+    expect(afterTitle.multipartRows[0]).toMatchObject({ key: 'title', value: 'Hello' })
+    const afterFile = { ...afterTitle, ...undoRequestChange(afterTitle, recorded, lines[1]) }
+    expect(afterFile.multipartRows[1]).toMatchObject({ key: 'avatar', fileName: 'me.png', id: recorded.multipartRows[1].id })
+    expect(describeRequestChanges(recorded, afterFile, [])).toEqual([])
+  })
+
+  it('brings a removed row back and drops an added one', () => {
+    const removed: RequestSnapshot = { ...recorded, multipartRows: [recorded.multipartRows[0]] }
+    const back = { ...removed, ...undoRequestChange(removed, recorded, describeRequestChanges(recorded, removed, [])[0]) }
+    expect(back.multipartRows.map((r) => r.key)).toEqual(['title', 'avatar'])
+    const added: RequestSnapshot = { ...recorded, multipartRows: [...recorded.multipartRows, text('extra', '1')] }
+    const gone = { ...added, ...undoRequestChange(added, recorded, describeRequestChanges(recorded, added, [])[0]) }
+    expect(gone.multipartRows.map((r) => r.key)).toEqual(['title', 'avatar'])
+  })
+
+  it('a Body mode undo brings the recorded rows with it', () => {
+    const now: RequestSnapshot = { ...recorded, bodyMode: 'raw', body: 'x', multipartRows: [] }
+    const patch = undoRequestChange(now, recorded, describeRequestChanges(recorded, now, [])[0])
+    expect(patch.bodyMode).toBe('multipart')
+    expect(patch.multipartRows).toEqual(recorded.multipartRows)
   })
 })

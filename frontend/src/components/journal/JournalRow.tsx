@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpFromLine, Check, ChevronDown, ChevronRight, Copy, SquareArrowOutUpRight } from 'lucide-react'
+import { ArrowUpFromLine, Check, ChevronDown, ChevronRight, Copy, Paperclip, SquareArrowOutUpRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
@@ -139,6 +139,22 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                       <tr key={k} className="leading-5">
                         <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{k}</td>
                         <td className="text-foreground break-all">{v}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {entry.request.multipart && entry.request.multipart.length > 0 && (
+                <table className="w-full text-xs font-mono" aria-label="Request body fields">
+                  <tbody>
+                    {entry.request.multipart.map((part, i) => (
+                      <tr key={`${part.name}-${i}`} className="leading-5">
+                        <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{part.name}</td>
+                        <td className="text-foreground break-all">
+                          {part.kind === 'file'
+                            ? <span className="inline-flex items-center gap-1"><Paperclip size={11} aria-hidden />{part.fileName}</span>
+                            : part.value}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -69,6 +69,11 @@ export function redactedPlaceholderFields(request: ExecutionRequest | null | und
     if (value.includes(REDACTED_HEADER_VALUE)) fields.push({ name, location: 'headers' })
   }
 
+  // A Form-data send keeps its fields in `multipart` (its `body` is null): a text part still holding the placeholder.
+  for (const part of request.multipart ?? []) {
+    if (part.kind === 'text' && part.value.includes(REDACTED_HEADER_VALUE)) fields.push({ name: part.name || '(no name)', location: 'body' })
+  }
+
   const body = request.body
   if (!body) return fields
   let parsed: unknown

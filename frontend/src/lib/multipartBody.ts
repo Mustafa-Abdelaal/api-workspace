@@ -47,6 +47,14 @@ export function multipartParts(rows: MultipartRow[]): ExecutionPart[] {
   })
 }
 
+/** A recorded send's parts as Form-data rows: Text rows with their values, File rows with the file name and
+ * no file ("Choose the file again"); a file still picked this session is found by its id. */
+export function partsToMultipartRows(parts: ExecutionPart[]): MultipartRow[] {
+  return parts.map((p): MultipartRow => (p.kind === 'file'
+    ? { id: p.fileId, key: p.name, value: '', enabled: true, kind: 'file', fileName: p.fileName, fileSize: p.size }
+    : { id: crypto.randomUUID(), key: p.name, value: p.value, enabled: true, kind: 'text' }))
+}
+
 /** The rows a Send uses: enabled and keyed. */
 export function sentMultipartRows(rows: MultipartRow[]): MultipartRow[] {
   return rows.filter((r) => r.enabled && r.key.trim())
@@ -70,6 +78,27 @@ export function recordedMultipartBody(parts: ExecutionPart[] | undefined): strin
   return JSON.stringify(parts.map((p) => (p.kind === 'file'
     ? { key: p.name, type: 'file', file_name: p.fileName, size: p.size }
     : { key: p.name, type: 'text', value: p.value && isRequestCredentialField(p.name) ? REDACTED_HEADER_VALUE : p.value })))
+}
+
+/** The parts of a recorded Form-data body (`recordedMultipartBody`), or `null` when the text isn't one: a
+ * non-empty JSON list whose every item has a string key and the type `text` or `file` (a file also a string
+ * `file_name` and a numeric `size`). A file part gets a fresh `fileId`, as the file is long gone. */
+export function parseRecordedMultipart(body: string | null | undefined): ExecutionPart[] | null {
+  if (!body?.trim()) return null
+  let parsed: unknown
+  try { parsed = JSON.parse(body) } catch { return null }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null
+  const parts: ExecutionPart[] = []
+  for (const item of parsed as unknown[]) {
+    if (item === null || typeof item !== 'object') return null
+    const { key, type, value, file_name: fileName, size } = item as Record<string, unknown>
+    if (typeof key !== 'string') return null
+    if (type === 'text') parts.push({ name: key, kind: 'text', value: typeof value === 'string' ? value : '' })
+    else if (type === 'file' && typeof fileName === 'string' && typeof size === 'number') {
+      parts.push({ name: key, kind: 'file', fileId: crypto.randomUUID(), fileName, size })
+    } else return null
+  }
+  return parts
 }
 
 /** The rows of a saved Form-data body, or `null` when the text isn't one (empty, not JSON, not a list). */

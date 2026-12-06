@@ -658,6 +658,43 @@ describe('useExecuteRequest', () => {
     clearPickedFiles()
   })
 
+  it('masks again in shared history what a History tab typed over a [redacted] Form-data field (SEC-03)', async () => {
+    let historyBody: { request_body: string | null } | null = null
+    server.use(
+      http.post(TEST_URL, () => HttpResponse.json({ ok: true })),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { request_body: string | null }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-2', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'POST', url: TEST_URL,
+            request_headers: {}, request_body: historyBody.request_body, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useExecutionStore.getState().setRecordedEntry(TAB_ID, {
+      id: 'hist-1', endpointName: null, endpointId: '01JRTESTENDPOINTID000001', method: 'POST', url: TEST_URL,
+      status: 200, durationMs: 1, timestamp: '2026-01-01T00:00:00.000000Z',
+      request: { method: 'POST', url: TEST_URL, headers: {}, body: null, multipart: [{ name: 'code', kind: 'text', value: '[redacted]' }] },
+      response: { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 },
+    })
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'multipart' },
+      multipartRows: { [TAB_ID]: [{ id: 'mp-code', key: 'code', value: 'sk-live-12345678', enabled: true, kind: 'text' }] },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001', recorded: { authType: 'none', authConfig: null, auth: 'none' } }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    expect(JSON.parse(historyBody!.request_body!)).toEqual([{ key: 'code', type: 'text', value: '[redacted]' }])
+    expect(historyBody!.request_body).not.toContain('sk-live-12345678')
+  })
+
   it("masks the sent URL's Secret variable values in shared history, sends them as typed, and leaves a short one visible (HIST-MASK-URL-SECRETS)", async () => {
     let wireUrl: string | null = null
     let historyUrl: string | null = null

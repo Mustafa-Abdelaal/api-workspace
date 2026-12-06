@@ -11,6 +11,7 @@ const base: RequestSnapshot = {
   body: '',
   formRows: [],
   urlencodedRows: [],
+  multipartRows: [],
 }
 
 function header(key: string, value: string, enabled = true): RequestSnapshot['headers'][number] {
@@ -22,6 +23,33 @@ function query(key: string, value: string, enabled = true): RequestSnapshot['que
 function form(key: string, value: string, enabled = true): RequestSnapshot['formRows'][number] {
   return { id: crypto.randomUUID(), key, value, enabled }
 }
+
+function formData(key: string, value: string, kind: 'text' | 'file' = 'text'): RequestSnapshot['multipartRows'][number] {
+  return kind === 'file'
+    ? { id: crypto.randomUUID(), key, value: '', enabled: true, kind, fileName: value }
+    : { id: crypto.randomUUID(), key, value, enabled: true, kind }
+}
+
+describe('describeRequestChanges — Form-data body', () => {
+  const recorded = { ...base, bodyMode: 'multipart' as const, multipartRows: [formData('title', 'Hello'), formData('avatar', 'me.png', 'file')] }
+
+  it('lists a changed field and a swapped file by name', () => {
+    const now = { ...recorded, multipartRows: [formData('title', 'Bye'), formData('avatar', 'you.png', 'file')] }
+    expect(describeRequestChanges(recorded, now, []).map(changeLineText)).toEqual([
+      'Body field title: changed from Hello to Bye',
+      'Body field avatar: changed from me.png to you.png',
+    ])
+  })
+
+  it('names the mode Form-data when it switches', () => {
+    const lines = describeRequestChanges({ ...base, bodyMode: 'raw' }, recorded, [])
+    expect(changeLineText(lines[0])).toBe('Body mode: changed from Raw to Form-data')
+  })
+
+  it('has no lines for an untouched tab', () => {
+    expect(describeRequestChanges(recorded, { ...recorded }, [])).toEqual([])
+  })
+})
 
 describe('describeRequestChanges', () => {
   it('reports a method change', () => {
