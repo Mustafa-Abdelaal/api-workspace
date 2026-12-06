@@ -5,7 +5,7 @@ export type SnippetFormat = 'curl' | 'fetch' | 'python'
 
 /** Build a code snippet (cURL, fetch or Python requests) from a resolved ExecutionRequest — the same
  * request Send would fire, so the copied snippet is what actually goes out. `'curl'` delegates to
- * `buildCurl` unchanged; `buildCurl.ts` itself is not edited. */
+ * `buildCurl`, where a Binary request's `--data-binary` comes from too. */
 export function buildSnippet(request: ExecutionRequest, format: SnippetFormat): string {
   if (format === 'curl') return buildCurl(request)
   if (format === 'fetch') return buildFetch(request)

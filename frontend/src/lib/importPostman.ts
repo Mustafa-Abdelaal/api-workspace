@@ -82,6 +82,8 @@ interface PostmanBody {
   raw?: string
   formdata?: PostmanBodyFormRow[]
   urlencoded?: PostmanBodyFormRow[]
+  /** A `mode: 'file'` body's one file; only its base name comes over, never the path or bytes. */
+  file?: { src?: string | null }
 }
 
 /** A pre-request (`prerequest`) or test (`test`) script on a request, folder or collection. */
@@ -841,6 +843,13 @@ function extractBody(body: PostmanBody | null | undefined): { body: string | nul
 
   if (isMultipartBody(body)) return { body: serializeMultipartRows(toMultipartRows(body.formdata ?? [])), bodyMode: 'multipart' }
 
+  // A Postman `file` body imports as a Binary body naming the file (only its base name, never the
+  // path or bytes); with no `src` it opens empty, asking for a file. Same text `serializeBinaryBody` writes.
+  if (body.mode === 'file') {
+    const name = fileBaseName(body.file?.src ?? '')
+    return { body: name ? JSON.stringify({ file_name: name }) : null, bodyMode: 'binary' }
+  }
+
   if (body.mode === 'formdata' || body.mode === 'urlencoded') {
     const source = body.mode === 'formdata' ? (body.formdata ?? []) : (body.urlencoded ?? [])
     const rows: FormBodyRow[] = source
@@ -1076,7 +1085,6 @@ export const IMPORT_CHANGE_TEXT = {
   testScriptRest: "The rest of the test script isn't imported — only lines that save a response value become Extractions rules, and Postboy runs no scripts.",
   preRequestScript: "Pre-request scripts aren't imported — Postboy runs no scripts.",
   graphqlBody: "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
-  binaryBody: "Binary (file) bodies aren't imported — pick the Binary body on the request and choose the file.",
   descriptions: "Header, param and body field descriptions aren't imported.",
   folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",
   collectionDescription: "The collection's description isn't imported into an existing project.",
@@ -1197,7 +1205,6 @@ function requestChanges(
 
   const body = req.body
   if (body?.mode === 'graphql') add('dropped', IMPORT_CHANGE_TEXT.graphqlBody)
-  if (body?.mode === 'file') add('dropped', IMPORT_CHANGE_TEXT.binaryBody)
   const formRows = body?.mode === 'formdata' ? (body.formdata ?? []) : body?.mode === 'urlencoded' ? (body.urlencoded ?? []) : []
   // A Form-data body keeps its rows as they were, files and turned-off ones included: nothing to report.
   const multipart = isMultipartBody(body)

@@ -1809,11 +1809,10 @@ describe('buildImportPlan — what changes', () => {
     ])
   })
 
-  it('reports GraphQL and binary bodies, field descriptions and repeated example response headers', () => {
+  it('reports GraphQL bodies, field descriptions and repeated example response headers', () => {
     const col = makeCollection({
       item: [
         { name: 'Search', request: { method: 'POST', url: { raw: '/graphql' }, body: { mode: 'graphql', graphql: { query: '{ books { id } }' } } } },
-        { name: 'Import catalog', request: { method: 'POST', url: { raw: '/import' }, body: { mode: 'file', file: { src: 'books.csv' } } } },
         {
           name: 'List books',
           request: { method: 'GET', url: { raw: '/books?page=1', query: [{ key: 'page', value: '1', description: 'Page number' }] } },
@@ -1828,7 +1827,6 @@ describe('buildImportPlan — what changes', () => {
     const changes = buildImportPlan(col, null).changes.map(({ what, subject }) => [what, subject])
     expect(changes).toEqual([
       [IMPORT_CHANGE_TEXT.graphqlBody, 'Search'],
-      [IMPORT_CHANGE_TEXT.binaryBody, 'Import catalog'],
       [IMPORT_CHANGE_TEXT.descriptions, 'List books'],
       [IMPORT_CHANGE_TEXT.exampleRepeatedHeaders, 'List books (Set-Cookie)'],
       // Its example's Set-Cookie response header is a credential, so the import masks it.

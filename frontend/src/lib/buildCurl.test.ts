@@ -128,6 +128,42 @@ describe('buildCurl', () => {
     expect(result).not.toContain('--data-raw')
   })
 
+  // ── Binary body ───────────────────────────────────────────────────────────────
+
+  it('emits --data-binary with the file name and the request Content-Type, no --data-raw', () => {
+    const result = buildCurl(req({
+      method: 'POST',
+      body: null,
+      headers: { 'Content-Type': 'application/pdf' },
+      binary: { fileId: 'f1', fileName: 'my data.bin', size: 3 },
+    }))
+    expect(result).toContain('-X POST')
+    expect(result).toContain("--data-binary '@my data.bin'")
+    expect(result).toContain("-H 'Content-Type: application/pdf'")
+    expect(result).not.toContain('--data-raw')
+  })
+
+  it('escapes a single quote in a Binary file name', () => {
+    const result = buildCurl(req({
+      method: 'POST',
+      binary: { fileId: 'f1', fileName: "it's.bin", size: 3 },
+    }))
+    expect(result).toContain("--data-binary '@it'\\''s.bin'")
+  })
+
+  it('writes --data-binary only when a file is chosen', () => {
+    const chosen = buildCurl(req({
+      method: 'POST',
+      binary: { fileId: 'f1', fileName: 'a.bin', size: 1 },
+    }))
+    expect(chosen).toContain("--data-binary '@a.bin'")
+    const empty = buildCurl(req({
+      method: 'POST',
+      binary: { fileId: 'f1', fileName: '', size: 0 },
+    }))
+    expect(empty).not.toContain('--data-binary')
+  })
+
   // ── Multi-line formatting ───────────────────────────────────────────────────
 
   it('uses single-line format when there are no headers', () => {

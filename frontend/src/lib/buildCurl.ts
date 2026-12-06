@@ -4,8 +4,8 @@ import type { ExecutionRequest } from '@/types/execution'
 export function buildCurl(request: ExecutionRequest): string {
   const parts: string[] = ['curl']
 
-  // curl turns a GET with `--data-raw` or `-F` into a POST unless told the method.
-  if (request.method !== 'GET' || request.body || (request.multipart?.length ?? 0) > 0) {
+  // curl turns a GET with a body flag (`--data-raw`, `--data-binary` or `-F`) into a POST unless told the method.
+  if (request.method !== 'GET' || request.body || request.binary || (request.multipart?.length ?? 0) > 0) {
     parts.push(`-X ${request.method}`)
   }
 
@@ -29,6 +29,11 @@ export function buildCurl(request: ExecutionRequest): string {
 
   if (request.body) {
     parts.push(`--data-raw ${shellQuote(request.body)}`)
+  }
+
+  // A Binary send names the file; curl reads the `@name` path literally, so the whole thing is quoted.
+  if (request.binary?.fileName) {
+    parts.push(`--data-binary ${shellQuote('@' + request.binary.fileName)}`)
   }
 
   const separator = headers.length >= 2 || (request.multipart?.length ?? 0) >= 2 ? ' \\\n  ' : ' '
