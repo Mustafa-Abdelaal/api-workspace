@@ -169,25 +169,26 @@ describe('ProfilePage', () => {
 
   // ── Header chrome (2026-08-20 UX audit P2-12) ─────────────────────────────
 
-  it('toggles the theme when the header theme button is clicked', async () => {
+  it('toggles the theme from the account menu', async () => {
     const before = useUIStore.getState().theme
     const user = userEvent.setup()
     renderProfilePage()
-    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Toggle theme' }))
     expect(useUIStore.getState().theme).not.toBe(before)
     useUIStore.setState({ theme: before })
   })
 
-  it('the header Anime effects button flips the same flag and off stops effects', async () => {
+  it('the account menu Anime effects item flips the same flag and off stops effects', async () => {
     useUIStore.setState({ animeLevel: 'off' })
     vi.mocked(stopEffects).mockClear()
     const user = userEvent.setup()
     renderProfilePage()
-    const button = screen.getByRole('button', { name: 'Anime effects' })
-    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Subtle' }))
     expect(useUIStore.getState().animeLevel).toBe('subtle')
-    expect(button).toHaveAttribute('aria-pressed', 'true')
-    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Off' }))
     expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
     useUIStore.setState({ animeLevel: 'off' })
@@ -309,15 +310,20 @@ describe('ProfilePage', () => {
     })
   })
 
-  it('opens the keyboard shortcuts dialog from the header', async () => {
+  it('opens the keyboard shortcuts dialog from the account menu', async () => {
     const user = userEvent.setup()
     renderProfilePage()
-    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }))
     expect(screen.getByText('Keyboard Shortcuts')).toBeInTheDocument()
   })
 
-  it('renders a Log out button in the header', () => {
+  it('offers Log out in the account menu and no loose header buttons for it', async () => {
+    const user = userEvent.setup()
     renderProfilePage()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Toggle theme' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(await screen.findByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
   })
 })

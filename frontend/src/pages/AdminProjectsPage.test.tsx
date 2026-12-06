@@ -182,17 +182,17 @@ describe('AdminProjectsPage', () => {
     await waitFor(() => expect(screen.getByText('No projects found.')).toBeInTheDocument())
   })
 
-  it('the header Anime effects button flips the same flag and off stops effects', async () => {
+  it('the account menu Anime effects item flips the same flag and off stops effects', async () => {
     useAuthStore.setState({ token: mockToken, user: adminUser })
     useUIStore.setState({ animeLevel: 'off' })
     vi.mocked(stopEffects).mockClear()
     const user = userEvent.setup()
     renderAdminProjectsPage()
-    const button = screen.getByRole('button', { name: 'Anime effects' })
-    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Subtle' }))
     expect(useUIStore.getState().animeLevel).toBe('subtle')
-    expect(button).toHaveAttribute('aria-pressed', 'true')
-    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Off' }))
     expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
     useUIStore.setState({ animeLevel: 'off' })

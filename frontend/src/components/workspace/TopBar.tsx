@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, PanelTop, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User, Volume2 } from 'lucide-react'
+import { Braces, ChevronDown, Download, Lock, Plus, ShieldCheck, Terminal, Upload } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuGroupLabel,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -37,16 +32,13 @@ import { ImportEntrypointDialog } from '@/features/request/components/ImportEntr
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
-import { PostmanWordsDialog } from '@/components/PostmanWordsDialog'
+import { AccountMenu } from '@/components/AccountMenu'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
-import { playEffect, stopEffects } from '@/lib/sakuga'
-import { ACCOUNT_MENU_POPUP, SELECT_POPUP, playMenuToggle } from '@/lib/sakuga/playChrome'
-import { ANIME_LEVELS, ANIME_LEVEL_LABELS, type AnimeLevel } from '@/lib/sakuga/setting'
-import { usePowerUpEffect } from '@/lib/sakuga/usePowerUpEffect'
-import { useThemeEffect } from '@/lib/sakuga/useThemeEffect'
+import { playEffect } from '@/lib/sakuga'
+import { SELECT_POPUP, playMenuToggle } from '@/lib/sakuga/playChrome'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
@@ -70,15 +62,6 @@ export function TopBar() {
   // The account menu's button: the anchor of the theme, power-up and sign-out effects and of the menu's own.
   const accountTriggerRef = useRef<HTMLButtonElement>(null)
   const { logout, isPending, dialog: logoutDialog } = useGuardedLogout(accountTriggerRef)
-
-  const theme = useUIStore((s) => s.theme)
-  const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const animeLevel = useUIStore((s) => s.animeLevel)
-  const setAnimeLevel = useUIStore((s) => s.setAnimeLevel)
-  const animeSound = useUIStore((s) => s.animeSound)
-  const setAnimeSound = useUIStore((s) => s.setAnimeSound)
-  const previewTabs = useUIStore((s) => s.previewTabs)
-  const setPreviewTabs = useUIStore((s) => s.setPreviewTabs)
 
   // The panel is hidden in a full-screen response, so it does not count as open there.
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen && !(s.activeTabId && s.responseFullScreen[s.activeTabId]))
@@ -104,11 +87,6 @@ export function TopBar() {
   // The pending switch looks like a server rollback (see the watcher); Production-like targets play anyway.
   const pendingLooksUndone = useRef(false)
   const lastEnvSwitch = useRef<{ from: string | null; to: string | null; at: number } | null>(null)
-
-  // The theme effect anchors on the account-menu trigger (the avatar button), which stays on
-  // screen after the menu closes; one mount here covers the menu item, the palette and the shortcut.
-  useThemeEffect(accountTriggerRef)
-  usePowerUpEffect(accountTriggerRef)
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
@@ -159,7 +137,6 @@ export function TopBar() {
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [postmanWordsOpen, setPostmanWordsOpen] = useState(false)
   // Global search "Actions" — opens the shortcuts reference from outside TopBar, since its
   // open state is local here, not in the store.
   const shortcutsDialogTrigger = useUIStore((s) => s.shortcutsDialogTrigger)
@@ -201,28 +178,6 @@ export function TopBar() {
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
   const importMounted = useOpenedOnce(importOpen)
   const [ImportPreviewDialog, retryImportPreviewDialog] = useRetryableLazy(loadImportPreviewDialog)
-
-  const queryClient = useQueryClient()
-  const [isRefreshing, setIsRefreshing] = useState(false)
-
-  // Re-fetches every currently-mounted query from the backend, for recovery from a
-  // partial-failure request leaving the UI on stale local state — otherwise the only
-  // way to force a clean re-fetch of everything is to restart the app.
-  async function handleRefreshAll() {
-    setIsRefreshing(true)
-    try {
-      await queryClient.invalidateQueries()
-      // invalidateQueries resolves even when the re-fetches fail (a backend that is down, an
-      // expired session), so look at the queries still on screen before saying it worked.
-      const failed = queryClient.getQueryCache().findAll({ type: 'active' }).some((q) => q.state.status === 'error')
-      if (failed) toast.error('Some data could not be refreshed — check your connection and try again')
-      else toast.success('Workspace data refreshed')
-    } catch {
-      toast.error('Refresh failed — check your connection and try again')
-    } finally {
-      setIsRefreshing(false)
-    }
-  }
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -345,12 +300,6 @@ export function TopBar() {
   // "PROD" tag — never colour alone (A11Y-07) — in the trigger and the list, so Staging and
   // Production no longer look identical at Send (2026-10-05 UX audit).
   const activeEnvIsProduction = activeEnvironmentId != null && isProductionLikeEnvironment(activeEnvName)
-  // The item's title only reaches mouse users; the same text is repeated in an sr-only span
-  // pointed at by the item's aria-describedby so keyboard and screen-reader users get it too.
-  const animeEffectsDescription = prefersReducedMotion
-    ? 'Unavailable: your device is set to reduce motion.'
-    : 'Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
-
   function handleEnvChange(value: string | null, details?: { reason: string }) {
     // Base UI resets the value itself (reason "none") when the project switches and the held
     // environment leaves the item list. That is not the user's pick: taken as one, it marked the
@@ -583,111 +532,12 @@ export function TopBar() {
             </Link>
           )}
           {user && (
-            <DropdownMenu onOpenChange={(open) => playMenuToggle(accountTriggerRef.current, open, ACCOUNT_MENU_POPUP)}>
-              <DropdownMenuTrigger
-                ref={accountTriggerRef}
-                disabled={isPending}
-                className="h-6 px-1 flex items-center gap-0.5 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                aria-label={isPending ? 'Logging out…' : 'Account menu'}
-                title={user.email}>
-                <span className="flex size-5 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold uppercase text-foreground" aria-hidden="true">
-                  {(user.name || user.email).trim().charAt(0)}
-                </span>
-                <ChevronDown size={10} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[200px]">
-                <div className="px-2 py-1.5 text-xs text-muted-foreground truncate max-w-60">{user.email}</div>
-                <DropdownMenuItem render={<Link to="/profile" />} className="text-xs gap-2">
-                  <User size={12} className="shrink-0" />
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  closeOnClick={false}
-                  onClick={() => void handleRefreshAll()}
-                  disabled={isRefreshing}
-                  className="text-xs gap-2"
-                  title="Re-fetch all workspace data from the backend">
-                  <RefreshCw size={12} className={cn('shrink-0', isRefreshing && 'animate-spin')} />
-                  Refresh all data
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={toggleTheme}
-                  className="text-xs gap-2"
-                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-                  {theme === 'dark' ? <Sun size={12} className="shrink-0" /> : <Moon size={12} className="shrink-0" />}
-                  Toggle theme
-                </DropdownMenuItem>
-                {/* The dropdown sets `pointer-events-none` on a disabled item, so the hover
-                    text lives on this wrapper: under reduced motion the item can't be hovered
-                    and the wrapper's title says why; the sr-only span gives it to assistive tech. */}
-                <div title={animeEffectsDescription}>
-                  <span id="anime-effects-description" className="sr-only">{animeEffectsDescription}</span>
-                  <DropdownMenuGroup>
-                    <DropdownMenuGroupLabel className="flex items-center gap-1.5">
-                      <Sparkles size={12} className="shrink-0" />
-                      Anime effects
-                      <span className="rounded-sm border border-border px-1 text-[9px] font-medium uppercase leading-3 text-muted-foreground">Beta</span>
-                    </DropdownMenuGroupLabel>
-                    <DropdownMenuRadioGroup
-                      value={animeLevel}
-                      onValueChange={(next) => {
-                        setAnimeLevel(next as AnimeLevel)
-                        if (next === 'off') stopEffects()
-                      }}>
-                      {ANIME_LEVELS.map((level) => (
-                        <DropdownMenuRadioItem
-                          key={level}
-                          value={level}
-                          disabled={prefersReducedMotion}
-                          aria-describedby="anime-effects-description">
-                          {ANIME_LEVEL_LABELS[level]}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuGroup>
-                </div>
-                <span id="anime-sound-description" className="sr-only">
-                  Soft sounds on the effects. Off by default; plays even when your device is set to reduce motion.
-                </span>
-                <DropdownMenuCheckboxItem
-                  checked={animeSound}
-                  label="Anime sound"
-                  className="text-xs gap-2"
-                  title="Soft sounds on the effects. Off by default; plays even when your device is set to reduce motion."
-                  aria-describedby="anime-sound-description"
-                  onCheckedChange={setAnimeSound}>
-                  <Volume2 size={12} className="shrink-0" />
-                  Anime sound
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={previewTabs}
-                  label="Preview tabs"
-                  className="text-xs gap-2"
-                  title="A single sidebar click opens a preview tab the next click replaces. Off: every click keeps its tab."
-                  onCheckedChange={(on) => {
-                    setPreviewTabs(on)
-                    if (!on) {
-                      const { openTabs, pinTab } = useUIStore.getState()
-                      openTabs.filter((t) => t.preview).forEach((t) => pinTab(t.id))
-                    }
-                  }}>
-                  <PanelTop size={12} className="shrink-0" />
-                  Preview tabs
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuItem onClick={() => setShortcutsOpen((o) => !o)} className="text-xs gap-2" title="Keyboard shortcuts (?)">
-                  <Keyboard size={12} className="shrink-0" />
-                  Keyboard shortcuts
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setPostmanWordsOpen(true)} className="text-xs gap-2">
-                  <BookOpen size={12} className="shrink-0" />
-                  Coming from Postman
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => logout()} disabled={isPending} className="text-xs gap-2">
-                  <LogOut size={12} className="shrink-0" />
-                  Log out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <AccountMenu
+              triggerRef={accountTriggerRef}
+              onOpenShortcuts={() => setShortcutsOpen((o) => !o)}
+              onLogout={() => logout()}
+              isLoggingOut={isPending}
+            />
           )}
         </div>
       </header>
@@ -735,7 +585,6 @@ export function TopBar() {
         </LazyLoadBoundary>
       )}
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <PostmanWordsDialog open={postmanWordsOpen} onOpenChange={setPostmanWordsOpen} />
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} onLogout={logout} />
       <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
     </>

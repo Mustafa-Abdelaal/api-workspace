@@ -1,15 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { ArrowLeft, BadgeCheck, Keyboard, Moon, Sun, Users as UsersIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowLeft, BadgeCheck, Users as UsersIcon } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
 import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useSetAdminProjectVerified } from '@/hooks/useSetAdminProjectVerified'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
-import { AnimeEffectsToggle } from '@/components/AnimeEffectsToggle'
+import { AccountMenu } from '@/components/AccountMenu'
 import { AdminProjectMembersDialog } from '@/features/admin/components/AdminProjectMembersDialog'
 import { cn } from '@/lib/utils'
 
@@ -31,10 +29,9 @@ function AdminProjectsContent() {
   const [membersProjectId, setMembersProjectId] = useState<string | null>(null)
   const [membersProjectName, setMembersProjectName] = useState('')
 
-  const theme = useUIStore((s) => s.theme)
-  const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout()
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
+  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout(accountTriggerRef)
 
   const filteredProjects = projects.filter((p) => {
     const q = filterQuery.trim().toLowerCase()
@@ -70,25 +67,12 @@ function AdminProjectsContent() {
           Users
         </Link>
         <div className="flex-1" />
-        <Button variant="ghost" size="sm"
-          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-          onClick={toggleTheme}
-          aria-label="Toggle theme">
-          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-        </Button>
-        <AnimeEffectsToggle />
-        <Button variant="ghost" size="sm"
-          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-          onClick={() => setShortcutsOpen(true)}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)">
-          <Keyboard size={14} />
-        </Button>
-        <Button variant="ghost" size="sm"
-          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => logout()} disabled={isLoggingOut} aria-label="Log out">
-          {isLoggingOut ? 'Logging out…' : 'Log out'}
-        </Button>
+        <AccountMenu
+          triggerRef={accountTriggerRef}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onLogout={() => logout()}
+          isLoggingOut={isLoggingOut}
+        />
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       {logoutDialog}

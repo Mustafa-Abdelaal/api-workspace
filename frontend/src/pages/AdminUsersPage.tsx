@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, FolderKanban, Keyboard, Moon, Sun, Trash2 } from 'lucide-react'
+import { ArrowLeft, FolderKanban, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,7 +24,6 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
 import { useAdminUsers } from '@/hooks/useAdminUsers'
 import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useCreateAdminUser } from '@/hooks/useCreateAdminUser'
@@ -33,7 +32,7 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
-import { AnimeEffectsToggle } from '@/components/AnimeEffectsToggle'
+import { AccountMenu } from '@/components/AccountMenu'
 import { AdminUserProjectsDialog } from '@/features/admin/components/AdminUserProjectsDialog'
 import type { AdminUser } from '@/types/auth'
 import type { ProjectRole } from '@/types/project'
@@ -77,10 +76,9 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
   const [projectsTarget, setProjectsTarget] = useState<AdminUser | null>(null)
 
-  const theme = useUIStore((s) => s.theme)
-  const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout()
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
+  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout(accountTriggerRef)
 
   const filteredUsers = users.filter((u) => {
     const q = filterQuery.trim().toLowerCase()
@@ -149,25 +147,12 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           Projects
         </Link>
         <div className="flex-1" />
-        <Button variant="ghost" size="sm"
-          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-          onClick={toggleTheme}
-          aria-label="Toggle theme">
-          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-        </Button>
-        <AnimeEffectsToggle />
-        <Button variant="ghost" size="sm"
-          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-          onClick={() => setShortcutsOpen(true)}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)">
-          <Keyboard size={14} />
-        </Button>
-        <Button variant="ghost" size="sm"
-          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => logout()} disabled={isLoggingOut} aria-label="Log out">
-          {isLoggingOut ? 'Logging out…' : 'Log out'}
-        </Button>
+        <AccountMenu
+          triggerRef={accountTriggerRef}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onLogout={() => logout()}
+          isLoggingOut={isLoggingOut}
+        />
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       {logoutDialog}
