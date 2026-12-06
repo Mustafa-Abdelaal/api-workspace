@@ -6,6 +6,11 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 // Row pieces shared by the panel's tabs and the environment's variable list.
 
+/** Name cell of a variable row: 2 parts of the row's free width, never below 128 px (today's width). */
+export const VARIABLE_NAME_CELL = 'flex-[2] min-w-32'
+/** Value cell of a variable row: 3 parts of the row's free width; shrinks like before when space is short. */
+export const VARIABLE_VALUE_CELL = 'flex-[3] min-w-0'
+
 // ── Reveal-gated value display for restricted (read-only) roles ─────────────
 // Mirrors the Authorization-header mask/reveal pattern in HeadersEditor.tsx.
 
@@ -14,7 +19,7 @@ export function MaskedVariableValue({ value }: { value: string }) {
   const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
 
   return (
-    <span className="flex-1 h-7 min-w-0 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+    <span className={`${VARIABLE_VALUE_CELL} h-7 flex items-center gap-1 font-mono text-xs text-muted-foreground`}>
       <span className="truncate" title={revealed ? value : 'Click to reveal'}>
         {revealed ? value : masked}
       </span>
@@ -76,7 +81,7 @@ export function EditableVariableValue({
   if (secretLike && !revealed) {
     const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
     return (
-      <span className="flex-1 h-7 min-w-0 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+      <span className={`${VARIABLE_VALUE_CELL} h-7 flex items-center gap-1 font-mono text-xs text-muted-foreground`}>
         <span className="truncate" title="Click to reveal">{masked || '(empty)'}</span>
         <Button
           variant="ghost"
@@ -93,7 +98,7 @@ export function EditableVariableValue({
   }
 
   return (
-    <span className="flex-1 min-w-0 flex items-center gap-1">
+    <span className={`${VARIABLE_VALUE_CELL} flex items-center gap-1`}>
       <VariableInput
         value={value}
         onChange={setValue}

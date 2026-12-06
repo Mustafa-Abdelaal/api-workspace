@@ -20,7 +20,7 @@ import {
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useVariableOverrideList, useCreateVariableOverride } from '@/features/variables/queries/usePersonalVariables'
 import { type PendingVar, focusVariableRow } from './variableRows'
-import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning } from './VariableRowParts'
+import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning, VARIABLE_NAME_CELL, VARIABLE_VALUE_CELL } from './VariableRowParts'
 
 /** A shared environment row's way to a personal override (VAR-OVERRIDE-ADD). Overridden here:
  *  **Overridden by you**, a link to that override — without it, editing this shared value would
@@ -126,11 +126,11 @@ function DefaultVariableRow({
 
   return (
     <div data-variable-key={projectKey} className="flex items-center gap-1">
-      <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-muted-foreground truncate" title={projectKey}>{projectKey}</span>
+      <span className={`${VARIABLE_NAME_CELL} h-7 flex items-center font-mono text-[13px] font-medium text-muted-foreground truncate`} title={projectKey}>{projectKey}</span>
       {editing ? (
         <Input
           autoFocus
-          className="flex-1 h-7 font-mono text-xs"
+          className={`${VARIABLE_VALUE_CELL} h-7 font-mono text-xs`}
           placeholder={secretLike ? 'value' : projectValue || 'value'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -144,7 +144,7 @@ function DefaultVariableRow({
       ) : secretLike && projectValue ? (
         <MaskedVariableValue value={projectValue} />
       ) : (
-        <span className="flex-1 h-7 min-w-0 flex items-center truncate font-mono text-xs text-muted-foreground" title={projectValue}>
+        <span className={`${VARIABLE_VALUE_CELL} h-7 flex items-center truncate font-mono text-xs text-muted-foreground`} title={projectValue}>
           {projectValue || '(empty)'}
         </span>
       )}
@@ -310,7 +310,10 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
     const projectVar = projectVars.find((pv) => pv.key.trim() === key.trim())
     if (!projectVar) return null
     return (
-      <p className="ml-[8.25rem] pl-1 text-[11px] text-muted-foreground truncate">
+      // Starts at the row's left edge: the name cell grows with the panel while this line has no tag
+      // or buttons beside it, so an indent could never keep it under the value cell. "Project default:"
+      // already says what the value is.
+      <p className="pl-1 text-[11px] text-muted-foreground truncate">
         {`Project default: ${describeProjectValue(isSecretKey(key), projectVar.value ?? '')}`}
       </p>
     )
@@ -324,7 +327,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
       {!canEdit && ownRows.map((v) => (
         <div key={v.id} data-variable-key={v.key}>
           <div className="flex items-center gap-1">
-            <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
+            <span className={`${VARIABLE_NAME_CELL} h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate`} title={v.key}>{v.key}</span>
             {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
             <MaskedVariableValue value={v.value ?? ''} />
             {projectKeys.has(v.key.trim()) && customTag}
@@ -336,7 +339,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
       {canEdit && ownRows.map((v) => (
         <div key={v.id} data-variable-key={v.key}>
           <div className="flex items-center gap-1">
-            <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
+            <Input className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`} placeholder="variable_name" defaultValue={v.key} title={v.key}
               onBlur={(e) => {
                 if (e.target.value === v.key) return
                 // `baseUrl` is reserved (see isReservedBaseUrlKey) — renaming to it here
@@ -403,7 +406,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
           }}
         >
           <Input
-            className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
+            className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`}
             placeholder="variable_name"
             value={pr.key}
             title={pr.key}
@@ -414,7 +417,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
           />
           {isBaseUrlNearMiss(pr.key) && <BaseUrlNearMissWarning variableKey={pr.key} />}
           <Input
-            className="flex-1 h-7 font-mono text-xs truncate"
+            className={`${VARIABLE_VALUE_CELL} h-7 font-mono text-xs truncate`}
             placeholder="value"
             value={pr.value}
             title={pr.value}

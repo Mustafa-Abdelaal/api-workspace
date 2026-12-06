@@ -17,7 +17,7 @@ import { EnvironmentComparisonDialog } from './EnvironmentComparisonDialog'
 import { EnvVariables } from './EnvVariables'
 import { EnvironmentRow } from './EnvironmentRow'
 import { type PendingVar, focusVariableRow } from './variableRows'
-import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning } from './VariableRowParts'
+import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning, VARIABLE_NAME_CELL, VARIABLE_VALUE_CELL } from './VariableRowParts'
 import {
   Dialog,
   DialogContent,
@@ -258,7 +258,7 @@ function GlobalTab() {
           {globals.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
               <Input
-                className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
+                className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`}
                 placeholder="variable_name"
                 defaultValue={v.key}
                 title={v.key}
@@ -294,7 +294,7 @@ function GlobalTab() {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending(pr.id)
               }}
             >
-              <div className="w-32 shrink-0">
+              <div className={VARIABLE_NAME_CELL} title={pr.key}>
                 <VariableInput
                   value={pr.key}
                   onChange={(key) => updatePending(pr.id, { key })}
@@ -308,7 +308,7 @@ function GlobalTab() {
                 />
               </div>
               <Input
-                className="flex-1 h-7 font-mono text-xs truncate"
+                className={`${VARIABLE_VALUE_CELL} h-7 font-mono text-xs truncate`}
                 placeholder="value"
                 value={pr.value}
                 title={pr.value}
@@ -451,7 +451,7 @@ function VariableOverridesSection({
           <div key={o.id} className="flex flex-col gap-0.5">
             <div className="flex items-center gap-1">
               <span
-                className="w-32 shrink-0 h-7 px-3 flex items-center font-mono text-[13px] font-medium text-foreground truncate"
+                className={`${VARIABLE_NAME_CELL} h-7 px-3 flex items-center font-mono text-[13px] font-medium text-foreground truncate`}
                 title={shared ? `Overrides the shared {{${o.key}}}` : `{{${o.key}}} is not currently a shared variable in ${projectName} — this override still applies wherever {{${o.key}}} is used`}
               >
                 {o.key}
@@ -752,14 +752,14 @@ function ProjectVariablesSection({
           )}
           {!canEdit && projectVars.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
-              <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
+              <span className={`${VARIABLE_NAME_CELL} h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate`} title={v.key}>{v.key}</span>
               {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
               <MaskedVariableValue value={v.value ?? ''} />
             </div>
           ))}
           {canEdit && projectVars.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
-              <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
+              <Input className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`} placeholder="variable_name" defaultValue={v.key} title={v.key}
                 onBlur={(e) => {
                   if (e.target.value === v.key) return
                   // Same guards as an environment row's rename: never send a blank key, and
@@ -830,9 +830,10 @@ function ProjectVariablesSection({
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending() }}
             >
               <Input
-                className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
+                className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`}
                 placeholder="variable_name"
                 value={draft.key}
+                title={draft.key}
                 autoFocus
                 onChange={(e) => setDraft((d) => ({ ...d, key: e.target.value }))}
                 onKeyDown={(e) => {
@@ -842,7 +843,7 @@ function ProjectVariablesSection({
                 aria-label="Variable name"
               />
               <Input
-                className="flex-1 h-7 font-mono text-xs"
+                className={`${VARIABLE_VALUE_CELL} h-7 font-mono text-xs`}
                 placeholder="value"
                 value={draft.value}
                 onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))}
