@@ -1057,7 +1057,7 @@ function ProjectTab() {
                 canEdit={canEdit}
                 onToggle={() => setExpandedEnvId(isExpanded ? null : env.id)}
                 onActivate={() => handleActivate(env.id)}
-                onRename={(name) => rename.mutate({ id: env.id, name })}
+                onRename={(name) => rename.mutateAsync({ id: env.id, name })}
                 onDelete={() => setDeleteConfirmId(env.id)}
               />
               {isExpanded && (

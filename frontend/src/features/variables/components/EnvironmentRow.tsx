@@ -1,8 +1,9 @@
-import { useState, useRef } from 'react'
+import { useId, useState, useRef } from 'react'
 import { ChevronRight, ChevronDown, Lock, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ProductionTag } from '@/components/ProductionTag'
+import { ApiError } from '@/lib/api'
 import { isProductionLikeEnvironment } from '@/lib/environmentName'
 import { formatExactTime, formatRelativeTime } from '@/lib/formatTime'
 import type { Environment } from '@/types/variable'
@@ -21,6 +22,17 @@ function formatExpiry(expiresAt: string, now: number = Date.now()): string {
   return `expires ${formatRelativeTime(expiresAt, now)}`
 }
 
+/** The message to show under the rename field for a refused name: the first `name` error, else the
+ *  first message of any other field, else the payload's own message. Covers every 422 a rename returns. */
+function renameErrorMessage(err: ApiError): string {
+  const errors = err.payload.errors
+  const nameMessage = errors?.name?.[0]
+  if (nameMessage) return nameMessage
+  const otherMessage = errors ? Object.values(errors)[0]?.[0] : undefined
+  if (otherMessage) return otherMessage
+  return err.payload.message
+}
+
 interface EnvironmentRowProps {
   env: Environment
   isExpanded: boolean
@@ -28,7 +40,7 @@ interface EnvironmentRowProps {
   canEdit: boolean
   onToggle: () => void
   onActivate: () => void
-  onRename: (name: string) => void
+  onRename: (name: string) => Promise<unknown>
   onDelete: () => void
 }
 
@@ -36,10 +48,17 @@ interface EnvironmentRowProps {
  *  double-click, F2 or the "…" menu (which also holds Delete). */
 export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, onActivate, onRename, onDelete }: EnvironmentRowProps) {
   const [renaming, setRenaming] = useState(false)
+  // The server's message for a refused name (a 422), shown under the field while the editor stays open.
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const renameErrorId = useId()
   // Set once the editor has been committed or cancelled, so the blur that follows its unmounting
   // doesn't commit a second time (or commit what Escape cancelled).
   const closedRef = useRef(false)
   const renameFromMenuRef = useRef(false)
+  // The text that last failed, so Enter or blur on the unchanged text sends nothing again while the
+  // error shows; and a guard so a rename in flight can't be sent twice (Enter then the blur it causes).
+  const failedTextRef = useRef<string | null>(null)
+  const inFlightRef = useRef(false)
   // Rename needs edit rights, so the "…" menu trigger exists whenever a rename can start; it is the
   // always-visible control focus returns to when the name field closes.
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
@@ -49,18 +68,51 @@ export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, o
   function startRename() {
     if (!canRename) return
     closedRef.current = false
+    failedTextRef.current = null
+    setRenameError(null)
     setRenaming(true)
   }
 
   // `returnFocus` is true for Enter and Escape: the field unmounts and focus would otherwise fall to
   // <body>. A blur (the user clicked or tabbed elsewhere) leaves focus where they put it.
-  function closeRename(value: string | null, returnFocus = false) {
+  function closeRename(returnFocus = false) {
     if (closedRef.current) return
     closedRef.current = true
     setRenaming(false)
+    setRenameError(null)
+    failedTextRef.current = null
     if (returnFocus) requestAnimationFrame(() => menuTriggerRef.current?.focus())
-    const name = value?.trim()
-    if (name && name !== env.name) onRename(name)
+  }
+
+  // Commit the typed name. Empty or unchanged closes as before; a 422 keeps the editor open with the
+  // server's message; any other failure closes it (the hook toasts those).
+  async function commitRename(value: string, returnFocus = false) {
+    if (closedRef.current) return
+    const name = value.trim()
+    if (!name || name === env.name) {
+      closeRename(returnFocus)
+      return
+    }
+    if (inFlightRef.current) return
+    if (renameError && name === failedTextRef.current) return
+    inFlightRef.current = true
+    try {
+      await onRename(name)
+      closeRename(returnFocus)
+    } catch (err) {
+      // A 422 (or any failure) that lands after the editor was closed must not set state on a closed
+      // row: the message lives in the `renaming` branch, but the row's error padding would still switch on.
+      if (closedRef.current) return
+      if (err instanceof ApiError && err.status === 422) {
+        failedTextRef.current = name
+        setRenameError(renameErrorMessage(err))
+        // The field never unmounts, so focus stays in it.
+      } else {
+        closeRename(returnFocus)
+      }
+    } finally {
+      inFlightRef.current = false
+    }
   }
 
   return (
@@ -69,7 +121,7 @@ export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, o
       // rename Input, expand toggle, actions menu) — a button role here would nest them inside
       // another interactive element, an invalid ARIA/HTML content model (WCAG 4.1.2). The onClick
       // below is a mouse-only convenience; the chevron button is the keyboard-operable control.
-      className={`flex items-center gap-1 px-2 h-8 cursor-pointer ${isExpanded ? 'bg-muted/30' : 'hover:bg-muted/20'}`}
+      className={`flex items-center gap-1 px-2 cursor-pointer ${renameError ? 'min-h-8 py-1' : 'h-8'} ${isExpanded ? 'bg-muted/30' : 'hover:bg-muted/20'}`}
       onClick={(e) => {
         // Menu popups are portaled out of the row but still bubble their React events here.
         if (!e.currentTarget.contains(e.target as Node)) return
@@ -95,18 +147,28 @@ export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, o
         />
       </button>
       {renaming ? (
-        <Input
-          autoFocus
-          className="flex-1 h-7 font-mono text-xs px-1"
-          defaultValue={env.name}
-          onBlur={(e) => closeRename(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation()
-            if (e.key === 'Enter') closeRename((e.target as HTMLInputElement).value, true)
-            if (e.key === 'Escape') closeRename(null, true)
-          }}
-          aria-label="Environment name"
-        />
+        <div className="flex-1 min-w-0">
+          <Input
+            autoFocus
+            className="h-7 font-mono text-xs px-1"
+            defaultValue={env.name}
+            onBlur={(e) => void commitRename(e.target.value)}
+            onChange={() => setRenameError(null)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') void commitRename((e.target as HTMLInputElement).value, true)
+              if (e.key === 'Escape') closeRename(true)
+            }}
+            aria-label="Environment name"
+            aria-invalid={renameError ? true : undefined}
+            aria-describedby={renameError ? renameErrorId : undefined}
+          />
+          {renameError && (
+            <p role="alert" id={renameErrorId} className="text-[11px] leading-tight px-1 text-red-700 dark:text-red-400">
+              {renameError}
+            </p>
+          )}
+        </div>
       ) : (
         <span
           className="flex-1 min-w-0 h-7 flex items-center gap-1 font-mono text-xs px-1"
