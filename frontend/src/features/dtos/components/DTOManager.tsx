@@ -84,7 +84,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
         <section aria-labelledby="contract-request-heading" className="flex flex-col gap-1">
           <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
           <p className="text-xs text-muted-foreground">
-            {bodyless ? `${method} requests don’t carry a body.` : 'No request schema defined yet.'}
+            {bodyless ? `${method} requests usually don’t carry a body.` : 'No request schema defined yet.'}
           </p>
         </section>
       )
@@ -96,7 +96,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
           <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs text-muted-foreground">
-              {method} requests don’t carry a body, so there’s no request schema to define.
+              {method} requests usually don’t carry a body, so there’s no request schema to define.
             </p>
             <Button
               size="sm"

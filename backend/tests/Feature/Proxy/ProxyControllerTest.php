@@ -74,6 +74,27 @@ class ProxyControllerTest extends TestCase
         });
     }
 
+    public function test_dispatch_forwards_a_body_on_get_and_delete(): void
+    {
+        $user = User::factory()->create();
+
+        // A fresh response per send: a fake response's stream is read once.
+        Http::fake(['https://93.184.215.14/*' => fn () => Http::response(['ok' => true], 200)]);
+
+        foreach (['GET', 'DELETE'] as $method) {
+            $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+                'method' => $method,
+                'url' => 'https://93.184.215.14/search',
+                'headers' => ['Content-Type' => 'application/json'],
+                'body' => '{"q":"a"}',
+            ])->assertStatus(200)->assertJsonPath('status', 200);
+
+            Http::assertSent(function (HttpClientRequest $request) use ($method) {
+                return $request->method() === $method && $request->body() === '{"q":"a"}';
+            });
+        }
+    }
+
     public function test_dispatch_requires_authentication(): void
     {
         $this->postJson('/api/proxy/dispatch', [

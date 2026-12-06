@@ -7,7 +7,7 @@ import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { parseFormBody } from '@/lib/parseCurl'
-import { BODY_METHODS } from '@/lib/constants'
+import { BODY_FIRST_METHODS } from '@/lib/constants'
 import { defaultBodyMode, formRowText, serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { useExecutionStore } from '@/stores/executionStore'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
@@ -1101,7 +1101,7 @@ export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 /** The sub-tab a request tab opens on (2026-10-05 UX audit UX-request-default-subtab):
  *  Body for a method that carries one, Params otherwise — as Postman and Insomnia do. */
 export function defaultRequestSubTab(method: HttpMethod): RequestSubTab {
-  return BODY_METHODS.has(method) ? 'body' : 'params'
+  return BODY_FIRST_METHODS.has(method) ? 'body' : 'params'
 }
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved'

@@ -38,6 +38,12 @@ describe('buildCurl', () => {
     expect(result).toContain("'https://api.example.com/users'")
   })
 
+  it('keeps -X GET when a GET carries a body, since curl would turn it into a POST', () => {
+    const result = buildCurl(req({ body: '{"q":"a"}' }))
+    expect(result).toContain('-X GET')
+    expect(result).toContain(`--data-raw '{"q":"a"}'`)
+  })
+
   it('includes -X for POST', () => {
     const result = buildCurl(req({ method: 'POST' }))
     expect(result).toContain('-X POST')

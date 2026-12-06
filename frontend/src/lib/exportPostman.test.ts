@@ -296,7 +296,7 @@ describe('buildPostmanCollection', () => {
         endpoint('form', { method: 'POST', body_mode: 'form', body: '{\n  "name": "Ann"\n}' }),
         endpoint('raw', { method: 'PUT', body_mode: 'raw', body: '[1, 2]' }),
         endpoint('enc', { method: 'PATCH', body_mode: 'urlencoded', body: 'a=1&msg=hello%20there&t=%7B%7Btoken%7D%7D' }),
-        endpoint('get', { method: 'GET', body_mode: 'raw', body: '{"ignored":true}' }),
+        endpoint('get', { method: 'GET', body_mode: 'raw', body: '{"q":true}' }),
       ],
     }), NO_VALUES)
     const [form, raw, enc, get] = col.item.map((i) => requestItem(i).request.body)
@@ -306,8 +306,8 @@ describe('buildPostmanCollection', () => {
       mode: 'urlencoded',
       urlencoded: [{ key: 'a', value: '1' }, { key: 'msg', value: 'hello there' }, { key: 't', value: '{{token}}' }],
     })
-    // The app never sends a GET body, so none is exported.
-    expect(get).toBeUndefined()
+    // A GET can carry a body (Postman sends it too), so it is exported like any other raw body.
+    expect(get).toEqual({ mode: 'raw', raw: '{"q":true}', options: { raw: { language: 'json' } } })
   })
 
   it('writes the project Default Auth as collection auth, and no collection auth for none', () => {

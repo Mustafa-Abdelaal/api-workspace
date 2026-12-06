@@ -5,6 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import type { WorkspaceTab } from '@/lib/store'
+import type { HttpMethod } from '@/types/endpoint'
 import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
 import { RequestEditors } from '../RequestEditors'
 
@@ -13,8 +14,9 @@ const endpoint = mockEndpoints[0] // GET /users, bearer auth
 const endpointTab: WorkspaceTab = { type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId }
 const historyTab: WorkspaceTab = { type: 'history', id: 'history:entry-1', endpointId: endpoint.id, projectId, historyEntryId: 'entry-1' }
 
-function seedDraft(tabId: string, method: 'GET' | 'POST') {
-  useUIStore.setState({ requestDrafts: { [tabId]: { method, url: '/users', headers: [], body: '' } } })
+// HEAD is not a method the editor offers; a draft can still arrive with one (an old import), and it has no body.
+function seedDraft(tabId: string, method: 'GET' | 'POST' | 'HEAD') {
+  useUIStore.setState({ requestDrafts: { [tabId]: { method: method as HttpMethod, url: '/users', headers: [], body: '' } } })
 }
 
 describe('RequestEditors', () => {
@@ -49,8 +51,8 @@ describe('RequestEditors', () => {
     expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('disables Body for a method without a body and shows Params instead of a stored Body pick', () => {
-    seedDraft(endpointTab.id, 'GET')
+  it('disables Body for a method without a body (HEAD) and shows Params instead of a stored Body pick', () => {
+    seedDraft(endpointTab.id, 'HEAD')
     useUIStore.setState({ activeSubTab: { [endpointTab.id]: 'body' } })
     renderWithProviders(<RequestEditors tab={endpointTab} endpoint={endpoint} />)
 

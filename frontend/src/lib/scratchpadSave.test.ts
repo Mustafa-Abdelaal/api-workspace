@@ -8,6 +8,7 @@ import {
   scratchpadUrlPath,
 } from './scratchpadSave'
 import type { FormBodyRow } from '@/types/request'
+import type { HttpMethod } from '@/types/endpoint'
 
 describe('scratchpadSaveTarget', () => {
   const entries = [
@@ -85,8 +86,13 @@ describe('queryParamsFromUrl / scratchpadUrlPath', () => {
 describe('scratchpadBody', () => {
   const rows: FormBodyRow[] = [{ id: 'r1', key: 'title', value: 'Dune', enabled: true }]
 
+  it('keeps the body of a GET or DELETE, which can carry one', () => {
+    expect(scratchpadBody('GET', 'raw', '{"a":1}', rows, undefined)).toEqual({ body: '{"a":1}', body_mode: 'raw' })
+    expect(scratchpadBody('DELETE', 'raw', '{"a":1}', rows, undefined)).toEqual({ body: '{"a":1}', body_mode: 'raw' })
+  })
+
   it('stores no body for a method without one', () => {
-    expect(scratchpadBody('GET', 'raw', '{"a":1}', rows, undefined)).toEqual({ body: null, body_mode: null })
+    expect(scratchpadBody('HEAD' as HttpMethod, 'raw', '{"a":1}', rows, undefined)).toEqual({ body: null, body_mode: null })
   })
 
   it('serializes the Form rows Send would dispatch', () => {

@@ -4,7 +4,7 @@ import { useUIStore } from '@/lib/store'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { GenerateDTODialog } from '@/features/dtos/components/GenerateDTODialog'
-import { BODY_METHODS } from '@/lib/constants'
+import { BODY_METHODS, OPTIONAL_BODY_METHODS } from '@/lib/constants'
 import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
 import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
@@ -17,6 +17,7 @@ import { useBaselineName, useChangeMarks } from '@/components/journal/HistoryCha
 import { RevertButton } from '@/components/journal/ChangeMarks'
 import { Diff } from 'lucide-react'
 import { RawBodyDiff } from './RawBodyDiff'
+import { OptionalBodyHint } from './OptionalBodyHint'
 
 const EMPTY_HEADERS: RequestHeader[] = []
 
@@ -225,6 +226,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
           Raw
         </button>
       </div>
+      {OPTIONAL_BODY_METHODS.has(method) && <OptionalBodyHint method={method} />}
       {marks && wholeBodyChange && (
         <span className="group/mark inline-flex items-center gap-1 ml-auto">
           {diffable && (

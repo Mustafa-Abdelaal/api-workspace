@@ -40,8 +40,16 @@ export function getSanctumDeviceName(): string {
  * A divergent copy in any of those files would silently desync the UI from the
  * actual request — e.g., the Body tab is disabled but the body is still sent.
  * Keeping the set here makes a future change (add HEAD, add OPTIONS) a single edit.
+ * HEAD and OPTIONS stay out (deferred); GET and DELETE are in, as Postman and Insomnia send them.
  */
-export const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+export const BODY_METHODS = new Set<HttpMethod>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** Methods whose request opens on the Body sub-tab: the ones a body is the point of. GET and DELETE
+ *  can carry one too (as in Postman and Insomnia) but open on Params. */
+export const BODY_FIRST_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+
+/** Methods that can carry a body although some servers ignore it: the Body tab says so. */
+export const OPTIONAL_BODY_METHODS = new Set<HttpMethod>(['GET', 'DELETE'])
 
 /** All HTTP methods the backend's HttpMethod enum accepts, in display order. */
 export const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']

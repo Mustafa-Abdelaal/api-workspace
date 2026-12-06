@@ -47,10 +47,10 @@ describe('DTOManager — no DTO (empty state)', () => {
     expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument()
   })
 
-  it('says a GET has no body instead of offering a Generate button that can never run', async () => {
+  it('says a GET usually has no body instead of offering a Generate button that can never run', async () => {
     renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit method="GET" />)
 
-    expect(await screen.findByText(/GET requests don’t carry a body/i)).toBeInTheDocument()
+    expect(await screen.findByText(/GET requests usually don’t carry a body/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^add one anyway$/i })).toBeInTheDocument()
   })

@@ -108,16 +108,29 @@ describe('BodyEditor', () => {
     expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
   })
 
-  it('returns null for GET — no textarea rendered', () => {
+  it('renders the textarea and the ignored-body hint icon for GET', () => {
     seedDraft()
-    const { container } = renderEditor('GET')
-    expect(container.firstChild).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+    renderEditor('GET')
+    expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Some servers ignore a GET body')).toBeInTheDocument()
   })
 
-  it('returns null for DELETE — no textarea rendered', () => {
+  it('renders the textarea and the ignored-body hint icon for DELETE', () => {
     seedDraft()
-    const { container } = renderEditor('DELETE')
+    renderEditor('DELETE')
+    expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Some servers ignore a DELETE body')).toBeInTheDocument()
+  })
+
+  it('shows no ignored-body hint for POST', () => {
+    seedDraft()
+    renderEditor('POST')
+    expect(screen.queryByLabelText(/Some servers ignore/)).not.toBeInTheDocument()
+  })
+
+  it('returns null for a method without a body (HEAD)', () => {
+    seedDraft()
+    const { container } = renderEditor('HEAD' as HttpMethod)
     expect(container.firstChild).toBeNull()
   })
 
@@ -243,9 +256,9 @@ describe('BodyEditor', () => {
     expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'false')
   })
 
-  it('does not render Form/Urlencoded/Raw toggle for GET (body not supported)', () => {
+  it('does not render Form/Urlencoded/Raw toggle for HEAD (body not supported)', () => {
     seedDraft()
-    renderEditor('GET')
+    renderEditor('HEAD' as HttpMethod)
     expect(screen.queryByRole('tab', { name: 'Fields' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Urlencoded' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Raw' })).not.toBeInTheDocument()

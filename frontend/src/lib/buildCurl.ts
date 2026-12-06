@@ -4,7 +4,8 @@ import type { ExecutionRequest } from '@/types/execution'
 export function buildCurl(request: ExecutionRequest): string {
   const parts: string[] = ['curl']
 
-  if (request.method !== 'GET') {
+  // curl turns a GET with `--data-raw` or `-F` into a POST unless told the method.
+  if (request.method !== 'GET' || request.body || (request.multipart?.length ?? 0) > 0) {
     parts.push(`-X ${request.method}`)
   }
 

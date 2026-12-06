@@ -214,7 +214,10 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   // syntax — normalizing would percent-encode those braces away before the check ever
   // runs, so the original string is threaded through separately just for that lookup.
   const normalized: ExecutionRequest = { ...request, url: normalizeUrl(request.url) }
-  const viaProxy = !window.electronAPI && !isPrivateHost(normalized.url)
+  // A browser's fetch refuses a GET with a body, so one to a public host goes through the Postboy
+  // server's proxy even from the desktop app (which otherwise sends straight); a private host has no other way out.
+  const getWithBody = normalized.method === 'GET' && (normalized.body !== null || !!normalized.multipart?.length || !!normalized.binary)
+  const viaProxy = (!window.electronAPI || getWithBody) && !isPrivateHost(normalized.url)
   // The proxy refuses a file over 10 MB (20 MB in all): said here in plain words, not as its field-path validation text.
   if (viaProxy) {
     const sizes = requestFiles(request).map((f) => f.size)
@@ -222,6 +225,12 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
     const message = tooBig ? 'File over 10 MB: the Postboy server takes files up to 10 MB each' : sizes.reduce((a, b) => a + b, 0) > MAX_UPLOAD_TOTAL_BYTES ? 'Files over 20 MB in all: the Postboy server takes up to 20 MB per send' : null
     if (message) {
       return { request, response: { status: 0, statusText: message, headers: {}, body: '', durationMs: 0 } }
+    }
+  }
+  if (!viaProxy && getWithBody) {
+    return {
+      request,
+      response: { status: 0, statusText: GET_BODY_DIRECT_MESSAGE, headers: {}, body: '', durationMs: 0 },
     }
   }
   const guard = createAbortGuard(options.signal)
@@ -233,6 +242,9 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
     guard.dispose()
   }
 }
+
+const GET_BODY_DIRECT_MESSAGE =
+  'A GET with a body can’t be sent directly to this address. Remove the body.'
 
 /** Time outside the phases below this is rounding noise, not worth an "Other" row. */
 const OTHER_TIMING_MIN_MS = 5

@@ -480,25 +480,28 @@ describe('RequestPanel', () => {
     expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('shows Params while a GET disables Body, and returns to Body on switching back to POST', async () => {
+  it('keeps Body enabled and selected when the method changes to GET, which opens on Params otherwise', async () => {
     renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
 
     act(() => useUIStore.getState().setDraftMethod(ep2.id, 'GET'))
-    expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
-    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'false')
-    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: /add parameter/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Some servers ignore a GET body')).toBeInTheDocument()
 
     act(() => useUIStore.getState().setDraftMethod(ep2.id, 'POST'))
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByLabelText(/Some servers ignore/)).not.toBeInTheDocument()
   })
 
-  it('disables the Body tab for GET endpoints (method has no body)', async () => {
+  it('enables the Body tab for GET endpoints and says some servers ignore a GET body', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
-    expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+    expect(await screen.findByLabelText('Some servers ignore a GET body')).toBeInTheDocument()
   })
 
   it('enables the Body tab when the draft method is POST', async () => {
@@ -613,10 +616,10 @@ describe('RequestPanel', () => {
   it('enables the Body tab after the draft method is changed to POST via the MethodSelector', async () => {
     const user = userEvent.setup()
 
-    // ep1 is GET — draft initialises to GET, Body tab must start disabled
+    // ep1 is GET — the draft initialises to GET, which opens on Params (a GET body is optional)
     renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
-    expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
 
     // Open the MethodSelector combobox and choose POST
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
@@ -1052,7 +1055,7 @@ describe('RequestPanel', () => {
     expect(patchedBody!.body_mode).toBe('form')
   })
 
-  it('disables the Body tab again after changing the method back to GET', async () => {
+  it('keeps the Body tab enabled after changing the method back to GET', async () => {
     const user = userEvent.setup()
 
     // Start with POST so the Body tab is enabled
@@ -1071,10 +1074,9 @@ describe('RequestPanel', () => {
     const getOption = await screen.findByRole('option', { name: 'GET' })
     await user.click(getOption)
 
-    // Body tab must become disabled again
-    await waitFor(() =>
-      expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled(),
-    )
+    // A GET can carry a body too, so the Body tab stays enabled
+    await waitFor(() => expect(useUIStore.getState().requestDrafts[ep2.id].method).toBe('GET'))
+    expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
   })
 
   // ── Store cleanup on tab close ────────────────────────────────────────────

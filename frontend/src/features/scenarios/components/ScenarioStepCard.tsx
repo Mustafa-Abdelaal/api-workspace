@@ -18,6 +18,7 @@ import type { ExtractTarget } from '@/features/scenarios/components/ExtractVaria
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
+import { OptionalBodyHint } from '@/features/request/components/OptionalBodyHint'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { PathParamRows } from '@/features/request/components/PathParamRows'
 import { CopyValueButton } from '@/components/CopyValueButton'
@@ -40,7 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { BODY_METHODS, HTTP_METHODS } from '@/lib/constants'
+import { BODY_METHODS, HTTP_METHODS, OPTIONAL_BODY_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
   BODY_ERROR_MESSAGE,
@@ -856,11 +857,10 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                       )}
                     </>
                   )}
-                  {/* The trap behind WF-01: rows typed into a GET step's body were never sent. */}
-                  {!sendsBody && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
-                    <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
-                      {step.method} sends no body, so this isn't sent — put its inputs in Query Params.
-                    </p>
+                  {OPTIONAL_BODY_METHODS.has(step.method) && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
+                    <div className="flex">
+                      <OptionalBodyHint method={step.method} />
+                    </div>
                   )}
                 </div>
               </div>

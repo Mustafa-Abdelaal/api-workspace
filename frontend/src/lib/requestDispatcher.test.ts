@@ -33,6 +33,28 @@ describe('dispatch — electron (direct fetch)', () => {
     vi.restoreAllMocks()
   })
 
+  it('hands a GET with a body to a public host to the proxy, since fetch refuses to send it', async () => {
+    let sent: unknown = null
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: '{"q":"a"}' })
+
+    expect(result.response.status).toBe(200)
+    expect(sent).toEqual({ method: 'GET', url: URL, headers: {}, body: '{"q":"a"}' })
+  })
+
+  it('says why a GET with a body cannot go straight to a private host from the desktop app', async () => {
+    const result = await dispatch({ method: 'GET', url: 'http://localhost:4000/search', headers: {}, body: '{"q":"a"}' })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toMatch(/GET with a body can’t be sent directly/)
+  })
+
   it('returns status, body, and headers for a 200 response', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
 
@@ -420,6 +442,21 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.response.durationMs).toBe(42)
   })
 
+  it('hands a GET with a body to the proxy, which sends it', async () => {
+    let sent: unknown = null
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: '{"q":"a"}' })
+
+    expect(result.response.status).toBe(200)
+    expect(sent).toEqual({ method: 'GET', url: URL, headers: {}, body: '{"q":"a"}' })
+  })
+
   it('stops a request going through the proxy: status 0 and "Request cancelled"', async () => {
     server.use(
       http.post(`${PROXY_API}/proxy/dispatch`, async () => {
@@ -653,6 +690,34 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
 
     expect(result.response.status).toBe(200)
     expect(proxySpy).not.toHaveBeenCalled()
+  })
+
+  it('sends a DELETE body straight to a localhost target', async () => {
+    const LOCAL_URL = 'http://localhost:4000/items'
+    let captured: unknown = null
+    server.use(
+      http.delete(LOCAL_URL, async ({ request }) => {
+        captured = await request.json()
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+
+    const result = await dispatch({ method: 'DELETE', url: LOCAL_URL, headers: { 'Content-Type': 'application/json' }, body: '{"ids":[1,2]}' })
+
+    expect(result.response.status).toBe(200)
+    expect(captured).toEqual({ ids: [1, 2] })
+  })
+
+  it('says why a GET with a body cannot go straight to a localhost target, without sending it', async () => {
+    const LOCAL_URL = 'http://localhost:4000/search'
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    const result = await dispatch({ method: 'GET', url: LOCAL_URL, headers: {}, body: '{"q":"a"}' })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toMatch(/GET with a body can’t be sent directly/)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
   })
 
   it('still routes a public target through the proxy', async () => {

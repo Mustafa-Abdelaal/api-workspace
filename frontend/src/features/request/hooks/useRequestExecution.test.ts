@@ -268,6 +268,27 @@ describe('useRequestExecution', () => {
     expect(capturedContentType).toContain('application/json')
   })
 
+  it('sends the body of a DELETE request', async () => {
+    let capturedBody: string | null = null
+
+    server.use(
+      http.delete(TEST_URL, async ({ request }) => {
+        capturedBody = await request.text()
+        return HttpResponse.json({ deleted: true })
+      }),
+    )
+
+    seedDraft({ method: 'DELETE', body: '{"ids":[1,2]}' })
+
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedBody).toBe('{"ids":[1,2]}')
+  })
+
   // ── Custom header forwarding ───────────────────────────────────────────────
 
   it('forwards enabled headers and skips disabled ones', async () => {

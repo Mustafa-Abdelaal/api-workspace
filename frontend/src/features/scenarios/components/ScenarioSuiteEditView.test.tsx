@@ -716,28 +716,27 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     expect(called).toBe(true)
   })
 
-  it('a GET step with a leftover body value omits the body/Content-Type on dry run, matching the real run', async () => {
-    let capturedContentType: string | null = null
-    let capturedBody = ''
+  it('a GET step with a body can’t be sent directly to a private address on dry run, and says why', async () => {
+    const sent = vi.fn()
     server.use(
-      http.get('https://api.example.com/x', async ({ request }) => {
-        capturedContentType = request.headers.get('content-type')
-        capturedBody = await request.text()
+      http.get('http://localhost:4000/x', async ({ request }) => {
+        sent(await request.text())
         return HttpResponse.json({}, { status: 200 })
       }),
     )
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
-    addCustomStep('Step', 'https://api.example.com/x')
+    addCustomStep('Step', 'http://localhost:4000/x')
     clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
       target: { value: '{"leftover": true}' },
     })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
-    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
-    expect(capturedContentType).toBeNull()
-    expect(capturedBody).toBe('')
+    // A private address is sent directly, where fetch refuses a GET body.
+    expect(await screen.findByText(/GET with a body can’t be sent directly/)).toBeInTheDocument()
+    expect(sent).not.toHaveBeenCalled()
   })
+
 
   it('merges the project\'s default headers (e.g. Content-Type/Accept seeded on project creation) into the dry run', async () => {
     let capturedHeaders: Headers | null = null
@@ -2375,13 +2374,14 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     expect(screen.getByText(/Rows can't hold this body/)).toBeInTheDocument()
   })
 
-  it('warns that a GET step does not send the body rows typed into it', () => {
+  it('lets a GET step carry body rows and shows the ignored-body hint icon once a row has a key', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Search', 'https://api.example.com/search')
-    expect(screen.queryByText(/sends no body/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Some servers ignore a GET body')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add Row' }))
     fireEvent.change(screen.getByLabelText(/^Step \d+ body row key$/i), { target: { value: 'keyword' } })
-    expect(screen.getByText("GET sends no body, so this isn't sent — put its inputs in Query Params.")).toBeInTheDocument()
+    expect(screen.getByLabelText('Some servers ignore a GET body')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Step \d+ body row key$/i)).toHaveValue('keyword')
   })
 })
 

@@ -84,7 +84,7 @@ describe('ScratchpadPanel — request sub-tabs', () => {
     expect(await screen.findByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('shows Params while a GET disables Body, and returns to Body on POST', async () => {
+  it('keeps Body enabled and selected when the method changes to GET, and still on POST', async () => {
     useUIStore.setState({
       requestDrafts: { scratchpad: { method: 'POST', url: 'https://example.com', headers: [], body: '' } },
     })
@@ -92,8 +92,8 @@ describe('ScratchpadPanel — request sub-tabs', () => {
     expect(await screen.findByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
 
     act(() => useUIStore.getState().setDraftMethod('scratchpad', 'GET'))
-    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
 
     act(() => useUIStore.getState().setDraftMethod('scratchpad', 'POST'))
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
