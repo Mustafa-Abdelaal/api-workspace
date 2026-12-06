@@ -294,7 +294,7 @@ Resource — including nested fields like `customer.name`, checked recursively:
 Back on the Contract tab, the linked Resource's own field list renders inline, and any field linked to
 another Resource (like `customer` → Customer) expands in place to show that Resource's own shape:
 
-![The Get Order endpoint's Contract tab: the Request body section noting GET requests carry no body, and the Response section linked to the "Get Order" Resource, its field table showing the "customer" row typed as the Customer Resource with a chevron before its name that toggles the Customer shape](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
+![The Get Order endpoint's Contract tab: the Request body section noting GET requests usually don't carry a body, and the Response section linked to the "Get Order" Resource, its field table showing the "customer" row typed as the Customer Resource with a chevron before its name that toggles the Customer shape](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
 
 ![The same table with the customer row expanded, showing its nested id/name/email fields indented in the name column while their types stay aligned with the rows above](images/endpoints-and-contract/21-nested-shape-expanded.png)
 

@@ -3,6 +3,16 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, UX batch): NOT advanced, still a3217fd, since the older range was not
+     rechecked here. Wrote the README (tabs paragraph, Workflow step body, Postman export, enum labels), handbook (user-guide
+     endpoints, scenario-suite, project-management, visual-guide-endpoints-and-contract caption; technical endpoints,
+     project-management, scenario-suite), features, feedback, priorities and backlog (four Proposed entries) edits for 07f8bea3
+     (UX-restore-workflow-tabs), 6696f98f (UX-body-mode-file-upload-question), 3157c4d2 (UX-env-rename-local-silent), 893ba196
+     (UX-firefox-effects-performance, no handbook change), 9156b41d (UX-import-fullscreen-layout, no handbook page covers it)
+     and 344e8c43 (ENUM-LABELS-FROM-SYNC). docs/rules/frontend.md still says scenario tabs are excluded from tab persistence and
+     lists the old body-method set (the docs writer may not edit rule files). No screenshot is logged stale: none shows a labelled
+     enum, a Workflow tab reload or an environment rename error; the Contract-tab image 20 of visual-guide-endpoints-and-contract
+     now shows the old "GET requests don't carry a body" wording if its text is visible. -->
 <!-- 2026-12-06 (docs writer, night run 20261206-210643): NOT advanced, still a3217fd, since the older range was not rechecked
      here. Wrote the README (Log in / out and Account menu bullets), handbook (user-guide auth-accounts, admin, endpoints,
      coming-from-postman, visual-guide-endpoints-and-contract and visual-guide-workflows prose), features, feedback,

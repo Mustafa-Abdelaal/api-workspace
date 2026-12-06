@@ -30,7 +30,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
 - `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S. **SHIPPED 2026-11-29** (`126dfe82`; **Re-run from step N** and **Run from step N onward** pause too).
 - `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS. **SHIPPED 2026-11-30** (`9ae3813b`).
-- `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)*
+- `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)* **✅ SHIPPED 2026-12-06** (`6696f98f`): Postman and Insomnia let GET and DELETE carry a body and send it, so Postboy does too through both send paths, with an info-icon hint that some servers ignore it; HEAD and OPTIONS stay without a body (deferred). A GET body goes through the Postboy server for public addresses (also from the desktop app) and can't be sent straight to a private host; that part is proposed as `UX-get-body-desktop-direct`.
 
 **Proposed 2026-11-30** (from the reviews of the items shipped that night; the two below were promoted 2026-12-02, rows 115–116 in `priorities.md`):
 - `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
@@ -49,6 +49,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Brief.** Files known to be touched: the backend import FormRequest and the Postman importer in `frontend/src` (the worker finds both first). Add a regression test per v2.1 shape (URL object, typed auth arrays, body options). Check the other Postman path too (the Collection import and the Environment import share no code, so name which one fails).
 
 ### ⚑ UX-env-rename-local-silent Renaming an environment to "local" is silently reverted
+**✅ SHIPPED 2026-12-06** (`3157c4d2`): a refused rename keeps the field open with the typed text and shows the server's reason under it; `Local` with a capital still saves.
 **Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"renaming an environment to "local" is skipped/ignored without ANY warning or errors but "Local" works"* **Level:** P2 (bug). **Size:** S.
 **Problem:** the backend already rejects the name with a 422 ("\"local\" is reserved for each member's private local environment. Pick another name.", `backend/app/Services/EnvironmentService.php` near line 255), but the rename box drops the error and the name silently goes back.
 **Recommended shape:** show the server's message inline on the rename field and keep the typed text so the user can change it; do the same for every 422 the rename can return. Decision: "Local" with a capital stays allowed. The reserved name is the exact lowercase word the sync code uses, and changing that would touch existing data.
@@ -61,18 +62,21 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Brief.** Applies to every variables table that uses the same row component: environment, global and collection/project variables. Find the shared row component first and change it once; no new styling files (Tailwind only). Test the row's classes and the title/hover text.
 
 ### ⚑ UX-firefox-effects-performance Animations are heavy and laggy in Firefox
+**✅ SHIPPED 2026-12-06** (`893ba196`) except the before and after frame times: the lane had no Firefox, so none were recorded. Someone should measure the sign-in stage and a Go-crazy chromatic split in Firefox once and note the numbers here (`UX-firefox-playwright-project` would automate it). `DESIGN.md` has the new motion budget.
 **Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"our animations works horribly on firefox. I have a developer using firefox and chrome, they work well on chrome but are very heavy and laggy on firefox"* **Level:** P2. **Size:** M.
 **Problem:** the Sakuga effects, the sign-in stage motion and other animations run well in Chrome and badly in Firefox.
 **Recommended shape:** profile them in Firefox (the e2e container's Playwright Firefox if present) and find what Firefox renders slowly: typically animated `filter` or blur, `backdrop-filter`, `box-shadow`, `mix-blend-mode`, large SVG filters, canvas redraws without `requestAnimationFrame` throttling, and many layers animated at once. Switch those to transform and opacity only, or give Firefox a lighter path, and keep the look in Chrome. Record before and after frame times in the commit.
 **Brief.** Files known to be touched: the Sakuga effect engine and its styles, `AuthLayout` and the sign-in stage, and the motion section of `DESIGN.md`, which gets a rule listing the properties not to animate. Later effects (`SAKUGA-FX-2-import-scroll`) must follow that rule.
 
 ### ⚑ UX-import-fullscreen-layout The import dialogs use the whole screen in full screen
+**✅ SHIPPED 2026-12-06** (`9156b41d`): the maximized Postman preview has a settings column and a tree column that fills the height; the progress log grows with the dialog (fixed height in the normal-size dialog); the done and error screens are centered. The live walk of the maximized dialog (about 1900x1000, light and dark) is still to do; `UX-fullscreen-layout-audit` stays open.
 **Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"in import screen I hit full screen and it looked kinda good, the grid distribution was very off, like I think the fullscreen layout needs a revisit, and when I hit import, the import section that keep scrolling was filling just the top part of the screen with the rest empty. It should have filled the screen, being the only thing running but I think this is bigger than this single screen/popup and I think most of our screens and layout needs a UI revisit especially the fullscreen which I think wasn't handled very well everywhere"* **Level:** P2. **Size:** S–M.
 **Problem:** in full screen the import dialog's columns leave large empty bands, and while importing the scrolling progress list fills only the top part of the screen.
 **Recommended shape:** in the import dialogs' full-screen mode the columns use the width sensibly, and while importing the progress list fills the dialog's height. Follow-up recorded in this entry: a fullscreen and layout audit of every dialog and screen (`UX-fullscreen-layout-audit`, run with `/ux-audit deep`; its findings become their own entries).
 **Brief.** Files known to be touched: the import dialog components and their full-screen wrapper in `frontend/src` (find them). Check light and dark. Do not rework other screens in this slice.
 
 ### ⚑ ENUM-LABELS-FROM-SYNC Enum dropdowns show the label and the value
+**✅ SHIPPED 2026-12-06** (`344e8c43`): options read `1 — Pending` and still send `1`; labels also come from a `oneOf`/`anyOf` of `{const, title}`. They appear in the owner's project once the Laravel API emits `x-enum-varnames` (sender docs row 2.3).
 **Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"I want the ENUM field when exported from laravel/synced to postboy to show both label and value. so if pending = 1 and confirmed = 2 , then I want the dropdown to show both instead of just 1 and 2"* **Level:** P2. **Size:** M.
 **Problem:** a synced enum is a dropdown of bare values, so the user must remember that 1 means Pending.
 **Recommended shape:** wherever a synced endpoint's enum dropdown appears (body fields and query or path params, `EnumValueInput`), each option reads `1 — Pending` and the value sent stays `1`. Labels come from the OpenAPI spec's enum label extensions: check which the importer already reads (`x-enum-varnames`, `x-enumNames`, `x-enum-descriptions`, or a `oneOf` with `const` and `title`) and keep them. When a spec has no labels the dropdown shows the bare value as today.
@@ -1829,8 +1833,25 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** a synced endpoint's required `per_page` shows `sample: 15`, but Send leaves it out, so the first Send fails. **Shape:** in the Run view only, fill an empty enabled query row with its sample the way a body sample is sent (sent, never saved).
 
 ### UX-restore-workflow-tabs Saved Workflow tabs come back after a reload
+**✅ SHIPPED 2026-12-06** (`07f8bea3`): saved Workflow tabs reopen in Edit view with their project selected; a never-saved new Workflow is dropped, and a Workflow deleted elsewhere closes its tab by itself without landing on Reopen Closed Tab. Unsaved edits, the Run or Edit view and a linked run stay memory-only.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
 **Pain:** endpoint tabs survive a reload but Workflow tabs don't. **Shape:** a saved Workflow has a real id and its address already opens it: restore those tabs and drop any whose Workflow was deleted. Unsaved new Workflows (temporary ids) stay excluded.
+
+### UX-restore-workflow-view Restore a Workflow tab's Run or Edit view after a reload
+**Status:** proposed 2026-12-07 (Opus review of `UX-restore-workflow-tabs`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** a restored Workflow tab always reopens in Edit view, even when it was in Run view. **Shape:** remember each saved Workflow tab's view mode across a reload, if the owner finds the reset annoying; nothing recorded asks for it yet.
+
+### UX-get-body-desktop-direct Send a GET with a body to localhost and private hosts from the desktop app
+**Status:** proposed 2026-12-07 (Opus review of `UX-body-mode-file-upload-question`; not promoted). **Level:** P3. **Size:** M.
+**Pain:** a GET body goes through the Postboy server for public addresses, but one to localhost or a private host can't be sent, because the browser's fetch refuses it. **Shape:** the desktop app sends it through Electron's main process, as Postman desktop does.
+
+### UX-firefox-playwright-project Add a Playwright Firefox project to the e2e container
+**Status:** proposed 2026-12-07 (Opus review of `UX-firefox-effects-performance`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** no lane or test can measure motion in Firefox, so the lighter Firefox path shipped without before and after frame times. **Shape:** a Firefox project in `docker compose run --rm e2e` that measures the sign-in stage and a Go-crazy chromatic split, and checks them against regressions.
+
+### UX-path-param-metadata Give path params the same metadata as query params
+**Status:** proposed 2026-12-07 (Opus review of `ENUM-LABELS-FROM-SYNC`; not promoted). **Level:** P3. **Size:** M.
+**Pain:** a path param has no type, enum or labels, so a path enum such as `/orders/{status}` stays a text box. **Shape:** carry type, enum values and labels for path params, so it gets a dropdown that reads `1 — Pending`.
 
 ### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
 **✅ SHIPPED 2026-11-26** (`0028b87a`).
