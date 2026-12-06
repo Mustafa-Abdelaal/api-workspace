@@ -297,7 +297,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
         )}
 
         {phase === 'done' && result && (
-          <div className="flex flex-auto min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex flex-auto min-h-0 flex-col gap-3 overflow-y-auto group-data-[maximized]/dialog:mx-auto group-data-[maximized]/dialog:w-full group-data-[maximized]/dialog:max-w-2xl">
             <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">
@@ -310,7 +310,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
         )}
 
         {phase === 'error' && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto group-data-[maximized]/dialog:mx-auto group-data-[maximized]/dialog:w-full group-data-[maximized]/dialog:max-w-2xl">
             <ErrorBox title="Import failed" message={importError} />
             <p className="text-[10px] text-muted-foreground leading-snug">
               Nothing was imported: a failed import is rolled back completely.

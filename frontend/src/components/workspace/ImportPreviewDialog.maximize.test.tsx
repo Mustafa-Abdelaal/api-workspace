@@ -17,7 +17,7 @@ vi.mock('@/lib/importPostman', async (importOriginal) => {
   return { ...actual, buildImportPlan: vi.fn(), executeImport: vi.fn() }
 })
 
-import { buildImportPlan } from '@/lib/importPostman'
+import { buildImportPlan, executeImport } from '@/lib/importPostman'
 
 const COLLECTION = JSON.stringify({
   info: { name: 'Pet Store', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
@@ -73,5 +73,42 @@ describe('import preview maximize', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: /^maximize$/i }))
     expect(dialog).toHaveAttribute('data-maximized')
+  })
+
+  it('puts the tree and the report in a right-hand column when maximized, and the settings in a left-hand one', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({ ...BASE_PLAN, endpoints: [planEndpoint('e1', 'a'), planEndpoint('e2', 'b')] })
+    renderWithProviders(
+      <ImportPreviewDialog open onOpenChange={vi.fn()} initialFiles={[file('c.json', COLLECTION)]} />,
+    )
+
+    const label = await screen.findByText('Select content to import')
+    const right = label.parentElement!.parentElement as HTMLElement
+    expect(right.className).toContain('group-data-[maximized]/dialog:col-start-2')
+
+    const grid = right.parentElement as HTMLElement
+    expect(grid.className).toContain('group-data-[maximized]/dialog:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]')
+
+    const left = screen.getByLabelText('Destination').closest('[class*="col-start-1"]') as HTMLElement
+    expect(left.parentElement).toBe(grid)
+  })
+
+  it('lets the progress log fill the dialog height instead of a fixed height', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({ ...BASE_PLAN, endpoints: [planEndpoint('e1', 'a')] })
+    vi.mocked(executeImport).mockReturnValue(new Promise(() => {}))
+    renderWithProviders(
+      <ImportPreviewDialog open onOpenChange={vi.fn()} initialFiles={[file('c.json', COLLECTION)]} />,
+    )
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Import( \d+ requests?)?$/ }))
+
+    const log = await screen.findByRole('log', { name: 'Import progress' })
+    expect(log.classList).toContain('grow')
+    expect(log.classList).toContain('basis-48')
+    expect(log.classList).toContain('min-h-48')
+    expect(log.classList).not.toContain('flex-1')
+    expect(log.classList).not.toContain('flex-auto')
+    expect(log.classList).not.toContain('h-48')
+    expect(log.parentElement!.className).toContain('flex-auto')
   })
 })

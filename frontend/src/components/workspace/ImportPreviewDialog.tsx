@@ -362,6 +362,19 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
   }
 
 
+  // Maximized, a collection preview splits into two columns: the settings on the left and the
+  // collection tree with "What changes" on the right, where the tree fills the height. The
+  // three wrappers are `contents` otherwise, so the normal single-column order is unchanged.
+  const split = !enriching && hasCollection
+  const splitGrid = split
+    ? 'group-data-[maximized]/dialog:grid group-data-[maximized]/dialog:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] group-data-[maximized]/dialog:grid-rows-[auto_1fr]'
+    : ''
+  const settingsTop = split ? 'group-data-[maximized]/dialog:flex group-data-[maximized]/dialog:col-start-1 group-data-[maximized]/dialog:row-start-1' : ''
+  const settingsBottom = split ? 'group-data-[maximized]/dialog:flex group-data-[maximized]/dialog:col-start-1 group-data-[maximized]/dialog:row-start-2' : ''
+  const previewColumn = split
+    ? 'group-data-[maximized]/dialog:flex group-data-[maximized]/dialog:col-start-2 group-data-[maximized]/dialog:row-start-1 group-data-[maximized]/dialog:row-span-2 group-data-[maximized]/dialog:min-h-0'
+    : ''
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       {/* Flex column, not DialogContent's default grid: the dialog grows with its content up
@@ -398,7 +411,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
           // on a short window. Every other phase's body gets the same `min-h-0
           // overflow-y-auto` so the footer stays reachable in a dialog dragged small. `-mx-1 px-1` keeps edge controls' focus rings inside the
           // scroll container's clip box.
-          <div className="-mx-1 px-1 flex flex-auto min-h-0 flex-col gap-4 overflow-y-auto">
+          <div className={`-mx-1 px-1 flex flex-auto min-h-0 flex-col gap-4 overflow-y-auto ${splitGrid}`}>
+            <div className={`contents flex-col gap-4 ${settingsTop}`}>
             {hasCollection && (
             <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Detected</p>
@@ -470,7 +484,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
                 )}
               </div>
             )}
+            </div>
 
+            <div className={`contents flex-col gap-4 ${previewColumn}`}>
             {!enriching && hasSelectableContent && selectedEndpointIds && (
               <div className="flex flex-auto min-h-40 group-data-[maximized]/dialog:min-h-[60vh] flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">Select content to import</Label>
@@ -487,7 +503,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
             {hasCollection && !enriching && (
               <ImportChangesReport heading="What changes" collectionName={plan.collectionName ?? ''} changes={changes} folders={plan.folders} />
             )}
+            </div>
 
+            <div className={`contents flex-col gap-4 ${settingsBottom}`}>
             {plan.flattenedFolderCount > 0 && (
               <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
                 <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -690,15 +708,16 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
                   : 'Import never overwrites existing endpoints — everything is created new.'}
               </p>
             )}
+            </div>
           </div>
         )}
 
         {/* Progress phase */}
         {phase === 'progress' && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex flex-auto min-h-0 flex-col gap-3 overflow-y-auto">
             <div
               ref={progressRef}
-              className="h-48 overflow-y-auto rounded-md border border-border bg-muted/20 p-3 font-mono text-[11px] text-muted-foreground flex flex-col gap-0.5"
+              className="grow basis-48 min-h-48 overflow-y-auto rounded-md border border-border bg-muted/20 p-3 font-mono text-[11px] text-muted-foreground flex flex-col gap-0.5"
               role="log"
               aria-live="off"
               aria-label="Import progress"
@@ -717,7 +736,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
 
         {/* Done phase */}
         {phase === 'done' && result && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto group-data-[maximized]/dialog:mx-auto group-data-[maximized]/dialog:w-full group-data-[maximized]/dialog:max-w-2xl">
             <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
@@ -870,7 +889,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
 
         {/* Done phase, enrich */}
         {phase === 'done' && enrichResult && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto group-data-[maximized]/dialog:mx-auto group-data-[maximized]/dialog:w-full group-data-[maximized]/dialog:max-w-2xl">
             <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
@@ -931,7 +950,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
 
         {/* Error phase */}
         {phase === 'error' && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto group-data-[maximized]/dialog:mx-auto group-data-[maximized]/dialog:w-full group-data-[maximized]/dialog:max-w-2xl">
             <ErrorBox title="Import failed" message={importError} />
             <p className="text-[10px] text-muted-foreground leading-snug">
               Resources created before the failure are left in place. You can delete or edit them manually.
