@@ -265,20 +265,17 @@ function ScenarioSuiteRow({ suite, onOpen, onEdit, onDelete }: ScenarioSuiteRowP
   return (
     <div
       data-testid="scenario-suite-row"
-      className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs group hover:bg-accent hover:text-accent-foreground"
+      className="min-h-7 px-2 py-0.5 flex items-center gap-1 rounded-sm text-xs group hover:bg-accent hover:text-accent-foreground"
     >
       <button
         type="button"
         className="flex-1 min-w-0 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
         aria-label={`Open workflow ${suite.name}`}
-        title="Run or view this workflow"
+        title={`${suite.name} · ${suite.thread_count} thread${suite.thread_count === 1 ? '' : 's'} · ${suite.steps.length} step${suite.steps.length === 1 ? '' : 's'}`}
       >
-        <span className="flex-1 truncate font-mono text-foreground" title={suite.name}>{suite.name}</span>
+        <span className="flex-1 min-w-0 line-clamp-2 break-words text-foreground">{suite.name}</span>
       </button>
-      <span className="text-[10px] text-muted-foreground shrink-0">
-        {suite.thread_count} thread{suite.thread_count === 1 ? '' : 's'} · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
-      </span>
       {/* Same tray as EndpointRow: zero width at rest instead of opacity-0, so the hidden
           actions neither squeeze the name nor take clicks while invisible (UI-01). */}
       <span className="flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 w-0 transition-[width] duration-150 group-hover:w-20 group-focus-within:w-20">

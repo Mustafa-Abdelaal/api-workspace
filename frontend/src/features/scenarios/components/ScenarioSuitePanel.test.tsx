@@ -40,16 +40,25 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.queryByText('Coupon Race')).not.toBeInTheDocument()
   })
 
-  it('renders suite list after fetch, with thread/step summary', async () => {
+  it("shows the thread and step counts in the row's tooltip, not as text", async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
-    expect(screen.getByText('5 threads · 1 step')).toBeInTheDocument()
+    expect(screen.queryByText('5 threads · 1 step')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open workflow Coupon Race' })).toHaveAttribute(
+      'title',
+      'Coupon Race · 5 threads · 1 step',
+    )
   })
 
-  // The name truncates in a narrow sidebar; the full name stays reachable on hover (UI-07).
-  it('gives the truncated suite name its full name as a title', async () => {
+  // The name wraps to two lines in the narrow sidebar instead of being cut; the row's tooltip
+  // (UI-07) carries the rest, so a longer name stays reachable on hover.
+  it('lets a long workflow name wrap to two lines instead of cutting it', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
-    await waitFor(() => expect(screen.getByText('Coupon Race')).toHaveAttribute('title', 'Coupon Race'))
+    await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
+    const name = screen.getByText('Coupon Race')
+    expect(name).toHaveClass('line-clamp-2')
+    expect(name).not.toHaveClass('truncate')
+    expect(name).not.toHaveClass('font-mono')
   })
 
   it('shows empty state when no suites', async () => {
