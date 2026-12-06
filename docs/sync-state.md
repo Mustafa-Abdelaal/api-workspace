@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, second UX batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README (Import a collection, Binary body, Params/Headers/Auth unsaved bullet), handbook
+     (user-guide endpoints and project-management; technical scenario-suite), features, feedback, priorities, backlog (two
+     Proposed entries) and stale-screenshots edits for 4a1de6d7 (UX-variables-name-column-width, no handbook page claims a
+     name width), 29a186f1 (UX-binary-body-import-curl) and 9b5d0c4e (UX-warn-unsaved-secret-drafts). -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, UX batch): NOT advanced, still a3217fd, since the older range was not
      rechecked here. Wrote the README (tabs paragraph, Workflow step body, Postman export, enum labels), handbook (user-guide
      endpoints, scenario-suite, project-management, visual-guide-endpoints-and-contract caption; technical endpoints,
