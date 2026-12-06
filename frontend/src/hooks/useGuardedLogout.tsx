@@ -10,7 +10,7 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
-import { useUIStore } from '@/lib/store'
+import { countUnsavedSecretDraftTabs, useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
 import { countUnsavedWorkflowTabs } from './useLeavePageGuard'
 
@@ -21,18 +21,18 @@ import { countUnsavedWorkflowTabs } from './useLeavePageGuard'
  * the moment Log out was clicked, with no warning. Used by every Log out button
  * (TopBar, Profile, Admin Users) so none of them can bypass this.
  * Unsaved endpoint edits are kept for the next sign-in (UX-restore-tabs-after-reload), so only
- * unsaved Workflow tabs, whose edits are still lost, ask first.
+ * unsaved Workflow tabs, whose edits are still lost, ask first — and an unsaved endpoint draft
+ * holding a secret the person typed, because the kept copy never holds a secret and comes back blank
+ * (UX-warn-unsaved-secret-drafts).
  *
  * `anchorRef` is where the sign-out anime effect bursts (the account menu's button); without
  * one it bursts from the middle of the window.
  */
 export function useGuardedLogout(anchorRef?: RefObject<Element | null>) {
   const { mutate: logoutMutate, isPending } = useLogout()
-  const saveStatus = useUIStore((s) => s.saveStatus)
-  const openTabs = useUIStore((s) => s.openTabs)
   const [confirmOpen, setConfirmOpen] = useState(false)
-
-  const unsavedCount = countUnsavedWorkflowTabs(openTabs, saveStatus)
+  // Counted when Log out is clicked, so the dialog keeps the numbers it opened with.
+  const [counts, setCounts] = useState({ workflows: 0, secrets: 0 })
 
   // The effect is fire and forget: it never waits for the server and never blocks the sign-out, and
   // it keeps playing over the login page the app navigates to.
@@ -42,12 +42,22 @@ export function useGuardedLogout(anchorRef?: RefObject<Element | null>) {
   }
 
   function logout() {
-    if (unsavedCount > 0) {
+    const { openTabs, saveStatus } = useUIStore.getState()
+    const next = { workflows: countUnsavedWorkflowTabs(openTabs, saveStatus), secrets: countUnsavedSecretDraftTabs() }
+    if (next.workflows > 0 || next.secrets > 0) {
+      setCounts(next)
       setConfirmOpen(true)
       return
     }
     signOut()
   }
+
+  const workflowText = counts.workflows === 1
+    ? '1 open Workflow tab has unsaved changes. Workflow edits will be lost.'
+    : `${counts.workflows} open Workflow tabs have unsaved changes. Workflow edits will be lost.`
+  const secretText = counts.secrets === 1
+    ? '1 endpoint tab has an unsaved secret you typed. It will be blank when you sign in again.'
+    : `${counts.secrets} endpoint tabs have unsaved secrets you typed. They will be blank when you sign in again.`
 
   const dialog = (
     <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -55,9 +65,8 @@ export function useGuardedLogout(anchorRef?: RefObject<Element | null>) {
         <AlertDialogHeader>
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
           <AlertDialogDescription>
-            {unsavedCount === 1
-              ? '1 open Workflow tab has unsaved changes. Workflow edits will be lost.'
-              : `${unsavedCount} open Workflow tabs have unsaved changes. Workflow edits will be lost.`}
+            {counts.workflows > 0 && <span className="block">{workflowText}</span>}
+            {counts.secrets > 0 && <span className="block">{secretText}</span>}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -66,7 +75,7 @@ export function useGuardedLogout(anchorRef?: RefObject<Element | null>) {
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             onClick={() => { setConfirmOpen(false); signOut() }}
           >
-            Discard and log out
+            {counts.workflows > 0 ? 'Discard and log out' : 'Log out anyway'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -4,6 +4,8 @@ import type { FormBodyRow, MultipartRow, RequestDraft, RequestHeader } from '@/t
 import { parseFormBody } from '@/lib/parseCurl'
 import { parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { parseMultipartRows } from '@/lib/multipartBody'
+import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import type { EndpointAuthType } from '@/types/endpoint'
 
 // ── Unsaved drafts and the last project, kept per person across a reload ──────────
 // (UX-restore-tabs-after-reload.) Namespaced by user id like the open-tab list in
@@ -44,6 +46,14 @@ export interface ServerValues {
   queryParams?: QueryParamRow[]
   pathParams?: Record<string, string>
   body?: string
+  authType?: EndpointAuthType
+  authConfig?: AuthConfig | null
+}
+
+/** An endpoint tab's auth draft (`store.ts` `authDrafts`). Never saved across a reload. */
+export interface AuthDraft {
+  authType: EndpointAuthType
+  config: AuthConfig
 }
 
 /** The blanked values of one tab that held the endpoint's saved value, by where they sit. */
@@ -179,6 +189,8 @@ function _indentOf(text: string): string | number {
 /** Blanks one tab's secret values and notes which of them held the server's own value. */
 class TabRedactor {
   readonly marks: RedactionMarks = {}
+  /** How many blanked values were typed by the person (not the endpoint's own saved value), so they cannot come back. */
+  typedSecrets = 0
   private readonly server: ServerValues | undefined
 
   constructor(server: ServerValues | undefined) {
@@ -186,7 +198,10 @@ class TabRedactor {
   }
 
   private mark(kind: Exclude<keyof RedactionMarks, 'rawBody'>, name: string, value: string, serverValue: unknown): void {
-    if (this.server === undefined || serverValue === undefined || String(serverValue) !== value) return
+    if (this.server === undefined || serverValue === undefined || String(serverValue) !== value) {
+      this.typedSecrets++
+      return
+    }
     const list = (this.marks[kind] ??= [])
     if (!list.includes(name)) list.push(name)
   }
@@ -250,6 +265,7 @@ class TabRedactor {
     if (!parsed.ok) {
       if (!isSecretName(body) && !LITERAL_CREDENTIAL.test(body)) return body
       if (this.server?.body === body) this.marks.rawBody = true
+      else this.typedSecrets++
       return ''
     }
     const server = _parseJson(this.server?.body)
@@ -263,6 +279,7 @@ class TabRedactor {
         changed = true
         const serverValue = server.ok ? _getAt(server.value, path) : undefined
         if (serverValue === value) this.mark('body', JSON.stringify(path), String(value), serverValue)
+        else this.typedSecrets++
         return ''
       }
       return value
@@ -388,22 +405,20 @@ function _pick<T>(record: Record<string, T>, ids: Set<string>, map: (v: T, id: s
  * `serverValues` are the endpoint values each tab was last seeded from (known only once the tab has been shown
  * since the reload); a tab without them keeps the markers it was restored with (`carriedMarks`).
  */
-export function persistDrafts(
-  userId: string | null,
-  tabs: ReadonlyArray<{ id: string; type: string }>,
-  state: DraftSlices,
-  serverValues: Readonly<Record<string, ServerValues>> = {},
-  carriedMarks: Readonly<Record<string, RedactionMarks>> = {},
-): void {
-  if (!userId) return
+/** The tabs whose drafts a reload keeps: open, unsaved, and of a type that persists. */
+function _persistedTabIds(tabs: ReadonlyArray<{ id: string; type: string }>, state: DraftSlices): Set<string> {
   // Only a tab with unsaved changes is kept: a saved tab re-seeds from the server, so a stale
   // copy of it can never hide a change someone else made in the meantime.
-  const ids = new Set(
+  return new Set(
     tabs.filter((t) => !NON_PERSISTED_TAB_TYPES.has(t.type) && state.saveStatus[t.id] === 'unsaved').map((t) => t.id),
   )
+}
+
+/** The saved copy of each kept tab's slices, with secrets blanked, and the redactor that did it per tab. */
+function _redactSlices(ids: Set<string>, state: DraftSlices, serverValues: Readonly<Record<string, ServerValues>>) {
   const redactors = new Map([...ids].map((id) => [id, new TabRedactor(serverValues[id])]))
   const r = (id: string): TabRedactor => redactors.get(id) as TabRedactor
-  const payload = {
+  const slices = {
     requestDrafts: _pick(state.requestDrafts, ids, (d, id) => ({ ...d, url: r(id).url(d.url), headers: r(id).headers(d.headers), body: r(id).body(d.body) })),
     queryParamDrafts: _pick(state.queryParamDrafts, ids, (rows, id) => r(id).query(rows)),
     pathParamDrafts: _pick(state.pathParamDrafts, ids, (params, id) => r(id).path(params)),
@@ -413,9 +428,56 @@ export function persistDrafts(
     // Text values are redacted like Urlencoded ones, under their own marks; a File row has no value and no bytes to keep.
     multipartRows: _pick(state.multipartRows, ids, (rows, id) => r(id).formRows(rows, 'multipart') as MultipartRow[]),
     chainRules: _pick(state.chainRules, ids),
+  }
+  return { slices, redactors }
+}
+
+/** The auth fields that hold a credential the person types as a literal. */
+const AUTH_SECRET_FIELDS = ['token', 'password', 'client_secret'] as const
+
+/** An auth draft carrying a typed literal credential that differs from the endpoint's saved one.
+ *  Auth drafts are never saved, so after a reload the tab shows the endpoint's saved auth instead. */
+function _authDraftHoldsTypedSecret(draft: AuthDraft, server: ServerValues | undefined): boolean {
+  const saved = migrateAuthConfig(server?.authConfig ?? null, (server?.authType ?? 'none') as AuthConfig['type'])
+  return AUTH_SECRET_FIELDS.some((field) => {
+    const value = draft.config[field]
+    return !!value && !VARIABLE_REFERENCE.test(value) && value !== saved[field]
+  })
+}
+
+/**
+ * How many open tabs hold an unsaved secret the person typed, which a reload or a logout will not bring back:
+ * the saved copy blanks it (`persistDrafts`), and a value that was the endpoint's own comes back from the server,
+ * so only a different one counts. Same redaction as `persistDrafts`, but nothing is written.
+ */
+export function countTabsWithTypedSecrets(
+  tabs: ReadonlyArray<{ id: string; type: string }>,
+  state: DraftSlices & { authDrafts: Record<string, AuthDraft> },
+  serverValues: Readonly<Record<string, ServerValues>> = {},
+): number {
+  const ids = _persistedTabIds(tabs, state)
+  const { redactors } = _redactSlices(ids, state, serverValues)
+  return [...ids].filter((id) => {
+    const draft = state.authDrafts[id]
+    return (redactors.get(id)?.typedSecrets ?? 0) > 0 || (draft !== undefined && _authDraftHoldsTypedSecret(draft, serverValues[id]))
+  }).length
+}
+
+export function persistDrafts(
+  userId: string | null,
+  tabs: ReadonlyArray<{ id: string; type: string }>,
+  state: DraftSlices,
+  serverValues: Readonly<Record<string, ServerValues>> = {},
+  carriedMarks: Readonly<Record<string, RedactionMarks>> = {},
+): void {
+  if (!userId) return
+  const ids = _persistedTabIds(tabs, state)
+  const { slices, redactors } = _redactSlices(ids, state, serverValues)
+  const payload = {
+    ...slices,
     unsaved: [...ids],
     redactionMarks: Object.fromEntries([...ids].flatMap((id) => {
-      const marks = serverValues[id] ? r(id).marks : carriedMarks[id]
+      const marks = serverValues[id] ? (redactors.get(id) as TabRedactor).marks : carriedMarks[id]
       return marks && Object.keys(marks).length > 0 ? [[id, marks]] : []
     })),
   }

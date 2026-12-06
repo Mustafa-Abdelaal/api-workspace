@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearSessionOnLogout, loadUIStoreForUser, resetUIStore, useUIStore, type WorkspaceTab } from '@/lib/store'
+import { clearSessionOnLogout, countUnsavedSecretDraftTabs, loadUIStoreForUser, resetUIStore, useUIStore, type WorkspaceTab } from '@/lib/store'
 import { draftsStorageKey, isSecretName, lastProjectStorageKey } from '@/lib/tabDraftPersistence'
 import type { RequestDraft } from '@/types/request'
 
@@ -173,6 +173,67 @@ describe('unsaved drafts and the last project survive a reload (UX-restore-tabs-
 
     useUIStore.getState().reconcileTabsWithProjects(['proj-1'])
     expect(useUIStore.getState().selectedProjectId).toBeNull()
+  })
+
+  describe('countUnsavedSecretDraftTabs (UX-warn-unsaved-secret-drafts)', () => {
+    const server = {
+      method: 'POST' as const,
+      url: 'https://api.test/users?api_key=sk-server',
+      headers: [{ id: 'h1', key: 'X-Api-Key', value: 'abc', enabled: true }],
+      body: '{"password":"server-pass","name":"Ada"}',
+    }
+
+    it('is zero when the only secrets are the endpoint\'s own, which come back from the server', () => {
+      loadUIStoreForUser('user-a')
+      useUIStore.getState().openTab(tab('ep-1'))
+      useUIStore.getState().initDraft('ep-1', server)
+      editTab('ep-1', { ...server, body: '{"password":"server-pass","name":"Grace"}' })
+
+      expect(countUnsavedSecretDraftTabs()).toBe(0)
+    })
+
+    it('counts a tab where a secret differs from the endpoint\'s own, in the body, headers or URL', () => {
+      loadUIStoreForUser('user-a')
+      useUIStore.getState().openTab(tab('ep-1'))
+      useUIStore.getState().openTab(tab('ep-2'))
+      useUIStore.getState().openTab(tab('ep-3'))
+      useUIStore.getState().initDraft('ep-1', server)
+      useUIStore.getState().initDraft('ep-2', server)
+      useUIStore.getState().initDraft('ep-3', server)
+      editTab('ep-1', { ...server, body: '{"password":"typed-new","name":"Ada"}' })
+      editTab('ep-2', { ...server, headers: [{ id: 'h1', key: 'X-Api-Key', value: 'typed-new', enabled: true }] })
+      editTab('ep-3', { ...server, url: 'https://api.test/users?api_key=typed-new' })
+
+      expect(countUnsavedSecretDraftTabs()).toBe(3)
+    })
+
+    it('ignores a saved tab, a bare {{variable}} and a non-secret edit', () => {
+      loadUIStoreForUser('user-a')
+      useUIStore.getState().openTab(tab('ep-1'))
+      useUIStore.getState().openTab(tab('ep-2'))
+      useUIStore.getState().initDraft('ep-1', server)
+      useUIStore.getState().initDraft('ep-2', server)
+      editTab('ep-1', { ...server, headers: [{ id: 'h1', key: 'X-Api-Key', value: '{{apiKey}}', enabled: true }], body: '{"name":"Grace"}' })
+      editTab('ep-2', { ...server, headers: [{ id: 'h1', key: 'X-Api-Key', value: 'typed-new', enabled: true }] })
+      useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, 'ep-2': 'saved' } }))
+
+      expect(countUnsavedSecretDraftTabs()).toBe(0)
+    })
+
+    it('counts a literal credential typed in the Auth panel, but not one that is the saved one or a variable', () => {
+      loadUIStoreForUser('user-a')
+      useUIStore.getState().openTab(tab('ep-1'))
+      useUIStore.getState().openTab(tab('ep-2'))
+      useUIStore.getState().openTab(tab('ep-3'))
+      const withAuth = { ...server, authType: 'bearer' as const, authConfig: { type: 'bearer' as const, token: 'saved-token' } }
+      for (const id of ['ep-1', 'ep-2', 'ep-3']) useUIStore.getState().initDraft(id, withAuth)
+      for (const id of ['ep-1', 'ep-2', 'ep-3']) editTab(id, { ...server })
+      useUIStore.getState().setAuthDraft('ep-1', 'bearer', { type: 'bearer', token: 'typed-new' })
+      useUIStore.getState().setAuthDraft('ep-2', 'bearer', { type: 'bearer', token: 'saved-token' })
+      useUIStore.getState().setAuthDraft('ep-3', 'bearer', { type: 'bearer', token: '{{token}}' })
+
+      expect(countUnsavedSecretDraftTabs()).toBe(1)
+    })
   })
 
   it('drops the saved draft of a deleted endpoint and of a pruned project\'s tabs', () => {

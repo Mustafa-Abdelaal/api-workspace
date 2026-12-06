@@ -39,7 +39,7 @@ import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
 import type { RequestSnapshot } from '@/lib/requestChanges'
 import type { HistoryAuthMode, HistorySendMode } from '@/lib/historySettings'
-import { clearLastProject, clearPersistedDrafts, persistDrafts, persistLastProject, readLastProject, readPersistedDrafts, refillRedacted, type RedactionMarks, type ServerValues } from '@/lib/tabDraftPersistence'
+import { clearLastProject, clearPersistedDrafts, countTabsWithTypedSecrets, persistDrafts, persistLastProject, readLastProject, readPersistedDrafts, refillRedacted, type RedactionMarks, type ServerValues } from '@/lib/tabDraftPersistence'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -2719,6 +2719,13 @@ useUIStore.subscribe((state, prev) => {
     persistDrafts(_activeUserId, state.openTabs, state, _seedServerValues, _pendingRedactionMarks)
   }
 })
+
+/** How many open tabs hold an unsaved secret the person typed, which a reload or a logout will leave
+ *  blank (`persistDrafts` never saves a secret). Read when the page is about to go, not subscribed to. */
+export function countUnsavedSecretDraftTabs(): number {
+  const state = useUIStore.getState()
+  return countTabsWithTypedSecrets(state.openTabs, state, _seedServerValues)
+}
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
 

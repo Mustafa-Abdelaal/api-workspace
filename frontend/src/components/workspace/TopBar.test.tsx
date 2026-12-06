@@ -106,6 +106,46 @@ describe('TopBar', () => {
     expect(useAuthStore.getState().token).toBe('test-token')
   })
 
+  it('asks before logging out when an unsaved endpoint tab holds a secret the person typed', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' }],
+      saveStatus: { 'ep-1': 'unsaved' },
+      requestDrafts: {
+        'ep-1': { method: 'GET', url: 'https://api.test/x', headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer typed-by-me', enabled: true }], body: '' },
+      },
+    })
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    expect(await screen.findByText('1 endpoint tab has an unsaved secret you typed. It will be blank when you sign in again.')).toBeInTheDocument()
+    expect(useAuthStore.getState().token).toBe('test-token')
+
+    await user.click(screen.getByRole('button', { name: 'Log out anyway' }))
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+  })
+
+  it('shows both lines and keeps "Discard and log out" when a Workflow tab and a secret tab are both unsaved', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [
+        { type: 'scenario', id: 'suite-1', endpointId: '', projectId: 'proj-1' },
+        { type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' },
+      ],
+      saveStatus: { 'suite-1': 'unsaved', 'ep-1': 'unsaved' },
+      requestDrafts: {
+        'ep-1': { method: 'GET', url: 'https://api.test/x', headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer typed-by-me', enabled: true }], body: '' },
+      },
+    })
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    expect(await screen.findByText('1 open Workflow tab has unsaved changes. Workflow edits will be lost.')).toBeInTheDocument()
+    expect(screen.getByText('1 endpoint tab has an unsaved secret you typed. It will be blank when you sign in again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Discard and log out' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Log out anyway' })).not.toBeInTheDocument()
+  })
+
   it('logs out without asking when only endpoint tabs are unsaved (their edits come back at the next sign-in)', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
