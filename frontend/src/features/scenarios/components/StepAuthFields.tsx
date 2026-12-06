@@ -10,6 +10,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
+import { MissingValueGuard, loneVariableKey } from '@/features/request/components/SharedSecretField'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -97,6 +98,9 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
   }
 
   const overflowSelected = OVERFLOW_AUTH_TYPES.find((t) => t.value === authType)
+  // A lone `{{variable}}` in the secret fields — the guard fetches variable lists only for these.
+  const tokenKey = loneVariableKey(authConfig?.token ?? '')
+  const passwordKey = loneVariableKey(authConfig?.password ?? '')
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -156,6 +160,9 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
               chips
               aria-label="Bearer token"
             />
+            {tokenKey !== null && (
+              <MissingValueGuard projectId={projectId} varKey={tokenKey} suggestions={suggestions} />
+            )}
           </div>
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Scheme</Label>
@@ -199,6 +206,9 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
               chips
               aria-label="Basic auth password"
             />
+            {passwordKey !== null && (
+              <MissingValueGuard projectId={projectId} varKey={passwordKey} suggestions={suggestions} />
+            )}
           </div>
         </div>
       )}

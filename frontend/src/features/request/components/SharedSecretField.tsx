@@ -16,6 +16,13 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 /** Matches `OAuth2AuthFields`: a value is a literal secret unless it is a lone `{{variable}}`. */
 const VARIABLE_ONLY_RE = /^\s*\{\{[^{}]+\}\}\s*$/
 
+/** The `{{name}}` a value is a lone reference to, or `null` when it is anything else
+ *  (a literal, an empty field, or a string with text around the reference). */
+// eslint-disable-next-line react-refresh/only-export-components -- loneVariableKey is a companion helper consumed by StepAuthFields
+export function loneVariableKey(value: string): string | null {
+  return VARIABLE_ONLY_RE.test(value) ? value.trim().slice(2, -2).trim() : null
+}
+
 const FIELD_CLASS =
   'h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none'
 
@@ -52,10 +59,7 @@ export function SharedSecretField({
   const isLiteral = value.trim() !== '' && !VARIABLE_ONLY_RE.test(value)
   // A lone `{{name}}` this user has no value for: a teammate who moved their token into their
   // own variable left the shared endpoint pointing at a name only they fill in.
-  const referencedKey = VARIABLE_ONLY_RE.test(value) ? value.trim().slice(2, -2).trim() : null
-  const variablesLoaded = useVariablesLoaded(projectId, environmentId)
-  const hasOwnValue = referencedKey !== null && suggestions.some((s) => s.key === referencedKey && s.value !== '')
-  const showMissingValue = referencedKey !== null && variablesLoaded && !hasOwnValue
+  const referencedKey = loneVariableKey(value)
 
   function moveToMyVariable() {
     const key = freeVariableName(nameBase, suggestions.map((s) => s.key))
@@ -145,9 +149,7 @@ export function SharedSecretField({
           </>
         )}
       </span>
-      {showMissingValue && (
-        <MissingValueNote projectId={projectId} environmentId={environmentId} varKey={referencedKey} />
-      )}
+      <MissingValueGuard projectId={projectId} varKey={referencedKey ?? ''} suggestions={suggestions} />
     </div>
   )
 }
@@ -161,6 +163,25 @@ function useVariablesLoaded(projectId: string, environmentId: string | null): bo
   const globalVariables = useGlobalVariableList()
   return overrides.isFetched && projectVariables.isFetched && globalVariables.isFetched
     && (environmentId === null || environmentVariables.isFetched)
+}
+
+interface MissingValueGuardProps {
+  projectId: string
+  /** The lone `{{name}}` to check, or `''` when the field is not a lone reference (renders nothing). */
+  varKey: string
+  suggestions: VariableSuggestion[]
+}
+
+/** Renders the amber **No value** note for `varKey` unless a suggestion already covers it —
+ *  a non-empty own value, or a `workflow`-scope name an earlier step of this Workflow extracts
+ *  (its value is `''` until a Run fills it). Mounted only for a lone `{{variable}}`, so the
+ *  variable-list queries never fire for a literal or empty field. */
+export function MissingValueGuard({ projectId, varKey, suggestions }: MissingValueGuardProps) {
+  const { environmentId } = useGoverningEnvironment(projectId)
+  const variablesLoaded = useVariablesLoaded(projectId, environmentId)
+  const covered = suggestions.some((s) => s.key === varKey && (s.value !== '' || s.scope === 'workflow'))
+  if (varKey === '' || !variablesLoaded || covered) return null
+  return <MissingValueNote projectId={projectId} environmentId={environmentId} varKey={varKey} />
 }
 
 interface MissingValueNoteProps {

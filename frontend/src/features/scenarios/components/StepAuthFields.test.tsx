@@ -1,8 +1,25 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockEndpoints, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
+import type { QueryClient } from '@tanstack/react-query'
 import { StepAuthFields } from './StepAuthFields'
+
+const PROJECT_ID = mockEndpoints[0].project_id
+
+/** Waits until the variable lists the no-value marker depends on have answered, so a missing
+ *  marker is a real "says nothing", not a marker still waiting on them. */
+async function waitForVariableLists(queryClient: QueryClient) {
+  await waitFor(() => {
+    expect(queryClient.getQueryData(variableOverrideQueryKey(PROJECT_ID))).toBeDefined()
+    expect(queryClient.getQueryData(projectVariableQueryKey(PROJECT_ID))).toBeDefined()
+    expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined()
+  })
+}
 
 describe('StepAuthFields — Inherit', () => {
   it('names the login the step inherits, or the one it runs as when picked (ADR 039 §7)', () => {
@@ -28,7 +45,7 @@ describe('StepAuthFields', () => {
   })
 
   it('shows bearer token field when authType is bearer', () => {
-    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: '{{authToken}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
+    renderWithProviders(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: '{{authToken}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByLabelText('Bearer token')).toHaveValue('{{authToken}}')
   })
 
@@ -47,13 +64,13 @@ describe('StepAuthFields', () => {
   })
 
   it('chips a {{variable}} in the basic auth and API key fields too (WF-07)', () => {
-    const { unmount } = render(
+    const { unmount } = renderWithProviders(
       <StepAuthFields authType="basic" authConfig={{ type: 'basic', username: '{{user}}', password: '{{pass}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />,
     )
     expect(screen.getByText('{{user}}')).toBeInTheDocument()
     expect(screen.getByText('{{pass}}')).toBeInTheDocument()
     unmount()
-    render(
+    renderWithProviders(
       <StepAuthFields authType="api_key" authConfig={{ type: 'api_key', keyVariable: '{{api_key}}', keyHeader: '{{header}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />,
     )
     expect(screen.getByText('{{api_key}}')).toBeInTheDocument()
@@ -244,7 +261,7 @@ describe('StepAuthFields', () => {
   })
 
   it('does not show Shared marker when Bearer token is a {{variable}}', () => {
-    render(
+    renderWithProviders(
       <StepAuthFields
         authType="bearer"
         authConfig={{ type: 'bearer', token: '{{authToken}}' }}
@@ -285,7 +302,7 @@ describe('StepAuthFields', () => {
   })
 
   it('does not show Shared marker when Basic password is a {{variable}}', () => {
-    render(
+    renderWithProviders(
       <StepAuthFields
         authType="basic"
         authConfig={{ type: 'basic', username: 'alice', password: '{{pass}}' }}
@@ -310,5 +327,128 @@ describe('StepAuthFields', () => {
     // Username field has no marker, only the password field
     const markers = screen.getAllByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })
     expect(markers).toHaveLength(1) // only the password marker
+  })
+})
+
+describe('a {{variable}} the member has no value for', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    setMockVariableOverrides(PROJECT_ID, [])
+  })
+
+  it('shows the No value marker and Add my value for a lone {{variable}} bearer token', async () => {
+    renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{access_token}}' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId={PROJECT_ID}
+      />,
+    )
+
+    const marker = await screen.findByRole('button', { name: /^No value for \{\{access_token\}\}/ })
+    expect(marker).toHaveAccessibleName(
+      "No value for {{access_token}}. Send can't fill it in, so the server will likely refuse. A teammate may keep their own value.",
+    )
+    expect(screen.getByText('{{access_token}}', { selector: 'code' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add my value' })).toBeInTheDocument()
+  })
+
+  it('marks a lone {{variable}} basic password but never the username', async () => {
+    renderWithProviders(
+      <StepAuthFields
+        authType="basic"
+        authConfig={{ type: 'basic', username: '{{user}}', password: '{{basic_password}}' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId={PROJECT_ID}
+      />,
+    )
+
+    expect(await screen.findByRole('button', { name: /^No value for \{\{basic_password\}\}/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^No value for \{\{user\}\}/ })).not.toBeInTheDocument()
+  })
+
+  it('says nothing when the member has a value for it', async () => {
+    const { queryClient } = renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{access_token}}' }}
+        onChange={vi.fn()}
+        suggestions={[{ key: 'access_token', value: 'mine', scope: 'override' }]}
+        projectId={PROJECT_ID}
+      />,
+    )
+    await waitForVariableLists(queryClient)
+
+    expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+  })
+
+  it('says nothing about a name an earlier step of this Workflow extracts', async () => {
+    const { queryClient } = renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{authToken}}' }}
+        onChange={vi.fn()}
+        suggestions={[{ key: 'authToken', value: '', scope: 'workflow', pendingStep: 1 }]}
+        projectId={PROJECT_ID}
+      />,
+    )
+    await waitForVariableLists(queryClient)
+
+    expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+  })
+
+  it('says nothing about a literal or an empty token', async () => {
+    const { unmount } = renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: 'abc123' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId={PROJECT_ID}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId={PROJECT_ID}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+  })
+
+  it("saves the typed value as the member's own override and leaves the step's token unchanged", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    renderWithProviders(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{access_token}}' }}
+        onChange={onChange}
+        suggestions={[]}
+        projectId={PROJECT_ID}
+      />,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Add my value' }))
+    await user.type(screen.getByLabelText('Your value for access_token'), 'secret-1')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(
+        mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id })),
+      ).toEqual([{ key: 'access_token', value: 'secret-1', environment_id: null }]),
+    )
+    // The step's own token field is untouched — only the member's override was written.
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Bearer token')).toHaveValue('{{access_token}}')
   })
 })
