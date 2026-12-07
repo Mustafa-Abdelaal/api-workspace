@@ -29,7 +29,12 @@ const TAB_ID = 'scratchpad'
 // What the full-screen side menu needs of a tab; the Scratchpad has no project or endpoint.
 const SCRATCHPAD_TAB: WorkspaceTab = { type: 'scratchpad', id: TAB_ID, endpointId: '', projectId: '' }
 
-export function ScratchpadPanel() {
+interface ScratchpadPanelProps {
+  /** False in the pane that doesn't have focus in a split: its page-wide shortcuts then do nothing. */
+  isFocusedPane?: boolean
+}
+
+export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps = {}) {
   const initDraft = useUIStore((s) => s.initDraft)
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const draftMethod = useUIStore((s) => s.requestDrafts[TAB_ID]?.method)
@@ -110,6 +115,7 @@ export function ScratchpadPanel() {
   }
 
   useEffect(() => {
+    if (!isFocusedPane) return
     function handleKeyDown(e: KeyboardEvent) {
       // Typing in a dialog over the Scratchpad (Save as Endpoint) never sends or toggles cURL behind it.
       const inDialog = e.target instanceof Element && e.target.closest('[role="dialog"]') !== null
@@ -131,7 +137,7 @@ export function ScratchpadPanel() {
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [send])
+  }, [send, isFocusedPane])
 
   function handleLoadFromHistory(entry: JournalEntry) {
     loadFromHistory(TAB_ID, entry)
@@ -214,6 +220,7 @@ export function ScratchpadPanel() {
             onApply={handleApplyCurl}
             onCancel={() => setCurlEditMode(false)}
             onSend={handleSendFromCurl}
+            isFocusedPane={isFocusedPane}
           />
         )}
 

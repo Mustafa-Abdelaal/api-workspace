@@ -91,6 +91,8 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   const openTab = useUIStore((s) => s.openTab)
   const reopenClosedTab = useUIStore((s) => s.reopenClosedTab)
   const hasClosedTab = useUIStore((s) => s.recentlyClosed.length > 0)
+  const splitOpen = useUIStore((s) => s.split !== null)
+  const openTabCount = useUIStore((s) => s.openTabs.length)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const recentSends = useUIStore((s) => s.recentSends)
@@ -176,6 +178,15 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     // Copy link: the open endpoint's address (`?p=&e=`, the format WorkspacePage reads).
     ...(activeTab?.type === 'endpoint' ? [{ id: 'copy-link' as const, label: 'Copy link', detail: activeDraft ? `${activeDraft.method} ${activeDraft.url}`.trim() : undefined }] : []),
     ...(hasClosedTab ? [{ id: 'reopen-closed-tab' as const, label: 'Reopen closed tab' }] : []),
+    // Split the workspace into two panes (UX-split-view): the open tab moves into a second pane. With a split
+    // already open there is one command, which moves the tab to the other pane; one open tab has nothing to leave behind.
+    ...(activeTab && splitOpen ? [{ id: 'split-right' as const, label: 'Move to other pane' }] : []),
+    ...(activeTab && !splitOpen && openTabCount >= 2
+      ? [
+          { id: 'split-right' as const, label: 'Split right' },
+          { id: 'split-down' as const, label: 'Split down' },
+        ]
+      : []),
     // New endpoint / New folder only for a member who may edit the project — otherwise the
     // command would close the palette and do nothing.
     ...(selectedProject && canEditProject(selectedProject)
@@ -320,6 +331,12 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     }
     else if (actionId === 'toggle-anime-sound') setAnimeSound(!animeSound)
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
+    else if (actionId === 'split-right' || actionId === 'split-down') {
+      const { activeTabId, split } = useUIStore.getState()
+      if (!activeTabId) return
+      if (split) useUIStore.getState().moveTabToPane(activeTabId, split.focused === 'first' ? 'second' : 'first')
+      else useUIStore.getState().splitTab(activeTabId, actionId === 'split-right' ? 'right' : 'down')
+    }
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
     else if (actionId === 'open-postman-words') triggerPostmanWordsDialog()
     else if (actionId === 'copy-link') {

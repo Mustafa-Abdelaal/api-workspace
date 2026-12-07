@@ -21,6 +21,8 @@ import {
   Sun,
   Terminal,
   Undo2,
+  Columns2,
+  Rows2,
   Upload,
   Download,
   Variable,
@@ -221,6 +223,10 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Link size={12} className={iconClass} />
     case 'reopen-closed-tab':
       return <Undo2 size={12} className={iconClass} />
+    case 'split-right':
+      return <Columns2 size={12} className={iconClass} />
+    case 'split-down':
+      return <Rows2 size={12} className={iconClass} />
     case 'new-request':
       return <SquarePen size={12} className={iconClass} />
     case 'new-endpoint':

@@ -37,6 +37,20 @@ import { authInjectionKeys, migrateAuthConfig, type AuthConfig } from '@/lib/aut
 import { dropRedactedQueryParams, normalizeHeaderKey, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
+import {
+  clampSplitRatio,
+  clearPersistedSplit,
+  moveTabIntoPane,
+  normalizeSplit,
+  persistSplit,
+  paneOfTab,
+  readPersistedSplit,
+  splitOffTab,
+  tabsOfPane,
+  type PaneId,
+  type SplitDirection,
+  type SplitState,
+} from '@/lib/splitPanes'
 import type { RequestSnapshot } from '@/lib/requestChanges'
 import type { HistoryAuthMode, HistorySendMode } from '@/lib/historySettings'
 import { clearLastProject, clearPersistedDrafts, countTabsWithTypedSecrets, persistDrafts, persistLastProject, readLastProject, readPersistedDrafts, refillRedacted, type RedactionMarks, type ServerValues } from '@/lib/tabDraftPersistence'
@@ -694,6 +708,9 @@ interface UIState {
  *  mirrors endpoint tabs — see `activeProjectSettingsSubTab` below. */
 export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'integrations' | 'contract-health'
 
+/** The four views of an endpoint tab (the row under the tab strip). */
+export type TabViewMode = 'run' | 'contract' | 'examples' | 'history'
+
 export interface WorkspaceTab {
   /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs,
    *  and from an Example's own tab (`example`) — a request tab against its endpoint, seeded
@@ -731,7 +748,18 @@ export const RECENTLY_CLOSED_CAP = 10
 
 interface TabState {
   openTabs: WorkspaceTab[]
+  /** The focused pane's active tab (the only one when the workspace is not split). */
   activeTabId: string | null
+  /** The two-pane split (UX-split-view); null while the workspace shows one pane. Remembered per browser like `openTabs`. */
+  split: SplitState | null
+  /** "Split right" / "Split down" on a tab: it opens (or, with a split already, moves to) the other pane. Needs two open tabs. */
+  splitTab: (tabId: string, direction: SplitDirection) => void
+  /** Moves a tab into a pane of the split and focuses it; a pane left with no tab removes the split. */
+  moveTabToPane: (tabId: string, pane: PaneId) => void
+  setSplitRatio: (ratio: number) => void
+  /** Which view (Run, Contract, Examples, History) each endpoint tab shows. Ephemeral; a tab with no entry shows Run. */
+  tabViewModes: Record<string, TabViewMode>
+  setTabViewMode: (tabId: string, mode: TabViewMode) => void
 
   /**
    * Open a tab for the given endpoint.
@@ -1432,6 +1460,29 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
   activeTabId: _restoredTabs.activeTabId,
+  split: readPersistedSplit(_activeUserId, _restoredTabs.openTabs, _restoredTabs.activeTabId),
+  splitTab: (tabId, direction) => {
+    const { split, openTabs } = get()
+    const next = splitOffTab(split, openTabs, tabId, direction)
+    if (next === split) return
+    _persistTabs(openTabs, tabId)
+    set({ split: next, activeTabId: tabId })
+  },
+  moveTabToPane: (tabId, pane) => {
+    const { split, openTabs } = get()
+    const next = moveTabIntoPane(split, tabId, pane)
+    if (next === split) return
+    _persistTabs(openTabs, tabId)
+    set({ split: next, activeTabId: tabId })
+  },
+  setSplitRatio: (ratio) => {
+    const { split } = get()
+    if (split === null) return
+    const next = clampSplitRatio(ratio)
+    if (next !== split.ratio) set({ split: { ...split, ratio: next } })
+  },
+  tabViewModes: {},
+  setTabViewMode: (tabId, mode) => set((s) => ({ tabViewModes: { ...s.tabViewModes, [tabId]: mode } })),
   recentEndpoints: _restoredRecents,
 
   recordRecentEndpoint: (entry) => {
@@ -1583,7 +1634,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
     if (activeTabId === id) {
       // Prefer the tab to the right; fall back to left; null when none remain
-      const successor = next[idx] ?? next[idx - 1] ?? null
+      // With a split open the successor comes from the closing tab's own pane, so focus stays in it; the
+      // other pane's tabs are the fallback only when that pane has no tab left.
+      const split = get().split
+      const paneTabs = split === null ? [] : tabsOfPane(openTabs, split, paneOfTab(split, id))
+      const pIdx = paneTabs.findIndex((t) => t.id === id)
+      const paneRest = paneTabs.filter((t) => t.id !== id)
+      const successor = paneRest[pIdx] ?? paneRest[pIdx - 1] ?? next[idx] ?? next[idx - 1] ?? null
       nextActiveId = successor?.id ?? null
     }
 
@@ -2742,6 +2799,19 @@ useUIStore.subscribe((state, prev) => {
   }
 })
 
+// Keeps the split valid whenever the open tabs, the active tab or the split change (a tab closed, a tab
+// opened in the focused pane, the focus moved), and remembers it per browser like the open tabs.
+useUIStore.subscribe((state, prev) => {
+  if (state.openTabs === prev.openTabs && state.activeTabId === prev.activeTabId && state.split === prev.split) return
+  const prevOpenIds = state.openTabs === prev.openTabs ? null : new Set(prev.openTabs.map((t) => t.id))
+  const next = normalizeSplit(state.split, state.openTabs, state.activeTabId, prevOpenIds)
+  if (next !== state.split) {
+    useUIStore.setState({ split: next })
+    return
+  }
+  if (state.split !== prev.split) persistSplit(_activeUserId, state.split)
+})
+
 /** How many open tabs hold an unsaved secret the person typed, which a reload or a logout will leave
  *  blank (`persistDrafts` never saves a secret). Read when the page is about to go, not subscribed to. */
 export function countUnsavedSecretDraftTabs(): number {
@@ -2772,6 +2842,8 @@ export function loadUIStoreForUser(userId: string): void {
   useUIStore.setState({
     openTabs,
     activeTabId,
+    split: readPersistedSplit(userId, openTabs, activeTabId),
+    tabViewModes: {},
     selectedProjectId: _restoreSelectedProject(userId, openTabs, activeTabId),
     ...drafts,
     authDrafts: {},
@@ -2807,6 +2879,8 @@ export function clearSessionOnLogout(): void {
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
+    split: null,
+    tabViewModes: {},
     recentlyClosed: [],
     selectedProjectId: null,
     activeEnvironmentId: null,
@@ -2863,6 +2937,7 @@ export function resetUIStore() {
   localStorage.removeItem(FIELD_COLUMN_WIDTHS_KEY)
   localStorage.removeItem(_keys.tabs)
   localStorage.removeItem(_keys.activeTab)
+  clearPersistedSplit(_activeUserId)
   localStorage.removeItem(GLOBAL_VARS_KEY)
   localStorage.removeItem(_recentsStorageKey(_activeUserId))
   localStorage.removeItem(_favoritesStorageKey(_activeUserId))
@@ -2878,6 +2953,8 @@ export function resetUIStore() {
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
+    split: null,
+    tabViewModes: {},
     recentlyClosed: [],
     selectedProjectId: null,
     requestDrafts: {},

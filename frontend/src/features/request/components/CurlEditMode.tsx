@@ -10,6 +10,8 @@ interface CurlEditModeProps {
   onApply: (parsed: ParsedCurl) => void
   onCancel: () => void
   onSend: (parsed: ParsedCurl) => void
+  /** False in the pane that doesn't have focus in a split: its Ctrl+Enter and Esc then do nothing. */
+  isFocusedPane?: boolean
 }
 
 type ParseState =
@@ -17,7 +19,7 @@ type ParseState =
   | { ok: false; error: string }
   | null
 
-export function CurlEditMode({ initialCurl, onApply, onCancel, onSend }: CurlEditModeProps) {
+export function CurlEditMode({ initialCurl, onApply, onCancel, onSend, isFocusedPane = true }: CurlEditModeProps) {
   const [value, setValue] = useState(initialCurl)
   const [parseState, setParseState] = useState<ParseState>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,6 +47,7 @@ export function CurlEditMode({ initialCurl, onApply, onCancel, onSend }: CurlEdi
 
   // Ctrl+Enter fires from this mode
   useEffect(() => {
+    if (!isFocusedPane) return
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
@@ -58,7 +61,7 @@ export function CurlEditMode({ initialCurl, onApply, onCancel, onSend }: CurlEdi
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [parseState, onSend, onCancel])
+  }, [parseState, onSend, onCancel, isFocusedPane])
 
   function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const raw = e.target.value

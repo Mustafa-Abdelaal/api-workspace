@@ -21,6 +21,8 @@ export type GlobalSearchActionId =
   | 'switch-environment'
   | 'switch-login'
   | 'reopen-closed-tab'
+  | 'split-right'
+  | 'split-down'
   | 'new-request'
   | 'new-endpoint'
   | 'new-folder'

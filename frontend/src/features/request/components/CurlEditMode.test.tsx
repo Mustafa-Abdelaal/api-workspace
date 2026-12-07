@@ -165,6 +165,26 @@ describe('CurlEditMode', () => {
     expect(onSend).toHaveBeenCalledOnce()
   })
 
+  it('ignores Ctrl+Enter and Esc while its pane is not the focused one', async () => {
+    const onSend = vi.fn()
+    const onCancel = vi.fn()
+    render(
+      <CurlEditMode
+        initialCurl={VALID_CURL}
+        onApply={vi.fn()}
+        onCancel={onCancel}
+        onSend={onSend}
+        isFocusedPane={false}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /apply/i })).not.toBeDisabled())
+    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
   it('does not call onSend when Ctrl+Enter is pressed but input is empty', () => {
     const onSend = vi.fn()
     render(

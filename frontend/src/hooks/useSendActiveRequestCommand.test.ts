@@ -31,7 +31,21 @@ describe('useSendActiveRequestCommand (Search everywhere "Send request")', () =>
     expect(again).not.toHaveBeenCalled()
   })
 
+  it('with a split open, the other pane\'s panel leaves the command for the pane that owns it', () => {
+    useUIStore.setState({ activeTabId: 'tab-b' })
+    const sendA = vi.fn()
+    const sendB = vi.fn()
+    // The first pane's panel mounts (and runs its effect) before the second pane's.
+    renderHook(() => useSendActiveRequestCommand('tab-a', sendA))
+    renderHook(() => useSendActiveRequestCommand('tab-b', sendB))
+
+    act(() => useUIStore.getState().triggerSendActiveRequest('tab-b'))
+    expect(sendA).not.toHaveBeenCalled()
+    expect(sendB).toHaveBeenCalledTimes(1)
+  })
+
   it('a pending command for another tab is retired unsent, and does not fire when its tab comes back', () => {
+    useUIStore.setState({ activeTabId: 'tab-b' })
     act(() => useUIStore.getState().triggerSendActiveRequest('tab-a'))
     const sendB = vi.fn()
     const b = renderHook(() => useSendActiveRequestCommand('tab-b', sendB))

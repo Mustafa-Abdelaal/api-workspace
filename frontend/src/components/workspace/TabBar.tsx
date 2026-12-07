@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DndContext, PointerSensor, type Announcements, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { BookOpen, ChevronDown, History, Link, Plus, Settings, Terminal, X, Zap } from 'lucide-react'
+import { ArrowRightLeft, BookOpen, ChevronDown, Columns2, History, Link, Plus, Rows2, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
@@ -42,6 +42,7 @@ import {
 import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
 import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceTab } from '@/lib/store'
+import { paneName, tabsOfPane, type PaneId, type SplitDirection } from '@/lib/splitPanes'
 import type { HttpMethod } from '@/types/endpoint'
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -629,6 +630,12 @@ interface TabRowProps extends TabItemProps {
   onReopenClosed: () => void
   onMove: (id: string, delta: -1 | 1) => void
   onKeepOpen: (id: string) => void
+  /** Whether the workspace is split into two panes; the menu then moves the tab to the other pane instead of splitting. */
+  isSplit: boolean
+  /** "Split right/down" needs a second tab to stay behind in the first pane. */
+  canSplit: boolean
+  onSplit: (id: string, direction: SplitDirection) => void
+  onMoveToOtherPane: (id: string) => void
 }
 
 function TabItem({
@@ -646,6 +653,10 @@ function TabItem({
   onReopenClosed,
   onMove,
   onKeepOpen,
+  isSplit,
+  canSplit,
+  onSplit,
+  onMoveToOtherPane,
 }: TabRowProps) {
   let content: ReactNode
   if (tab.type === 'project') {
@@ -705,6 +716,24 @@ function TabItem({
         <ContextMenuItem disabled={index >= totalTabs - 1} onClick={() => onMove(tab.id, 1)}>
           Move Right
         </ContextMenuItem>
+        <ContextMenuSeparator />
+        {isSplit ? (
+          <ContextMenuItem onClick={() => onMoveToOtherPane(tab.id)}>
+            <ArrowRightLeft size={12} className="shrink-0" />
+            Move to Other Pane
+          </ContextMenuItem>
+        ) : (
+          <>
+            <ContextMenuItem disabled={!canSplit} onClick={() => onSplit(tab.id, 'right')}>
+              <Columns2 size={12} className="shrink-0" />
+              Split Right
+            </ContextMenuItem>
+            <ContextMenuItem disabled={!canSplit} onClick={() => onSplit(tab.id, 'down')}>
+              <Rows2 size={12} className="shrink-0" />
+              Split Down
+            </ContextMenuItem>
+          </>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem disabled={!hasClosedTab} onClick={onReopenClosed}>
           Reopen Closed Tab
@@ -973,9 +1002,25 @@ function BatchUnsavedChangesDialog({
 
 // ── TabBar ────────────────────────────────────────────────────────────────────
 
-export function TabBar() {
-  const openTabs = useUIStore((s) => s.openTabs)
-  const activeTabId = useUIStore((s) => s.activeTabId)
+/** The pane under a screen point other than `except` (a tab dragged out of its strip), or null. */
+function otherPaneAt(x: number, y: number, except: PaneId): PaneId | null {
+  if (typeof document.elementsFromPoint !== 'function') return null
+  for (const el of document.elementsFromPoint(x, y)) {
+    const found = el.closest('[data-pane]')?.getAttribute('data-pane')
+    if ((found === 'first' || found === 'second') && found !== except) return found
+  }
+  return null
+}
+
+/** The tab strip. In a split workspace each pane renders its own strip (`pane`) holding that pane's tabs. */
+export function TabBar({ pane }: { pane?: PaneId } = {}) {
+  const allTabs = useUIStore((s) => s.openTabs)
+  const split = useUIStore((s) => s.split)
+  const focusedTabId = useUIStore((s) => s.activeTabId)
+  const splitTab = useUIStore((s) => s.splitTab)
+  const moveTabToPane = useUIStore((s) => s.moveTabToPane)
+  const openTabs = useMemo(() => (pane ? tabsOfPane(allTabs, split, pane) : allTabs), [allTabs, split, pane])
+  const activeTabId = pane && split ? split.active[pane] : focusedTabId
   const closeTab = useUIStore((s) => s.closeTab)
   const clearDraft = useUIStore((s) => s.clearDraft)
   const discardScenarioDraft = useUIStore((s) => s.discardScenarioDraft)
@@ -993,6 +1038,15 @@ export function TabBar() {
   const tabIds = useMemo(() => openTabs.map((t) => t.id), [openTabs])
   const handleDragStart = (e: DragStartEvent) => pinTab(String(e.active.id))
   const handleDragEnd = (e: DragEndEvent) => {
+    // Dropped on the other pane (its strip or its body): the tab moves there.
+    const start = e.activatorEvent as Partial<PointerEvent>
+    if (split && pane && typeof start.clientX === 'number' && typeof start.clientY === 'number') {
+      const target = otherPaneAt(start.clientX + e.delta.x, start.clientY + e.delta.y, pane)
+      if (target) {
+        moveTabToPane(String(e.active.id), target)
+        return
+      }
+    }
     if (e.over) reorderTabs(String(e.active.id), String(e.over.id))
   }
   const moveTab = (id: string, delta: -1 | 1) => {
@@ -1170,7 +1224,7 @@ export function TabBar() {
           ref={scrollRef}
           className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto overflow-y-hidden"
           role="tablist" onKeyDown={handleTablistKeyDown}
-          aria-label="Open endpoints"
+          aria-label={pane && split ? `Open endpoints, ${paneName(split.direction, pane)} pane` : 'Open endpoints'}
         >
           <DndContext
             sensors={sensors}
@@ -1198,6 +1252,10 @@ export function TabBar() {
               onReopenClosed={reopenClosedTab}
               onMove={moveTab}
               onKeepOpen={pinTab}
+              isSplit={split !== null}
+              canSplit={allTabs.length >= 2}
+              onSplit={splitTab}
+              onMoveToOtherPane={(id) => moveTabToPane(id, pane === 'second' ? 'first' : 'second')}
             />
           ))}
           </SortableContext>

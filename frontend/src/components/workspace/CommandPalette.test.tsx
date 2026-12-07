@@ -184,6 +184,42 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     expect(useUIStore.getState().sendActiveRequestTabId).toBe('history:row-1')
   })
 
+  describe('split commands (UX-split-view)', () => {
+    const tabA = { type: 'endpoint' as const, id: 'ep-1', endpointId: 'ep-1', projectId: projectA.id }
+    const tabB = { type: 'endpoint' as const, id: 'ep-2', endpointId: 'ep-2', projectId: projectA.id }
+
+    it('offers no split command with one tab open', async () => {
+      renderPalette(true)
+      useUIStore.setState({ openTabs: [tabA], activeTabId: tabA.id })
+      await screen.findByRole('button', { name: /send request/i })
+      expect(screen.queryByRole('button', { name: /split right/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /split down/i })).not.toBeInTheDocument()
+    })
+
+    it('with two tabs, Split right and Split down put the open tab in a second pane', async () => {
+      const user = userEvent.setup()
+      renderPalette(true)
+      useUIStore.setState({ openTabs: [tabA, tabB], activeTabId: tabB.id })
+      expect(await screen.findByRole('button', { name: /split down/i })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /split right/i }))
+      expect(useUIStore.getState().split?.direction).toBe('right')
+      expect(useUIStore.getState().split?.secondIds).toEqual([tabB.id])
+    })
+
+    it('with a split open, one "Move to other pane" command replaces them and moves the open tab', async () => {
+      const user = userEvent.setup()
+      renderPalette(true)
+      useUIStore.setState({ openTabs: [tabA, tabB], activeTabId: tabB.id })
+      act(() => useUIStore.getState().splitTab(tabB.id, 'right'))
+      const move = await screen.findByRole('button', { name: /move to other pane/i })
+      expect(screen.queryByRole('button', { name: /split right/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /split down/i })).not.toBeInTheDocument()
+      await user.click(move)
+      // The second pane's only tab moved to the first pane, so the split ends.
+      expect(useUIStore.getState().split).toBeNull()
+    })
+  })
+
   it('offers Run workflow for the open Workflow tab and bumps the guarded run trigger for it', async () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects/${projectA.id}/scenario-suites`, () => HttpResponse.json({ data: mockScenarioSuites })))

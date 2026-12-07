@@ -86,6 +86,9 @@ interface RequestPanelProps {
   /** An endpoint tab right after History's Load into Run: the tab as it was before (the editors mark what the load
    *  changed against it), the hidden values the load kept, and the path warnings; `onDismiss` clears the marks. */
   historyLoad?: { before: RequestSnapshot; kept: RequestChangeLine[]; pathWarnings: string[]; onDismiss: () => void }
+  /** With a split open every pane mounts its own panel; only the focused pane's panel answers the page-wide shortcuts
+   *  (Ctrl+Enter, Ctrl+S, Ctrl+Shift+C, Ctrl+E). */
+  isFocusedPane?: boolean
 }
 
 const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
@@ -101,6 +104,7 @@ export function RequestPanel({
   onOpenBaseUrlSettings,
   onOpenBaseUrlVariable,
   historyLoad,
+  isFocusedPane = true,
 }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
@@ -614,6 +618,7 @@ export function RequestPanel({
   }, [endpoint, isScratchCopy, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges, canEdit, pinTab])
 
   useEffect(() => {
+    if (!isFocusedPane) return
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
@@ -643,7 +648,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, canEdit, isHistoryTab])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, canEdit, isHistoryTab, isFocusedPane])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -921,6 +926,7 @@ export function RequestPanel({
             onApply={handleApplyCurl}
             onCancel={() => setCurlEditMode(false)}
             onSend={handleSendFromCurl}
+            isFocusedPane={isFocusedPane}
           />
         )}
 
