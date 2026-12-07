@@ -2,8 +2,8 @@ import { HTTP_METHODS } from '@/lib/constants'
 import { rawQueryPairs } from '@/lib/historyRestore'
 import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { parseFormBody } from '@/lib/parseCurl'
-import { snapshotBodyMode, type RequestSnapshot } from '@/lib/requestChanges'
-import { parseMultipartRows, partsToMultipartRows, serializeMultipartRows } from '@/lib/multipartBody'
+import type { RequestSnapshot } from '@/lib/requestChanges'
+import { newBinaryRow, parseMultipartRows, partsToMultipartRows, serializeBinaryBody, serializeMultipartRows } from '@/lib/multipartBody'
 import type { DraftSeedDefaults } from '@/lib/store'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
@@ -34,7 +34,8 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
 
   const contentType = recordedHeaders.find((h) => h.key.toLowerCase() === 'content-type')?.value ?? ''
   const parts = entry.request.multipart
-  const bodyMode = parts ? 'multipart' : contentType.includes('x-www-form-urlencoded') ? 'urlencoded' : defaultBodyMode(entry.request.body ?? '')
+  const binary = entry.request.binary
+  const bodyMode = binary ? 'binary' : parts ? 'multipart' : contentType.includes('x-www-form-urlencoded') ? 'urlencoded' : defaultBodyMode(entry.request.body ?? '')
 
   const method = entry.method.toUpperCase()
   const validMethod = HTTP_METHODS.includes(method as HttpMethod) ? (method as HttpMethod) : 'GET'
@@ -49,8 +50,11 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
     // form opens on, so that choice never falls back to the endpoint's own auth.
     authType: 'bearer',
     authConfig: { type: 'bearer' },
-    // A Form-data send opens as Form-data rows (the seed reads its saved body as the rows).
-    body: parts ? serializeMultipartRows(partsToMultipartRows(parts)) : entry.request.body ?? '',
+    // A Form-data send opens as Form-data rows and a Binary send as the Binary body naming its file (the seed
+    // reads its saved body as the rows).
+    body: binary
+      ? serializeBinaryBody([{ ...newBinaryRow(binary.fileName) }])
+      : parts ? serializeMultipartRows(partsToMultipartRows(parts)) : entry.request.body ?? '',
     bodyMode,
     chainRules: [],
   }
@@ -87,7 +91,7 @@ export function buildHistoryBaseline(entry: JournalEntry): RequestSnapshot {
     url: seed.url,
     pathParams: {},
     headers: seed.headers ?? [],
-    bodyMode: snapshotBodyMode(bodyMode),
+    bodyMode,
     body,
     formRows: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [],
     urlencodedRows: bodyMode === 'urlencoded' && body.trim()

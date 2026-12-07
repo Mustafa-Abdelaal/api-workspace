@@ -331,6 +331,17 @@ describe('useUIStore.restoreDraftFromHistory', () => {
     expect(state.bodyModes['tab-1']).toBe('form')
     expect(state.formRows['tab-1']).toEqual(restore.formRows)
   })
+
+  it('reopens a Binary recording in Binary mode with its file named and no body text', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    const binaryRow = { id: 'f1', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'photo.png', fileSize: 2048 }
+    useUIStore.getState().restoreDraftFromHistory('tab-1', { ...restore, body: '', bodyMode: 'binary', formRows: [], multipartRows: [binaryRow] })
+
+    const state = useUIStore.getState()
+    expect(state.bodyModes['tab-1']).toBe('binary')
+    expect(state.requestDrafts['tab-1'].body).toBe('')
+    expect(state.multipartRows['tab-1']).toEqual([binaryRow])
+  })
 })
 
 // Curl import/edit both call replaceDraft to overwrite a tab's whole request. Before this

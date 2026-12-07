@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { requestSnapshotOf } from '@/lib/historyTab'
-import { describeRequestChanges, snapshotBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { serializeBinaryBody } from '@/lib/multipartBody'
+import { describeRequestChanges, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { undoRequestChange } from '@/lib/requestUndo'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 
@@ -33,8 +34,9 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
       url: draft.url,
       pathParams,
       headers: draft.headers ?? NO_HEADERS,
-      bodyMode: snapshotBodyMode(bodyMode),
-      body: draft.body,
+      bodyMode,
+      // A Binary tab's body is its file, which the rows hold (a file picked after the last save isn't in `draft.body`).
+      body: bodyMode === 'binary' ? serializeBinaryBody(multipartRows) : draft.body,
       formRows,
       urlencodedRows,
       multipartRows: multipartRows.filter((r) => r.kind !== 'binary'),

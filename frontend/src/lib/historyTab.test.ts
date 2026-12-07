@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { historyTabId, buildHistoryDraftSeed, buildHistoryBaseline, requestSnapshotOf, recordedFacts, sentAgainOf } from './historyTab'
 import { describeRequestChanges } from './requestChanges'
-import { parseMultipartRows } from './multipartBody'
+import { parseBinaryBody, parseMultipartRows } from './multipartBody'
 import type { JournalEntry } from '@/types/execution'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
@@ -186,6 +186,27 @@ describe('a Form-data recording', () => {
     expect(baseline.multipartRows.map((r) => r.key)).toEqual(['title', 'avatar'])
     const edited = { ...baseline, multipartRows: baseline.multipartRows.map((r) => (r.key === 'title' ? { ...r, value: 'Bye' } : r)) }
     expect(describeRequestChanges(baseline, edited, []).map((l) => l.label)).toEqual(['Body field title'])
+  })
+})
+
+describe('a Binary recording', () => {
+  const plain = makeEntry()
+  const binary: JournalEntry = {
+    ...plain,
+    request: { ...plain.request, body: null, binary: { fileId: 'f1', fileName: 'photo.png', size: 2048 } },
+  }
+
+  it('opens in Binary mode naming the file, with no description text as the body', () => {
+    const seed = buildHistoryDraftSeed(binary)
+    expect(seed.bodyMode).toBe('binary')
+    expect(seed.body).toBe('{"file_name":"photo.png"}')
+    expect(parseBinaryBody(seed.body).fileName).toBe('photo.png')
+  })
+
+  it('is its own baseline: the baseline body equals the seed body, so an untouched tab has no changes', () => {
+    const baseline = buildHistoryBaseline(binary)
+    expect(baseline.body).toBe(buildHistoryDraftSeed(binary).body)
+    expect(describeRequestChanges(baseline, { ...baseline }, [])).toEqual([])
   })
 })
 

@@ -91,7 +91,8 @@ export function undoRequestChange(current: RequestSnapshot, baseline: RequestSna
       // The mode's own contents come back with it, so the body reads as recorded in that mode.
       return { bodyMode: baseline.bodyMode, body: baseline.body, formRows: baseline.formRows, urlencodedRows: baseline.urlencodedRows, multipartRows: baseline.multipartRows }
     case 'body':
-      if (current.bodyMode === 'raw') return { body: baseline.body }
+      // A Binary body is its file: the store puts the recorded file name back on the tab's file row.
+      if (current.bodyMode === 'raw' || current.bodyMode === 'binary') return { body: baseline.body }
       // A File row comes back under the recording's own id, so a file picked since is not sent under the recorded name.
       if (current.bodyMode === 'multipart') return { multipartRows: undoRows(current.multipartRows, baseline.multipartRows, line, false, false) }
       if (current.bodyMode === 'form') return { formRows: undoRows(current.formRows, baseline.formRows, line, false) }

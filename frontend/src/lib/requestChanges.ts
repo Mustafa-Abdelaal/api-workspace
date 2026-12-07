@@ -1,5 +1,6 @@
 import { holdsMaskedValue } from '@/lib/scenarioRunRedaction'
 import { looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { parseBinaryBody } from '@/lib/multipartBody'
 import type { QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 
@@ -11,7 +12,7 @@ export interface RequestSnapshot {
   pathParams: Record<string, string>
   queryParams: QueryParamRow[]
   headers: RequestHeader[]
-  bodyMode: 'form' | 'raw' | 'urlencoded' | 'multipart'
+  bodyMode: 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'
   body: string
   formRows: FormBodyRow[]
   urlencodedRows: FormBodyRow[]
@@ -62,12 +63,7 @@ export function textBodyMode(mode: 'form' | 'raw' | 'urlencoded' | 'multipart' |
   return mode === 'multipart' || mode === 'binary' ? 'raw' : mode
 }
 
-/** The mode a What changed comparison reads a tab in: Form-data has rows of its own, Binary is read as Raw. */
-export function snapshotBodyMode(mode: 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'): RequestSnapshot['bodyMode'] {
-  return mode === 'binary' ? 'raw' : mode
-}
-
-const MODE_NAME: Record<RequestSnapshot['bodyMode'], string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded', multipart: 'Form-data' }
+const MODE_NAME: Record<RequestSnapshot['bodyMode'], string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded', multipart: 'Form-data', binary: 'Binary' }
 
 /** Form-data rows as comparable rows: a File row's value is its file name. */
 function multipartComparable(rows: MultipartRow[]): Array<{ key: string; value: string; enabled: boolean }> {
@@ -253,6 +249,14 @@ export function describeRequestChanges(before: RequestSnapshot, after: RequestSn
       lines.push({
         kind: 'changed', label: 'Body', location: 'body', key: '', index: 0,
         from: hidden !== null ? null : before.body, to: hidden !== null ? null : after.body, hidden,
+      })
+    }
+  } else if (before.bodyMode === 'binary') {
+    // A Binary body is its file: the line names the file, never the JSON text that stores it.
+    if (before.body !== after.body) {
+      lines.push({
+        kind: 'changed', label: 'Body', location: 'body', key: '', index: 0,
+        from: parseBinaryBody(before.body).fileName ?? '', to: parseBinaryBody(after.body).fileName ?? '', hidden: null,
       })
     }
   } else if (before.bodyMode === 'multipart') {

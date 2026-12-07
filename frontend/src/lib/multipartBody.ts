@@ -168,6 +168,20 @@ export function recordedBinaryBody({ fileName, size }: ExecutionFile): string {
   return JSON.stringify({ type: 'file', file_name: fileName, size })
 }
 
+/** The file of a recorded Binary body (`recordedBinaryBody`), or `null` when the text isn't one: exactly the keys
+ * `type` (`file`), `file_name` (a string) and `size` (a number). The file gets a fresh `fileId`, as it is long gone. */
+export function parseRecordedBinary(body: string | null | undefined): ExecutionFile | null {
+  if (!body?.trim()) return null
+  let parsed: unknown
+  try { parsed = JSON.parse(body) } catch { return null }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const record = parsed as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (keys.length !== 3 || !keys.includes('type') || !keys.includes('file_name') || !keys.includes('size')) return null
+  if (record.type !== 'file' || typeof record.file_name !== 'string' || typeof record.size !== 'number') return null
+  return { fileId: crypto.randomUUID(), fileName: record.file_name, size: record.size }
+}
+
 /** The files a request sends, Form-data or Binary. */
 export function requestFiles(request: ExecutionRequest): Array<ExecutionFile & { label: string }> {
   if (request.binary) return [{ ...request.binary, label: request.binary.fileName }]

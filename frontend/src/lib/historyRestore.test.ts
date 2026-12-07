@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildHistoryRestore, matchPathTemplate, type HistoryRestoreInput } from './historyRestore'
 import { interpolate } from './interpolation'
+import { serializeBinaryBody } from './multipartBody'
+import { changeLineText, describeRequestChanges } from './requestChanges'
 import type { JournalEntry } from '@/types/execution'
 
 const variables = { baseUrl: 'https://api.example.com/v1', token: 's3cret', page: '2', userId: '42' }
@@ -477,5 +479,62 @@ describe('buildHistoryRestore — a Form-data recording', () => {
   it('leaves multipartRows unset for any other body', () => {
     const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'plain text' }) }))
     expect(restore.multipartRows).toBeUndefined()
+  })
+})
+
+describe('buildHistoryRestore — a Binary recording', () => {
+  const binary = { fileId: 'f1', fileName: 'photo.png', size: 2048 }
+  const description = '{"type":"file","file_name":"photo.png","size":2048}'
+  const binaryEntry = (headers: Record<string, string> = {}) => makeEntry({ body: null, binary, headers })
+
+  it('restores as the Binary body naming the file, never as the description text', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { bodyMode: 'form' }))
+    expect(restore.bodyMode).toBe('binary')
+    // The text a saved Binary body holds (the file's name only), so restoring a tab's own file is no Body change.
+    expect(restore.body).toBe('{"file_name":"photo.png"}')
+    expect(restore.body).not.toContain(description)
+    const row = restore.multipartRows?.find((r) => r.kind === 'binary')
+    expect(row).toMatchObject({ id: 'f1', fileName: 'photo.png', fileSize: 2048 })
+  })
+
+  it("gives no What changed lines for a Binary tab restored from its own file, and names the Binary mode when it switches", () => {
+    const own = [{ id: 'own-bin', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'photo.png', fileSize: 2048 }]
+    const same = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { bodyMode: 'raw', multipartRows: own }))
+    const before = {
+      method: 'POST', url: same.url, pathParams: same.pathParams, queryParams: same.queryParams, headers: same.headers,
+      bodyMode: 'binary' as const, body: serializeBinaryBody(own), formRows: [], urlencodedRows: [], multipartRows: [],
+    }
+    const after = { ...same, method: 'POST', multipartRows: [] }
+    expect(describeRequestChanges(before, after, [])).toEqual([])
+    // Another file is one Body line naming both files, not the JSON text.
+    const other = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { bodyMode: 'raw', multipartRows: [{ ...own[0], fileName: 'old.png' }] }))
+    expect(describeRequestChanges({ ...before, body: '{"file_name":"old.png"}' }, { ...other, method: 'POST', multipartRows: [] }, []).map(changeLineText))
+      .toEqual(['Body: changed from old.png to photo.png'])
+    // From a Fields tab the note says Binary, not Raw.
+    const fromForm = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { bodyMode: 'form' }))
+    const lines = describeRequestChanges({ ...before, bodyMode: 'form', body: '' }, { ...fromForm, method: 'POST', multipartRows: [] }, [])
+    expect(lines.map(changeLineText)).toEqual(['Body mode: changed from Fields to Binary'])
+  })
+
+  it("keeps the tab's own Form-data rows and its Binary row's id when the file name matches", () => {
+    const own = [
+      { id: 'own-text', key: 'title', value: 'Hi', enabled: true, kind: 'text' as const },
+      { id: 'own-bin', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'photo.png', fileSize: 2048 },
+    ]
+    const restore = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { multipartRows: own }))
+    expect(restore.multipartRows?.map((r) => r.id)).toEqual(['own-text', 'own-bin'])
+  })
+
+  it("replaces the tab's Binary row of another file by the recorded one", () => {
+    const own = [{ id: 'own-bin', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'other.png', fileSize: 5 }]
+    const restore = buildHistoryRestore(makeInput({ entry: binaryEntry() }, { multipartRows: own }))
+    expect(restore.multipartRows?.filter((r) => r.kind === 'binary').map((r) => [r.id, r.fileName])).toEqual([['f1', 'photo.png']])
+  })
+
+  it("drops the recorded Content-Type (the file's type is read again on Send) but keeps the tab's own", () => {
+    const entry = binaryEntry({ 'Content-Type': 'image/png', 'X-Trace': 'a' })
+    expect(buildHistoryRestore(makeInput({ entry })).headers.map((h) => h.key)).toEqual(['X-Trace'])
+    const own = [{ id: 'h1', key: 'Content-Type', value: 'image/png', enabled: true }]
+    expect(buildHistoryRestore(makeInput({ entry }, { headers: own })).headers.map((h) => h.id)).toEqual(['h1', expect.any(String)])
   })
 })

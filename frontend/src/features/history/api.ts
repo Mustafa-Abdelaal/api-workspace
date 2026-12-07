@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import { parseRecordedMultipart } from '@/lib/multipartBody'
+import { parseRecordedBinary, parseRecordedMultipart } from '@/lib/multipartBody'
 import type { HistoryEntryKind, JournalEntry } from '@/types/execution'
 
 interface RequestHistoryEntryPayload {
@@ -34,9 +34,10 @@ function toJournalEntry(payload: RequestHistoryEntryPayload): JournalEntry {
   // A Form-data send is recorded as a JSON list of its parts: it comes back as parts, with no body text.
   // A Raw JSON body that only looks like that list stays text: its own Content-Type (say application/json) says so.
   const contentType = Object.entries(payload.request_headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1]
-  const multipart = !contentType || contentType.trim().toLowerCase().startsWith('multipart/form-data')
-    ? parseRecordedMultipart(payload.request_body)
-    : null
+  const isMultipartType = !!contentType && contentType.trim().toLowerCase().startsWith('multipart/form-data')
+  const multipart = !contentType || isMultipartType ? parseRecordedMultipart(payload.request_body) : null
+  // A Binary send is recorded as its file's name and size: it comes back as that file, not as body text.
+  const binary = isMultipartType ? null : parseRecordedBinary(payload.request_body)
   return {
     id: payload.id,
     kind: payload.kind,
@@ -53,8 +54,9 @@ function toJournalEntry(payload: RequestHistoryEntryPayload): JournalEntry {
       method: payload.method,
       url: payload.url,
       headers: payload.request_headers ?? {},
-      body: multipart ? null : payload.request_body,
+      body: multipart || binary ? null : payload.request_body,
       ...(multipart ? { multipart } : {}),
+      ...(binary ? { binary } : {}),
     },
     response: {
       status: payload.response_status_code,

@@ -160,6 +160,11 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                   </tbody>
                 </table>
               )}
+              {entry.request.binary && (
+                <div className="text-xs font-mono text-foreground break-all">
+                  <span className="inline-flex items-center gap-1"><Paperclip size={11} aria-hidden />{entry.request.binary.fileName}</span>
+                </div>
+              )}
               {entry.request.body && <JsonBlock text={entry.request.body} label="Request body" />}
             </div>
             )}

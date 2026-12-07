@@ -453,3 +453,34 @@ describe('JournalRow — Form-data send', () => {
     expect(screen.queryByText(/"file_name"/)).not.toBeInTheDocument()
   })
 })
+
+describe('JournalRow — Binary send', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('shows the file by its name, not the recorded description as JSON', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-binary', endpoint_id: ENDPOINT_ID, kind: 'request', method: 'POST', url: 'http://localhost:8000/api/avatars',
+            request_headers: { 'Content-Type': 'image/png' },
+            request_body: JSON.stringify({ type: 'file', file_name: 'photo.png', size: 2048 }),
+            response_status_code: 201, response_headers: {}, response_body: '{}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        })),
+    )
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
+    await user.click(await screen.findByRole('button', { expanded: false }))
+    await user.click(screen.getByRole('button', { name: /^Request/ }))
+
+    // The file's row (a paperclip and its name) stands where the JSON block used to be.
+    expect(screen.getByText('photo.png').querySelector('svg')).not.toBeNull()
+    expect(screen.queryByLabelText('Request body')).not.toBeInTheDocument()
+    expect(screen.queryByText(/"file_name"/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/"size"/)).not.toBeInTheDocument()
+  })
+})

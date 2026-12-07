@@ -1776,6 +1776,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       const draft = s.requestDrafts[tabId]
       if (!draft) return {}
       const { pathParams, bodyMode, formRows, urlencodedRows, multipartRows, method, url, headers, body } = patch
+      // The Binary body's file row shares this list but is not part of a Form-data change: Undo keeps it.
+      let nextRows = multipartRows !== undefined
+        ? [...multipartRows.filter((r) => r.kind !== 'binary'), ...(s.multipartRows[tabId] ?? []).filter((r) => r.kind === 'binary')]
+        : undefined
+      // A Binary body Undo brings back the recorded file name (no file picked); the same file keeps its row.
+      if (body !== undefined && (bodyMode ?? s.bodyModes[tabId]) === 'binary') {
+        const rows = nextRows ?? s.multipartRows[tabId] ?? []
+        const recorded = parseBinaryBody(body)
+        if ((binaryRowOf(rows)?.fileName ?? '') !== (recorded.fileName ?? '')) {
+          nextRows = [...rows.filter((r) => r.kind !== 'binary'), recorded]
+        }
+      }
       return {
         requestDrafts: {
           ...s.requestDrafts,
@@ -1791,10 +1803,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         ...(bodyMode !== undefined ? { bodyModes: { ...s.bodyModes, [tabId]: bodyMode } } : {}),
         ...(formRows !== undefined ? { formRows: { ...s.formRows, [tabId]: formRows } } : {}),
         ...(urlencodedRows !== undefined ? { urlencodedRows: { ...s.urlencodedRows, [tabId]: urlencodedRows } } : {}),
-        // The Binary body's file row shares this list but is not part of a Form-data change: Undo keeps it.
-        ...(multipartRows !== undefined
-          ? { multipartRows: { ...s.multipartRows, [tabId]: [...multipartRows.filter((r) => r.kind !== 'binary'), ...(s.multipartRows[tabId] ?? []).filter((r) => r.kind === 'binary')] } }
-          : {}),
+        ...(nextRows !== undefined ? { multipartRows: { ...s.multipartRows, [tabId]: nextRows } } : {}),
       }
     })
   },

@@ -5,8 +5,9 @@ import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { buildHistoryRestore } from '@/lib/historyRestore'
-import { describeRequestChanges, snapshotBodyMode, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { describeRequestChanges, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { interpolate } from '@/lib/interpolation'
+import { serializeBinaryBody } from '@/lib/multipartBody'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { WorkspaceTab } from '@/lib/store'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -93,16 +94,23 @@ export function useRestoreFromHistory({
       pathParams: current.pathParams,
       queryParams: current.queryParams,
       headers: current.headers,
-      // The tab's own mode, so a switch from Form-data to a text body (or back) is a Body mode line.
-      bodyMode: snapshotBodyMode(state.bodyModes[tab.id] ?? 'form'),
-      body: current.body,
+      // The tab's own mode, so a switch from Form-data or Binary to a text body (or back) is a Body mode line.
+      bodyMode: state.bodyModes[tab.id] ?? 'form',
+      // A Binary tab's body is its file, which the rows hold (a file picked after the last save isn't in `draft.body`).
+      body: state.bodyModes[tab.id] === 'binary' ? serializeBinaryBody(current.multipartRows) : current.body,
       formRows: current.formRows,
       urlencodedRows: current.urlencodedRows,
       multipartRows: current.multipartRows.filter((r) => r.kind !== 'binary'),
     }
     // An unrecognised recorded method keeps the tab's own (restore.method is null then); a restore with no
     // Form-data rows of its own leaves the tab's.
-    const lines = describeRequestChanges(before, { ...restore, method: restore.method ?? before.method, multipartRows: restore.multipartRows ?? before.multipartRows }, kept)
+    // A Binary tab's body is the saved `{"file_name":…}` text and a Binary restore writes the same text, so the
+    // same file is no change and another file is a Body line naming both files.
+    const lines = describeRequestChanges(
+      before,
+      { ...restore, method: restore.method ?? before.method, multipartRows: restore.multipartRows ?? before.multipartRows },
+      kept,
+    )
 
     restoreDraftFromHistory(tab.id, restore)
     // A restore that changed anything makes the tab unsaved, so the returning Run view's

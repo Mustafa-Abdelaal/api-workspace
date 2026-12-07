@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRecordedMultipart, recordedMultipartBody } from './multipartBody'
+import { parseRecordedBinary, parseRecordedMultipart, recordedBinaryBody, recordedMultipartBody } from './multipartBody'
 import type { ExecutionPart } from '@/types/execution'
 
 describe('parseRecordedMultipart', () => {
@@ -32,5 +32,28 @@ describe('parseRecordedMultipart', () => {
     ['a list with a non-object', '[{"key":"a","type":"text","value":"1"}, 3]'],
   ])('stays Raw for %s', (_name, body) => {
     expect(parseRecordedMultipart(body)).toBeNull()
+  })
+})
+
+describe('parseRecordedBinary', () => {
+  it('reads back what recordedBinaryBody wrote, the file under a fresh id', () => {
+    const read = parseRecordedBinary(recordedBinaryBody({ fileId: 'old', fileName: 'photo.png', size: 2048 }))
+    expect(read).toMatchObject({ fileName: 'photo.png', size: 2048 })
+    expect(read?.fileId).toBeTruthy()
+    expect(read?.fileId).not.toBe('old')
+  })
+
+  it.each([
+    ['null', null],
+    ['empty text', ''],
+    ['not JSON', 'photo.png'],
+    ['a list', '[{"type":"file","file_name":"a.png","size":1}]'],
+    ['a saved Binary body (name only)', '{"file_name":"a.png"}'],
+    ['another type', '{"type":"text","file_name":"a.png","size":1}'],
+    ['a file with no size', '{"type":"file","file_name":"a.png"}'],
+    ['a size that is text', '{"type":"file","file_name":"a.png","size":"1"}'],
+    ['an extra key', '{"type":"file","file_name":"a.png","size":1,"note":"x"}'],
+  ])('stays text for %s', (_name, body) => {
+    expect(parseRecordedBinary(body)).toBeNull()
   })
 })

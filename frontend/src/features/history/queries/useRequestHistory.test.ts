@@ -96,6 +96,38 @@ describe('useRequestHistoryList', () => {
     expect(request?.multipart?.[1]).toMatchObject({ name: 'avatar', kind: 'file', fileName: 'me.png', size: 12 })
   })
 
+  it('turns a recorded Binary send into its file, with no body text', async () => {
+    const recorded = JSON.stringify({ type: 'file', file_name: 'photo.png', size: 2048 })
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ request_body: recorded, request_headers: { 'Content-Type': 'image/png' } })] }),
+      ),
+    )
+
+    const { result } = renderHookWithProviders(() => useRequestHistoryList(ENDPOINT_ID))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const request = result.current.data?.[0].request
+    expect(request?.body).toBeNull()
+    expect(request?.multipart).toBeUndefined()
+    expect(request?.binary).toMatchObject({ fileName: 'photo.png', size: 2048 })
+  })
+
+  it('keeps a Binary-shaped body as text under a multipart Content-Type', async () => {
+    const recorded = JSON.stringify({ type: 'file', file_name: 'photo.png', size: 2048 })
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ request_body: recorded, request_headers: { 'Content-Type': 'multipart/form-data; boundary=x' } })] }),
+      ),
+    )
+
+    const { result } = renderHookWithProviders(() => useRequestHistoryList(ENDPOINT_ID))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.[0].request.binary).toBeUndefined()
+    expect(result.current.data?.[0].request.body).toBe(recorded)
+  })
+
   it('keeps any other recorded body as text', async () => {
     server.use(
       http.get(`${API}/endpoints/:endpointId/history`, () =>

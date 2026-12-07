@@ -6,7 +6,7 @@ import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToB
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
-import { partsToMultipartRows } from '@/lib/multipartBody'
+import { newBinaryRow, partsToMultipartRows, serializeBinaryBody } from '@/lib/multipartBody'
 import type { JournalEntry } from '@/types/execution'
 import type { KeptHiddenValue } from './requestChanges'
 
@@ -32,7 +32,7 @@ import type { KeptHiddenValue } from './requestChanges'
  * - keeps the tab's body mode (Form/Urlencoded rows) when the recorded body fits it.
  */
 
-export type RestoreBodyMode = 'form' | 'raw' | 'urlencoded' | 'multipart'
+export type RestoreBodyMode = 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'
 
 export interface HistoryRestoreInput {
   entry: JournalEntry
@@ -75,7 +75,8 @@ export interface HistoryRestore {
   bodyMode: RestoreBodyMode
   formRows: FormBodyRow[]
   urlencodedRows: FormBodyRow[]
-  /** The Form-data rows of a recorded Form-data send (`bodyMode` is `multipart`); absent for any other body,
+  /** The Form-data rows of a recorded Form-data send (`bodyMode` is `multipart`), or the tab's own Form-data rows
+   *  plus the Binary row of a recorded Binary send (`bodyMode` is `binary`); absent for any other body,
    *  which leaves the tab's own Form-data rows alone. */
   multipartRows?: MultipartRow[]
   /** False when the recorded URL didn't match any path template — the current path is
@@ -278,6 +279,19 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
       }),
       ...own.filter((r) => !r.enabled || r.kind === 'binary'),
     ]
+  } else if (entry.request.binary) {
+    // A Binary send comes back as the Binary body naming its file, never as the description text. The tab's own
+    // Form-data rows stay for a switch back; a file already picked under the same name stays picked.
+    const file = entry.request.binary
+    bodyMode = 'binary'
+    const own = current.multipartRows ?? []
+    const ownBinary = own.find((r) => r.kind === 'binary' && (r.fileName ?? '') === file.fileName)
+    const binaryRow = ownBinary
+      ? { ...ownBinary, fileSize: ownBinary.fileSize ?? file.size }
+      : { ...newBinaryRow(file.fileName), id: file.fileId, fileSize: file.size }
+    multipartRows = [...own.filter((r) => r.kind !== 'binary'), binaryRow]
+    // The text a saved Binary body holds, so restoring the file the tab already has is no Body change.
+    body = serializeBinaryBody([binaryRow])
   } else if (recordedBody) {
     if (bodyMode === 'form') {
       let parsed: unknown = null
@@ -360,8 +374,11 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     }
     if (!existing) {
       if (input.injectedHeaderKeys.some((k) => sameKey(k, key))) continue
-      // A Form-data send's Content-Type carries its boundary, which Send makes again: never a row.
-      const isDefaultContentType = bodyMode === 'multipart' ? value.toLowerCase().startsWith('multipart/form-data') : value === defaultContentType(bodyMode)
+      // A Form-data send's Content-Type carries its boundary, which Send makes again: never a row. A Binary
+      // send's is the file's type, which Send reads from the file again.
+      const isDefaultContentType = bodyMode === 'binary'
+        ? true
+        : bodyMode === 'multipart' ? value.toLowerCase().startsWith('multipart/form-data') : value === defaultContentType(bodyMode)
       if (sameKey(key, 'content-type') && isDefaultContentType) continue
     }
     headers.push({
