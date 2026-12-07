@@ -1,6 +1,6 @@
 # Coming from Postman — User Guide
 
-This is the word map: each Postman word on the left, what Postboy calls it, and where the two differ. Import your collection and it becomes a project; each saved request is an endpoint; the Collection Runner is Workflows; test scripts become Checks and Extractions rules. Every Postboy word below is covered in detail in the rest of this handbook. The same map also opens inside the app: account menu (your avatar, top right) → **Coming from Postman**, a dialog with the same 12 rows, each difference on an info icon's tooltip.
+This is the word map: each Postman word on the left, what Postboy calls it, and where the two differ. Import your collection and it becomes a project; each saved request is an endpoint; the Collection Runner is Workflows; test scripts become Checks and Extractions rules. Every Postboy word below is covered in detail in the rest of this handbook. The same map also opens inside the app: account menu (your avatar, top right) → **Coming from Postman**, or **Coming from Postman** in Search everywhere (`Shift` twice), a dialog with the same 12 rows, each difference on an info icon's tooltip.
 
 Postboy has no script engine — nothing runs the way `pm.test` or a pre-request script does. A response's value is saved with Extractions (on an endpoint) and Extract rules (on a Workflow step); assertions live in a step's Checks.
 

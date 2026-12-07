@@ -3,6 +3,14 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, seventh batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README (Search everywhere command list, Account menu, anime effects list, new Split view
+     bullet), handbook (README index row; user-guide endpoints, auth-accounts, coming-from-postman and
+     visual-guide-endpoints-and-contract command list), features, feedback, priorities and backlog edits for e11891c4
+     (UX-postman-map-palette-command), 05dd5f02 (SAKUGA-FX-2-import-scroll) and e5903ac0 (UX-split-view slice a). No screenshot
+     is logged stale: none shows a tab's right-click menu, the Search everywhere command list or the import progress list.
+     DESIGN.md's effects paragraph and the docs/plans/SAKUGA-FX-2.md catalogue row (import-row) are outside this writer's
+     files and still to update; the Tune it count (65 effects) is not stated in the README or handbook. -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, sixth batch, Sakuga follow-ups): NOT advanced, still a3217fd, since the
      older range was not rechecked here. Wrote the README (Account menu bullet), handbook (user-guide auth-accounts and
      scenario-suite), features, priorities, backlog and stale-screenshots edits for 615cea6e (SAKUGA-FX-2-streak-in-store),
