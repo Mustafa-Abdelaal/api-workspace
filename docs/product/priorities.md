@@ -37,5 +37,4 @@ Other follow-ups found by reviews sit in `docs/backlog.md` under its *not promot
 - **IAM setup for IAM-SSO-LOGIN:** an IAM admin adds the Postboy Application and a confidential Client per environment (redirect URIs in `docs/iam-sso.md`).
 - **The teammate session:** fill the blank PMS request and server names in the kit, then run it with a PMS teammate.
 - **The Postman gap list** (`docs/backlog.md`, *Proposed 2026-11-29: what Postman does that Postboy can't yet*): eight proposals to talk through one by one.
-- **Owner preference 27** (fan references are fine because the project is *"personal … not commercial"*, 2026-11-14) sits awkwardly with *"postboy is technically part of isupply company"* (2026-11-29). Confirm it still stands.
 - UX-history-mine-server-side: parked by the owner.
