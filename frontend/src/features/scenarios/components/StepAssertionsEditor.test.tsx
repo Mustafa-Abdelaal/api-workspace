@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -173,5 +174,83 @@ describe('StepAssertionsEditor', () => {
     expect(screen.getByLabelText('Expected status code')).not.toHaveAttribute('aria-invalid')
     expect(screen.getByLabelText('Field path')).not.toHaveAttribute('aria-invalid')
     expect(screen.getByLabelText('Expected field value')).not.toHaveAttribute('aria-invalid')
+  })
+
+  describe('focus after a removal', () => {
+    function Harness({ initialPerThread, initialBatch }: {
+      initialPerThread: PerThreadRowDraft[]
+      initialBatch: BatchRuleRowDraft[]
+    }) {
+      const [perThreadRows, setPerThreadRows] = useState(initialPerThread)
+      const [batchRows, setBatchRows] = useState(initialBatch)
+      return (
+        <StepAssertionsEditor
+          projectId={projectId}
+          perThreadRows={perThreadRows}
+          batchRows={batchRows}
+          onChangePerThread={setPerThreadRows}
+          onChangeBatch={setBatchRows}
+        />
+      )
+    }
+
+    it('removing the first of two per-thread rows moves focus into the remaining per-thread row', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      renderWithProviders(
+        <Harness
+          initialPerThread={[
+            { id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' },
+            { id: '2', type: 'status', operator: 'eq', path: '', expected: '409', resourceId: '' },
+          ]}
+          initialBatch={[]}
+        />,
+      )
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove assertion rule' })[0])
+      const eachGroup = screen.getByRole('group', { name: 'Each thread' })
+      const remaining = eachGroup.querySelector<HTMLElement>('[data-row-id]')
+      expect(remaining).not.toBeNull()
+      expect(document.activeElement).toBe(within(remaining as HTMLElement).getByLabelText('Assertion type'))
+    })
+
+    it('removing the only per-thread rule focuses the first Add rule button', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      renderWithProviders(
+        <Harness
+          initialPerThread={[{ id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }]}
+          initialBatch={[]}
+        />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Remove assertion rule' }))
+      expect(document.activeElement).toBe(screen.getAllByRole('button', { name: 'Add rule' })[0])
+    })
+
+    it('removing the first of two batch rows focuses the Batch rule status code input of the remaining row', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      renderWithProviders(
+        <Harness
+          initialPerThread={[]}
+          initialBatch={[
+            { id: '1', status: '201', operator: 'eq', expected: '1' },
+            { id: '2', status: '409', operator: 'eq', expected: '1' },
+          ]}
+        />,
+      )
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove batch rule' })[0])
+      const batchGroup = screen.getByRole('group', { name: 'Whole batch' })
+      const remaining = within(batchGroup).getByLabelText('Batch rule status code')
+      expect(document.activeElement).toBe(remaining)
+    })
+
+    it('removing the only batch rule focuses the second Add rule button', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      renderWithProviders(
+        <Harness
+          initialPerThread={[]}
+          initialBatch={[{ id: '1', status: '201', operator: 'eq', expected: '1' }]}
+        />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Remove batch rule' }))
+      expect(document.activeElement).toBe(screen.getAllByRole('button', { name: 'Add rule' })[1])
+    })
   })
 })

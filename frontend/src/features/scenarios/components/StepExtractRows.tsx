@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { X, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,12 +47,30 @@ export function StepExtractRows({
   hasEnvironment = true,
 }: StepExtractRowsProps) {
   const savesPersonally = (row: ExtractRowDraft) => savesToPersonalOverride(row, !personalWrites, hasEnvironment)
+  const containerRef = useRef<HTMLDivElement>(null)
+  // Where focus goes once a removed row has left the DOM: the row that took its place, else the
+  // one above it, else the Add button — never <body>.
+  const pendingFocusRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const target = pendingFocusRef.current
+    if (target === null) return
+    pendingFocusRef.current = null
+    const container = containerRef.current
+    if (!container) return
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-row-id]'))
+    const row = rows.find((el) => el.dataset.rowId === target)
+    const el = row ? row.querySelector<HTMLElement>('input') : container.querySelector<HTMLElement>('[data-add-row]')
+    el?.focus()
+  }, [rows])
 
   function updateRow(id: string, patch: Partial<ExtractRowDraft>) {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
 
   function removeRow(id: string) {
+    const index = rows.findIndex((row) => row.id === id)
+    pendingFocusRef.current = (rows[index + 1] ?? rows[index - 1])?.id ?? ''
     onChange(rows.filter((row) => row.id !== id))
   }
 
@@ -60,9 +79,9 @@ export function StepExtractRows({
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div ref={containerRef} className="flex flex-col gap-1">
       {rows.map((row) => (
-        <div key={row.id} className="flex items-center gap-1">
+        <div key={row.id} data-row-id={row.id} className="flex items-center gap-1">
           <Input
             value={row.jsonPath}
             onChange={(e) => updateRow(row.id, { jsonPath: e.target.value })}
@@ -116,6 +135,7 @@ export function StepExtractRows({
         onClick={addRow}
         disabled={disabled}
         aria-label="Add rule to extract a value"
+        data-add-row=""
       >
         <Plus size={10} aria-hidden="true" />
         Add rule

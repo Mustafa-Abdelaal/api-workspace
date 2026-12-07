@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StepExtractRows } from './StepExtractRows'
 import type { ExtractTarget } from './ExtractVariableNameInput'
+import type { ExtractRowDraft } from '@/lib/stepDraft'
 
 const targets: ExtractTarget[] = [
   { key: 'orderId', value: '', scope: 'workflow' },
@@ -217,5 +219,39 @@ describe('StepExtractRows', () => {
     expect(screen.getByLabelText('Extract variable key')).toBeDisabled()
     expect(screen.getByRole('button', { name: /remove extract rule/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /add rule to extract/i })).toBeDisabled()
+  })
+
+  describe('focus after a removal', () => {
+    function Harness({ initial }: { initial: ExtractRowDraft[] }) {
+      const [rows, setRows] = useState(initial)
+      return <StepExtractRows rows={rows} onChange={setRows} targets={[]} />
+    }
+    const threeRows: ExtractRowDraft[] = [
+      { id: '1', jsonPath: 'data.a', variableKey: 'a', scope: 'workflow' },
+      { id: '2', jsonPath: 'data.b', variableKey: 'b', scope: 'workflow' },
+      { id: '3', jsonPath: 'data.c', variableKey: 'c', scope: 'workflow' },
+    ]
+
+    it('moves focus to the row that took the removed row’s place', () => {
+      render(<Harness initial={threeRows} />)
+      fireEvent.click(screen.getAllByRole('button', { name: /remove extract rule/i })[1])
+      const paths = screen.getAllByLabelText('Extract jsonPath') as HTMLInputElement[]
+      expect(document.activeElement).toBe(paths[1])
+      expect(document.activeElement).toHaveValue('data.c')
+    })
+
+    it('moves focus to the row above when the last row is removed', () => {
+      render(<Harness initial={threeRows} />)
+      fireEvent.click(screen.getAllByRole('button', { name: /remove extract rule/i })[2])
+      const paths = screen.getAllByLabelText('Extract jsonPath') as HTMLInputElement[]
+      expect(document.activeElement).toBe(paths[1])
+      expect(document.activeElement).toHaveValue('data.b')
+    })
+
+    it('moves focus to Add rule when no row is left', () => {
+      render(<Harness initial={threeRows.slice(0, 1)} />)
+      fireEvent.click(screen.getByRole('button', { name: /remove extract rule/i }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /add rule to extract/i }))
+    })
   })
 })

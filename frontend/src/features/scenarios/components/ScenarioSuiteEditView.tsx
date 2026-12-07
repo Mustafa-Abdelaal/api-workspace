@@ -269,6 +269,7 @@ export function ScenarioSuiteEditView({
   }, [formSteps])
   // Removing a step takes the focused Remove button with it. Focus goes to the step that took its
   // place (its collapse control), else the one above, else the Add step button — never <body>.
+  // Undo uses the same ref to focus the step it restores.
   // `undefined` = nothing pending; `null` = no step left.
   const focusAfterRemoveRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
@@ -428,6 +429,14 @@ export function ScenarioSuiteEditView({
         label: 'Undo',
         onClick: (event) => {
           playUndo(event)
+          // Sonner restores focus to the element that was focused before the toasts were entered
+          // when focus leaves the toast list (a synchronous blur handler). Blur the toast button
+          // first so that restore happens before the formSteps effect below moves focus to the
+          // restored step — otherwise a keyboard user lands on the step that was focused before,
+          // not the one that came back. Don't remove this without the effect: it is what makes
+          // Undo win against Sonner's focus restore.
+          event.currentTarget.blur()
+          focusAfterRemoveRef.current = step.key
           setForm((s) => ({
             ...s,
             steps: [...s.steps.slice(0, index), step, ...s.steps.slice(index)],

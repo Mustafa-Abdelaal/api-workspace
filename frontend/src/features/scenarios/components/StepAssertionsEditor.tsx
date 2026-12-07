@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { X, Plus, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -64,6 +64,37 @@ export function StepAssertionsEditor({
 }: StepAssertionsEditorProps) {
   const { data: resources = [] } = useResourceList(projectId)
   const groupId = useId()
+  // Each list keeps its own container and pending-focus ref, so a removal in one list never moves
+  // focus into the other. Where focus goes once a removed row has left the DOM: the row that took
+  // its place, else the one above it, else that list's Add button — never <body>.
+  const perThreadRef = useRef<HTMLDivElement>(null)
+  const batchRef = useRef<HTMLDivElement>(null)
+  const pendingPerThreadFocusRef = useRef<string | null>(null)
+  const pendingBatchFocusRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const target = pendingPerThreadFocusRef.current
+    if (target === null) return
+    pendingPerThreadFocusRef.current = null
+    const container = perThreadRef.current
+    if (!container) return
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-row-id]'))
+    const row = rows.find((el) => el.dataset.rowId === target)
+    const el = row ? row.querySelector<HTMLElement>('button, input:not([inert])') : container.querySelector<HTMLElement>('[data-add-row]')
+    el?.focus()
+  }, [perThreadRows])
+
+  useEffect(() => {
+    const target = pendingBatchFocusRef.current
+    if (target === null) return
+    pendingBatchFocusRef.current = null
+    const container = batchRef.current
+    if (!container) return
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-row-id]'))
+    const row = rows.find((el) => el.dataset.rowId === target)
+    const el = row ? row.querySelector<HTMLElement>('button, input:not([inert])') : container.querySelector<HTMLElement>('[data-add-row]')
+    el?.focus()
+  }, [batchRows])
   // Keyed on what would be saved, not on draft rows: an empty or half-filled row is dropped
   // on save, so it mustn't hide the warning.
   const hasSavedBatchRule = (assertionRowsToConfig([], batchRows)?.batch?.length ?? 0) > 0
@@ -79,6 +110,8 @@ export function StepAssertionsEditor({
   }
 
   function removePerThreadRow(id: string) {
+    const index = perThreadRows.findIndex((row) => row.id === id)
+    pendingPerThreadFocusRef.current = (perThreadRows[index + 1] ?? perThreadRows[index - 1])?.id ?? ''
     onChangePerThread(perThreadRows.filter((row) => row.id !== id))
   }
 
@@ -87,6 +120,8 @@ export function StepAssertionsEditor({
   }
 
   function removeBatchRow(id: string) {
+    const index = batchRows.findIndex((row) => row.id === id)
+    pendingBatchFocusRef.current = (batchRows[index + 1] ?? batchRows[index - 1])?.id ?? ''
     onChangeBatch(batchRows.filter((row) => row.id !== id))
   }
 
@@ -94,7 +129,7 @@ export function StepAssertionsEditor({
     <div className="flex flex-col gap-3">
       {/* WF-05 — the two halves are named for what they check, so "every thread got 200" and
           "exactly one thread got 200" can't be mistaken for each other. */}
-      <div className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-each`}>
+      <div ref={perThreadRef} className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-each`}>
         <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
           <span id={`${groupId}-each`} className="font-medium text-foreground/80">Each thread</span>
           <Tooltip>
@@ -110,7 +145,7 @@ export function StepAssertionsEditor({
           </Tooltip>
         </span>
         {perThreadRows.map((row) => (
-          <div key={row.id} className="flex items-center gap-1 flex-wrap">
+          <div key={row.id} data-row-id={row.id} className="flex items-center gap-1 flex-wrap">
             <Select
               value={row.type}
               onValueChange={(type: PerThreadAssertionType | null) => {
@@ -259,13 +294,14 @@ export function StepAssertionsEditor({
           className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
           onClick={() => onChangePerThread([...perThreadRows, newPerThreadRow()])}
           disabled={disabled}
+          data-add-row=""
         >
           <Plus size={10} />
           Add rule
         </Button>
       </div>
 
-      <div className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-batch`}>
+      <div ref={batchRef} className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-batch`}>
         <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
           <span id={`${groupId}-batch`} className="font-medium text-foreground/80">Whole batch</span>
           <Tooltip>
@@ -284,7 +320,7 @@ export function StepAssertionsEditor({
         </span>
         {threadCount > 1 && !hasSavedBatchRule && <UnguardedRaceWarning threadCount={threadCount} />}
         {batchRows.map((row) => (
-          <div key={row.id} className="flex items-center gap-1">
+          <div key={row.id} data-row-id={row.id} className="flex items-center gap-1">
             <span className="text-[10px] text-muted-foreground shrink-0">Status</span>
             <Input
               type="number"
@@ -337,6 +373,7 @@ export function StepAssertionsEditor({
           className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
           onClick={() => onChangeBatch([...batchRows, newBatchRuleRow()])}
           disabled={disabled}
+          data-add-row=""
         >
           <Plus size={10} />
           Add rule
