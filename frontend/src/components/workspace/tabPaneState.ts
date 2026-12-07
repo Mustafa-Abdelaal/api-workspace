@@ -1,6 +1,7 @@
 import { Play, FileCode2, BookOpen, Clock } from 'lucide-react'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { useUIStore, type TabViewMode, type WorkspaceTab } from '@/lib/store'
+import { isTabFullScreen } from '@/lib/splitPanes'
 import { useExecutionStore } from '@/stores/executionStore'
 
 export const VIEW_TABS: { id: TabViewMode; label: string; Icon: React.ElementType }[] = [
@@ -28,7 +29,7 @@ export function useHistoryTabEntry(tab: WorkspaceTab) {
  *  chrome around a view with no way out. */
 export function useTabFullScreen(tab: WorkspaceTab | null) {
   const viewMode = useUIStore((s) => (tab ? s.tabViewModes[tab.id] ?? 'run' : 'run'))
-  const flag = useUIStore((s) => (tab ? s.responseFullScreen[tab.id] ?? false : false))
+  const flag = useUIStore((s) => (tab ? isTabFullScreen(s.split, s.responseFullScreen, tab.id) : false))
   const { entry } = useHistoryTabEntry(tab ?? NO_TAB)
   const supportsFullScreen = tab !== null
     && ((tab.type === 'endpoint' && viewMode === 'run') || tab.type === 'scratchpad' || tab.type === 'example' || (tab.type === 'history' && !!entry))

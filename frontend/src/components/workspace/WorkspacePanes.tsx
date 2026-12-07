@@ -102,13 +102,14 @@ export function WorkspacePanes({ fullScreen }: { fullScreen: boolean }) {
         key={pane}
         data-pane={pane}
         aria-label={`${paneName(split.direction, pane)} pane`}
-        // The pane that holds the focus is the only one in full screen; the other stays mounted, out of sight.
-        hidden={fullScreen && !focused}
+        // Focusable so the "Focus other pane" and split commands can move the keyboard focus here.
+        tabIndex={-1}
         // A click anywhere in a pane focuses it (its own active tab becomes the one the shortcuts act on).
         onPointerDownCapture={() => {
           if (!focused && tab) setActiveTab(tab.id)
         }}
-        className={cn('min-w-0 min-h-0 flex flex-col overflow-hidden border-t-2', focused && !fullScreen ? 'border-t-primary/60' : 'border-t-transparent')}
+        // Full screen keeps both panes, as VS Code's Zen mode keeps its editor groups; the top border marks the focused one.
+        className={cn('min-w-0 min-h-0 flex flex-col overflow-hidden border-t-2 outline-none', focused ? 'border-t-primary/60' : 'border-t-transparent')}
         style={pane === 'first' ? { flex: `0 0 ${split.ratio * 100}%` } : { flex: '1 1 0%' }}
       >
         <div hidden={fullScreen} className="contents">
@@ -125,9 +126,7 @@ export function WorkspacePanes({ fullScreen }: { fullScreen: boolean }) {
       className={cn('flex-1 min-h-0 min-w-0 flex overflow-hidden', split.direction === 'right' ? 'flex-row' : 'flex-col')}
     >
       {renderPane('first')}
-      <div hidden={fullScreen} className="contents">
-        <SplitDivider split={split} containerRef={containerRef} />
-      </div>
+      <SplitDivider split={split} containerRef={containerRef} />
       {renderPane('second')}
     </div>
   )

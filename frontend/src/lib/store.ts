@@ -46,6 +46,7 @@ import {
   paneOfTab,
   readPersistedSplit,
   splitOffTab,
+  fullScreenGroup,
   tabsOfPane,
   type PaneId,
   type SplitDirection,
@@ -182,12 +183,17 @@ export type FieldColumnWidths = Record<FieldColumnSide, Partial<Record<FieldColu
 
 const FIELD_COLUMN_WIDTHS_KEY = 'postboy:field-column-widths'
 
-/** A copy of a per-tab record without `key`. */
-/** The full-screen flags with the active tab's cleared: every way into the Variables panel starts by leaving full screen. */
-function _leaveActiveFullScreen(s: { activeTabId: string | null; responseFullScreen: Record<string, boolean> }): Record<string, boolean> {
-  return s.activeTabId && s.responseFullScreen[s.activeTabId] ? _without(s.responseFullScreen, s.activeTabId) : s.responseFullScreen
+/** The full-screen flags after a tab leaves full screen; in a split both panes' active tabs leave together. */
+function _leaveFullScreen(s: { split: SplitState | null; responseFullScreen: Record<string, boolean> }, tabId: string): Record<string, boolean> {
+  return fullScreenGroup(s.split, tabId).reduce((flags, id) => (flags[id] ? _without(flags, id) : flags), s.responseFullScreen)
 }
 
+/** The full-screen flags with the active tab's cleared: every way into the Variables panel starts by leaving full screen. */
+function _leaveActiveFullScreen(s: { activeTabId: string | null; split: SplitState | null; responseFullScreen: Record<string, boolean> }): Record<string, boolean> {
+  return s.activeTabId ? _leaveFullScreen(s, s.activeTabId) : s.responseFullScreen
+}
+
+/** A copy of a per-tab record without `key`. */
 function _without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record }
   delete next[key]
@@ -1888,7 +1894,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   responseFullScreen: {},
   setResponseFullScreen: (tabId, on) => {
-    set((s) => ({ responseFullScreen: on ? { ...s.responseFullScreen, [tabId]: true } : _without(s.responseFullScreen, tabId) }))
+    set((s) => ({ responseFullScreen: on ? { ...s.responseFullScreen, [tabId]: true } : _leaveFullScreen(s, tabId) }))
   },
   responseSideMenuOpen: true,
   setResponseSideMenuOpen: (open) => set({ responseSideMenuOpen: open }),

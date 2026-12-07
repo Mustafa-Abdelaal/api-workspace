@@ -218,6 +218,21 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
       // The second pane's only tab moved to the first pane, so the split ends.
       expect(useUIStore.getState().split).toBeNull()
     })
+
+    it('"Focus other pane" moves the focus to the other pane and keeps it there', async () => {
+      const user = userEvent.setup()
+      const pane = document.createElement('section')
+      pane.dataset.pane = 'first'
+      pane.tabIndex = -1
+      document.body.append(pane)
+      renderPalette(true)
+      useUIStore.setState({ openTabs: [tabA, tabB], activeTabId: tabB.id })
+      act(() => useUIStore.getState().splitTab(tabB.id, 'right'))
+      await user.click(await screen.findByRole('button', { name: /focus other pane/i }))
+      expect(useUIStore.getState().activeTabId).toBe(tabA.id)
+      await waitFor(() => expect(document.activeElement).toBe(pane))
+      pane.remove()
+    })
   })
 
   it('offers Run workflow for the open Workflow tab and bumps the guarded run trigger for it', async () => {

@@ -828,6 +828,43 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
   })
 
+  it('Alt+Shift+\\ splits the active tab off, Alt+Shift+P moves between the panes', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    act(() => {
+      useUIStore.getState().openScratchpad()
+      useUIStore.getState().setActiveTab(ep1.id)
+    })
+
+    fireEvent.keyDown(document, { key: '»', code: 'Backslash', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().split).toMatchObject({ direction: 'right', secondIds: [ep1.id] })
+
+    fireEvent.keyDown(document, { key: '∏', code: 'KeyP', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().split?.focused).toBe('first')
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-pane', 'first'))
+  })
+
+  it('Alt+Shift+- splits down, while on a Mac \\ and - are left to type in a text field', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    act(() => {
+      useUIStore.getState().openScratchpad()
+      useUIStore.getState().setActiveTab(ep1.id)
+    })
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+
+    fireEvent.keyDown(input, { key: '»', code: 'Backslash', altKey: true, shiftKey: true })
+    fireEvent.keyDown(input, { key: '—', code: 'Minus', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().split).toBeNull()
+
+    fireEvent.keyDown(document, { key: '—', code: 'Minus', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().split).toMatchObject({ direction: 'down', secondIds: [ep1.id] })
+    input.remove()
+    platform.mockRestore()
+  })
+
   it('Alt+Shift+1 to 4 switch the endpoint view (Run, Contract, Examples, History), matched by key code', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()

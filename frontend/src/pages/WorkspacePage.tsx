@@ -13,6 +13,7 @@ import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { TopBar } from '@/components/workspace/TopBar'
 import { SkipToRequest } from '@/components/workspace/SkipToRequest'
 import { WorkspacePanes } from '@/components/workspace/WorkspacePanes'
+import { focusOtherPane, splitActiveTab } from '@/lib/paneCommands'
 import { VIEW_TABS, useTabFullScreen } from '@/components/workspace/tabPaneState'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ProjectCreateModal } from '@/features/projects/components/ProjectCreateModal'
@@ -640,14 +641,14 @@ export function WorkspacePage() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
-        // On a Mac, Option+Shift+digit or bracket types a character people use (€ ’ ”): in a text field those
-        // chords are left to type. The letter chords (W, D, N, E, F) keep firing there, as W, D and N always did.
+        // On a Mac, Option+Shift+digit, bracket, \ or - types a character people use (€ ’ » —): in a text field
+        // those chords are left to type. The letter chords (W, D, N, E, F) keep firing there, as W, D and N always did.
         // (Alt+Shift+L lives in LoginSwitcher, not in this handler.)
         if (
           e.shiftKey &&
           isMacPlatform() &&
           isEditableTarget(e.target) &&
-          (/^Digit[1-4]$/.test(e.code) || e.code === 'BracketLeft' || e.code === 'BracketRight')
+          /^(Digit[1-4]|BracketLeft|BracketRight|Backslash|Minus)$/.test(e.code)
         ) return
         if (!e.shiftKey && e.code === 'KeyW') {
           e.preventDefault()
@@ -677,6 +678,11 @@ export function WorkspacePage() {
           // Full-screen response (Alt+Shift+F), only on the views that have one.
           e.preventDefault()
           if (activeTab && supportsFullScreen) setResponseFullScreen(activeTab.id, !fullScreen)
+        } else if (e.shiftKey && /^(Backslash|Minus|KeyP)$/.test(e.code)) {
+          // Split right, Split down and Focus other pane (Alt+Shift+\, - and P).
+          e.preventDefault()
+          if (e.code === 'KeyP') focusOtherPane()
+          else splitActiveTab(e.code === 'Backslash' ? 'right' : 'down')
         } else if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) {
           // Switch view (Alt+Shift+1–4: Run, Contract, Examples, History), only where the view row is shown, an
           // endpoint tab. Alt+1–4 alone are the browser's tab switch. Matched by `code`, since Shift changes `key`.

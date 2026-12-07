@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useUIStore } from '@/lib/store'
+import { isTabFullScreen, paneOfTab } from '@/lib/splitPanes'
 import { isEditableTarget } from '@/lib/isEditableTarget'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 
@@ -15,11 +16,15 @@ const FULL_SCREEN_NARROW_WIDTH = 900
  * is true while the panel has its own Esc-closing surface open (the cURL preview, the cURL editor).
  */
 export function useResponseFullScreen(tabId: string, container: RefObject<HTMLElement | null>, escapeOwnedInside: boolean) {
-  const fullScreen = useUIStore((s) => s.responseFullScreen[tabId] ?? false)
+  const fullScreen = useUIStore((s) => isTabFullScreen(s.split, s.responseFullScreen, tabId))
+  // In a split both panels run this hook: only the focused pane's may answer Esc or take the focus.
+  const paneFocused = useUIStore((s) => s.split === null || s.split.focused === paneOfTab(s.split, tabId))
+  const sideBySide = useUIStore((s) => s.split?.direction === 'right')
   const setResponseFullScreen = useUIStore((s) => s.setResponseFullScreen)
   const sideMenuOpen = useUIStore((s) => s.responseSideMenuOpen)
   const setSideMenuOpen = useUIStore((s) => s.setResponseSideMenuOpen)
-  const narrowWindow = useWindowWidth() < FULL_SCREEN_NARROW_WIDTH
+  // A side-by-side pane is as tight as a narrow window, so there the side menu lies over its response too.
+  const narrowWindow = useWindowWidth() < FULL_SCREEN_NARROW_WIDTH || sideBySide
   const fullScreenButtonRef = useRef<HTMLButtonElement>(null)
   const sideMenuToggleRef = useRef<HTMLButtonElement>(null)
   const wasFullScreenRef = useRef(fullScreen)
@@ -40,15 +45,15 @@ export function useResponseFullScreen(tabId: string, container: RefObject<HTMLEl
 
   // Focus moves into the region when it opens, so a keyboard or screen-reader user lands in it.
   useEffect(() => {
-    if (fullScreen && !wasFullScreenRef.current) container.current?.focus()
+    if (fullScreen && !wasFullScreenRef.current && paneFocused) container.current?.focus()
     wasFullScreenRef.current = fullScreen
-  }, [fullScreen, container])
+  }, [fullScreen, paneFocused, container])
 
   // Esc leaves full screen, unless it is meant for something open inside: a dialog or menu, a suggestion list
   // (those call preventDefault), the cURL preview or the cURL edit mode, which close on Esc themselves, or the
   // field being typed in (below).
   useEffect(() => {
-    if (!fullScreen) return
+    if (!fullScreen || !paneFocused) return
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || escapeOwnedInside) return
       if (e.target instanceof Element && e.target.closest('[role="combobox"][aria-expanded="true"]')) return
@@ -72,7 +77,7 @@ export function useResponseFullScreen(tabId: string, container: RefObject<HTMLEl
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [fullScreen, escapeOwnedInside, container, leaveFullScreen, closeSideMenu, narrowWindow, sideMenuOpen])
+  }, [fullScreen, paneFocused, escapeOwnedInside, container, leaveFullScreen, closeSideMenu, narrowWindow, sideMenuOpen])
 
   return {
     fullScreen,

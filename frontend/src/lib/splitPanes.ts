@@ -45,6 +45,18 @@ export function tabsOfPane(openTabs: WorkspaceTab[], split: SplitState | null, p
   return openTabs.filter((t) => paneOfTab(split, t.id) === pane)
 }
 
+/** The tabs that share a tab's full screen: the two panes go full screen together, so a pane's active tab shares
+ *  it with the other pane's. Any other tab is on its own. */
+export function fullScreenGroup(split: SplitState | null, tabId: string): string[] {
+  const shown = split === null ? [] : [split.active.first, split.active.second].filter((id): id is string => id !== null)
+  return shown.includes(tabId) ? shown : [tabId]
+}
+
+/** Whether a tab's response is full screen: its own flag, or in a split the flag of the other pane's active tab. */
+export function isTabFullScreen(split: SplitState | null, flags: Record<string, boolean>, tabId: string): boolean {
+  return fullScreenGroup(split, tabId).some((id) => flags[id] ?? false)
+}
+
 function sameSplit(a: SplitState | null, b: SplitState | null): boolean {
   if (a === b) return true
   if (a === null || b === null) return false

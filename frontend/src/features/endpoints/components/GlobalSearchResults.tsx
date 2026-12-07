@@ -23,6 +23,7 @@ import {
   Undo2,
   Columns2,
   Rows2,
+  ArrowRightLeft,
   Upload,
   Download,
   Variable,
@@ -227,6 +228,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Columns2 size={12} className={iconClass} />
     case 'split-down':
       return <Rows2 size={12} className={iconClass} />
+    case 'focus-other-pane':
+      return <ArrowRightLeft size={12} className={iconClass} />
     case 'new-request':
       return <SquarePen size={12} className={iconClass} />
     case 'new-endpoint':

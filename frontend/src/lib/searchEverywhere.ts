@@ -23,6 +23,7 @@ export type GlobalSearchActionId =
   | 'reopen-closed-tab'
   | 'split-right'
   | 'split-down'
+  | 'focus-other-pane'
   | 'new-request'
   | 'new-endpoint'
   | 'new-folder'

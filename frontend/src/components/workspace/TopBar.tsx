@@ -24,6 +24,7 @@ import {
 import { useAuthStore } from '@/lib/authStore'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { useUIStore, hasChosenNoEnvironment, setChosenNoEnvironment } from '@/lib/store'
+import { useTabFullScreen } from '@/components/workspace/tabPaneState'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment, useDeactivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -64,7 +65,9 @@ export function TopBar() {
   const { logout, isPending, dialog: logoutDialog } = useGuardedLogout(accountTriggerRef)
 
   // The panel is hidden in a full-screen response, so it does not count as open there.
-  const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen && !(s.activeTabId && s.responseFullScreen[s.activeTabId]))
+  // The same full-screen answer as the page's, so the button never reads "off" beside a panel that is showing.
+  const { fullScreen } = useTabFullScreen(useUIStore((s) => s.openTabs.find((t) => t.id === s.activeTabId) ?? null))
+  const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen) && !fullScreen
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
   const showGlobalVariablesPanel = useUIStore((s) => s.showGlobalVariablesPanel)
   const unresolvedVariables = useUnresolvedVariablesForActiveRequest()

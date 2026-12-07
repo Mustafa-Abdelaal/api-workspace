@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { MethodBadge } from '@/components/MethodBadge'
 import { canEditProject } from '@/lib/permissions'
 import { useUIStore, type RecentEndpoint, type RecentSend } from '@/lib/store'
+import { focusOtherPane, splitActiveTab } from '@/lib/paneCommands'
 import { activateEnvironment } from '@/features/variables/api'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import { copyEndpointLink } from '@/lib/endpointLink'
@@ -180,7 +181,12 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     ...(hasClosedTab ? [{ id: 'reopen-closed-tab' as const, label: 'Reopen closed tab' }] : []),
     // Split the workspace into two panes (UX-split-view): the open tab moves into a second pane. With a split
     // already open there is one command, which moves the tab to the other pane; one open tab has nothing to leave behind.
-    ...(activeTab && splitOpen ? [{ id: 'split-right' as const, label: 'Move to other pane' }] : []),
+    ...(activeTab && splitOpen
+      ? [
+          { id: 'split-right' as const, label: 'Move to other pane' },
+          { id: 'focus-other-pane' as const, label: 'Focus other pane' },
+        ]
+      : []),
     ...(activeTab && !splitOpen && openTabCount >= 2
       ? [
           { id: 'split-right' as const, label: 'Split right' },
@@ -331,11 +337,11 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     }
     else if (actionId === 'toggle-anime-sound') setAnimeSound(!animeSound)
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
-    else if (actionId === 'split-right' || actionId === 'split-down') {
-      const { activeTabId, split } = useUIStore.getState()
-      if (!activeTabId) return
-      if (split) useUIStore.getState().moveTabToPane(activeTabId, split.focused === 'first' ? 'second' : 'first')
-      else useUIStore.getState().splitTab(activeTabId, actionId === 'split-right' ? 'right' : 'down')
+    else if (actionId === 'split-right' || actionId === 'split-down' || actionId === 'focus-other-pane') {
+      // The pane takes the focus; closing the palette must not give it back to the opener.
+      skipFocusReturnRef.current = true
+      if (actionId === 'focus-other-pane') focusOtherPane()
+      else splitActiveTab(actionId === 'split-right' ? 'right' : 'down')
     }
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
     else if (actionId === 'open-postman-words') triggerPostmanWordsDialog()
