@@ -2,6 +2,8 @@
 """Overnight scheduler: runs a queue of items through lanes with no long-lived Claude coordinator.
 
   scripts/night.py start <queue file | item ids...> [--lanes N]   preflight, then the loop in the background
+  scripts/night.py add <queue file | item ids...> [--run ID]      queue more items at the end of a stopped, open
+                                                                  run, then start its loop again
   scripts/night.py status [--run ID] [--json]                     a short snapshot: counts, each item's step (x of y)
                                                                   and ETA, usage-limit pause, memory, spend, events
   scripts/night.py watch [--interval S] [--run ID]                the same view redrawn in place until the run closes
@@ -3512,6 +3514,35 @@ def stash_owner_work(root, rid):
     return {'hash': h, 'message': msg, 'files': len(dirty)}
 
 
+def write_item(d, i):
+    """The state folder of one queued item."""
+    (d / 'items' / i['id']).mkdir()
+    if i.get('plan_text'):
+        (d / 'items' / i['id'] / 'plan.md').write_text(i['plan_text'])
+    header = plan_header(i['plan_text']) if i.get('plan_text') else None
+    save(d / 'items' / i['id'] / 'item.json', {
+        'id': i['id'], 'statement': i.get('statement', ''), 'keep': i.get('keep', False),
+        'after': i.get('after', []), **{k: i[k] for k in ('from', 'from_diff') if i.get(k)},
+        'state': 'queued', 'next': None, 'running': None, 'tries': {},
+        'touches': header[1] if header else [], 'ui': header[2] if header else False})
+
+
+def queue_items(args_items):
+    """The items of a queue file, or of ids given on the command line."""
+    if len(args_items) == 1 and Path(args_items[0]).is_file():
+        return parse_queue(Path(args_items[0]).read_text().splitlines())
+    return parse_queue(args_items)
+
+
+def load_plans(main_root, items):
+    for i in items:
+        p = main_root / 'docs' / 'plans' / f'{i["id"]}.md'
+        if p.exists():
+            i['plan_text'] = p.read_text()
+            if not plan_header(i['plan_text']):
+                raise SystemExit(f'night: {p} has no "Planned against:" or "Touches:" line')
+
+
 def create_run(root, rid, items, lanes, fake=False, main_root=None, common=None, extra=None):
     d = root / rid
     (d / 'items').mkdir(parents=True)
@@ -3519,14 +3550,7 @@ def create_run(root, rid, items, lanes, fake=False, main_root=None, common=None,
            'common': str(common or root), 'settings': {'lanes': lanes}, 'items': [i['id'] for i in items],
            'spend': {}, 'pause_until': 0, **(extra or {})}
     for i in items:
-        (d / 'items' / i['id']).mkdir()
-        if i.get('plan_text'):
-            (d / 'items' / i['id'] / 'plan.md').write_text(i['plan_text'])
-        header = plan_header(i['plan_text']) if i.get('plan_text') else None
-        save(d / 'items' / i['id'] / 'item.json', {
-            'id': i['id'], 'statement': i.get('statement', ''), 'keep': i.get('keep', False),
-            'after': i.get('after', []), **{k: i[k] for k in ('from', 'from_diff') if i.get(k)}, 'state': 'queued', 'next': None, 'running': None, 'tries': {},
-            'touches': header[1] if header else [], 'ui': header[2] if header else False})
+        write_item(d, i)
     save(d / 'run.json', run)
     (root / 'current').write_text(rid)
     return d
@@ -3539,10 +3563,7 @@ def cmd_start(args):
         prev = root / (root / 'current').read_text().strip()
         if (prev / 'run.json').exists() and load(prev / 'run.json').get('phase') != 'closed':
             raise SystemExit(f'night: run {prev.name} is still open: scripts/night.py status, then resume or finish it')
-    if len(args.items) == 1 and Path(args.items[0]).is_file():
-        items = parse_queue(Path(args.items[0]).read_text().splitlines())
-    else:
-        items = parse_queue(args.items)
+    items = queue_items(args.items)
     lanes = max(1, min(MAX_LANES, args.lanes))
     rid = time.strftime('%Y%m%d-%H%M%S')
     if FAKE:
@@ -3550,12 +3571,7 @@ def cmd_start(args):
     else:
         common = git_common()
         main_root = common.parent
-        for i in items:
-            p = main_root / 'docs' / 'plans' / f'{i["id"]}.md'
-            if p.exists():
-                i['plan_text'] = p.read_text()
-                if not plan_header(i['plan_text']):
-                    raise SystemExit(f'night: {p} has no "Planned against:" or "Touches:" line')
+        load_plans(main_root, items)
         notes = preflight(main_root)
         try:
             stash = stash_owner_work(main_root, rid)
@@ -3574,6 +3590,62 @@ def cmd_start(args):
         print(f'night: your uncommitted work ({run["stash"]["files"]} file(s)) is stashed as '
               f'"{run["stash"]["message"]}" until the run closes.')
     print(f'night: state in {d}; scripts/night.py status shows progress.')
+
+
+def uncommitted(run):
+    """Tracked files with uncommitted changes in the main checkout (a land waits on them)."""
+    if run.get('fake'):
+        return []
+    p = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=run['main_root'],
+                       capture_output=True, text=True, check=True)
+    return [line[3:] for line in p.stdout.splitlines()]
+
+
+def items_to_add(d, run, args_items):
+    """The parsed items `add` may queue; SystemExit with the reason otherwise."""
+    if run.get('phase') != 'running' or run.get('close') or (d / 'FINISH').exists():
+        raise SystemExit(f'night: run {d.name} is finishing or closed; start a new run for these items once it has closed')
+    items = queue_items(args_items)
+    if not items:
+        raise SystemExit('night: name the items to add (a queue file, or item ids)')
+    twice = [i['id'] for i in items if i['id'] in run['items']]
+    if twice:
+        raise SystemExit(f'night: already in run {d.name}: {", ".join(twice)}')
+    parked = {x for x in run['items'] if load(d / 'items' / x / 'item.json')['state'] == 'parked'}
+    for i in items:
+        if parked & set(i.get('after', [])):
+            raise SystemExit(f'night: {i["id"]} waits for a parked item ({", ".join(sorted(parked & set(i["after"])))}); '
+                             f'it would be parked at once and could not be added again')
+    dirty = uncommitted(run)
+    if dirty:
+        raise SystemExit(f'night: commit these first, a land waits while they are uncommitted and new lanes cannot '
+                         f'see them: {", ".join(dirty[:5])}')
+    if not run.get('fake'):
+        load_plans(Path(run['main_root']), items)
+    return items
+
+
+def cmd_add(args):
+    """Queue more items at the end of a stopped, still open run, then start its loop again."""
+    d = run_dir(args)
+    if loop_alive(d):
+        raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
+                         f'the loop is not running, then add (the loop rewrites the state files every tick)')
+    run = load(d / 'run.json')
+    try:
+        items = items_to_add(d, run, args.items)
+    except SystemExit as e:
+        raise SystemExit(f'{e}\nnight: nothing was added. If you stopped the run for this, scripts/night.py resume '
+                         f'continues it.')
+    for i in items:
+        write_item(d, i)
+    run['items'] += [i['id'] for i in items]
+    save(d / 'run.json', run)
+    try:
+        restart_loop(d)
+    except SystemExit as e:
+        raise SystemExit(f'{e}\nnight: the items ARE queued; fix that, then scripts/night.py resume.')
+    print(f'night: added {len(items)} item(s) to run {d.name} ({len(run["items"])} in all); the loop is running again.')
 
 
 def cmd_status(args):
@@ -3916,6 +3988,9 @@ def main(argv=None):
     s = sub.add_parser('start')
     s.add_argument('items', nargs='+', help='a queue file, or item ids')
     s.add_argument('--lanes', type=int, default=4, help='most lanes at once (default 4, at most 6)')
+    ad = sub.add_parser('add', help='queue more items into a stopped, still open run')
+    ad.add_argument('items', nargs='+', help='a queue file, or item ids')
+    ad.add_argument('--run', help='run id (default: the latest)')
     sv = sub.add_parser('salvage', help='re-queue parked items whose lane is kept')
     sv.add_argument('items', nargs='*', help='ids of the parked items')
     sv.add_argument('--all', action='store_true', help='every parked item (those that cannot be salvaged are listed)')
@@ -3942,9 +4017,9 @@ def main(argv=None):
     au = sub.add_parser('autoresume', help='resume an interrupted run at login (systemd user unit)')
     au.add_argument('action', choices=('install', 'remove', 'status'))
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'add', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
         raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status (watch never ends)')
-    {'start': cmd_start, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
+    {'start': cmd_start, 'add': cmd_add, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
      'finish': cmd_finish, 'salvage': cmd_salvage, 'autoresume': cmd_autoresume}[args.cmd](args)
 
 

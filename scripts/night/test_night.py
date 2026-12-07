@@ -921,6 +921,54 @@ class ClaudeDocsNote(unittest.TestCase):
         self.assertIn('without one clean commit', n.items['A']['reason'])
 
 
+class AddItems(unittest.TestCase):
+    def add(self, d, *args):
+        os.environ['NIGHT_DIR'] = str(d.parent)
+        out = io.StringIO()
+        try:
+            with mock.patch.object(night, 'spawn_loop'), contextlib.redirect_stdout(out):
+                night.main(['add', '--run', d.name, *args])
+        finally:
+            del os.environ['NIGHT_DIR']
+        return out.getvalue()
+
+    def test_added_items_join_a_stopped_run_and_land(self):
+        d = make([{'id': 'A'}])
+        (d / 'STOP').write_text('1')
+        self.assertIn('added 2 item(s)', self.add(d, 'B keep - second', 'C - third [after: B]'))
+        self.assertFalse((d / 'STOP').exists())
+        n = run_until(d)
+        self.assertEqual(n.run['items'], ['A', 'B', 'C'])
+        self.assertEqual([n.items[i]['state'] for i in 'ABC'], ['landed'] * 3)
+        self.assertEqual((n.items['B']['keep'], n.items['C']['after']), (True, ['B']))
+
+    def test_refused_while_the_loop_runs_with_uncommitted_files_or_after_a_parked_item(self):
+        d = make([{'id': 'A'}])
+        with mock.patch.object(night, 'loop_alive', return_value=True):
+            with self.assertRaisesRegex(SystemExit, 'is running'):
+                self.add(d, 'B')
+        with mock.patch.object(night, 'uncommitted', return_value=['docs/backlog.md']):
+            with self.assertRaisesRegex(SystemExit, 'commit these first.*(.|\n)*resume'):
+                self.add(d, 'B')
+        item = night.load(d / 'items' / 'A' / 'item.json')
+        night.save(d / 'items' / 'A' / 'item.json', {**item, 'state': 'parked'})
+        with self.assertRaisesRegex(SystemExit, 'waits for a parked item'):
+            self.add(d, 'B - x [after: A]')
+        self.assertEqual(night.load(d / 'run.json')['items'], ['A'])
+
+    def test_refused_for_a_known_id_a_finishing_run_and_a_closed_run(self):
+        d = make([{'id': 'A'}])
+        with self.assertRaisesRegex(SystemExit, 'already in run'):
+            self.add(d, 'A')
+        (d / 'FINISH').write_text('{}')
+        with self.assertRaisesRegex(SystemExit, 'finishing or closed'):
+            self.add(d, 'B')
+        (d / 'FINISH').unlink()
+        run_until(d)
+        with self.assertRaisesRegex(SystemExit, 'finishing or closed'):
+            self.add(d, 'B')
+
+
 class Salvage(unittest.TestCase):
     def salvage(self, d, *args):
         os.environ['NIGHT_DIR'] = str(d.parent)

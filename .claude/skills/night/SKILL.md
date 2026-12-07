@@ -21,6 +21,7 @@ At most 2 Claude runs at a time, each with a hard budget cap. Lanes alternate wh
 | Owner says | Run | Then |
 | :--- | :--- | :--- |
 | start (a queue file or item ids) | `scripts/night.py start <queue file \| ids> [--lanes N]` | Relay its 2–3 lines: items, lanes, whether the owner's uncommitted work was stashed (it comes back at close). |
+| add items to the running night | `scripts/night.py stop`, wait for the loop to end, then `scripts/night.py add <queue file \| ids>` | The items join the end of the same run and the loop starts again. Same rules as `start` (promoted items only). Refused once the run is finishing or closed, or while the main checkout has uncommitted tracked changes (commit the new backlog entries first). After a refusal run `scripts/night.py resume`. |
 | how is it going | `scripts/night.py status` | Relay the snapshot (below). `status --json` gives the same data for a program; never parse the text. |
 | watch it live | the owner runs `scripts/night.py watch` in their own terminal | Tell them; never run it yourself: it redraws until the run closes. Ctrl-C only stops watching. |
 | the report | `scripts/night.py status --report` | A readable summary; relay it as the report section below says. `--raw` prints REPORT.md as written. |
