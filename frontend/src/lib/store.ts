@@ -670,6 +670,10 @@ interface UIState {
   shortcutsDialogTrigger: number
   triggerShortcutsDialog: () => void
 
+  /** Bumped when a global search "Actions" result opens the Postman word map — AccountMenu watches this and opens `PostmanWordsDialog`, since that dialog's open state is local to AccountMenu. */
+  postmanWordsDialogTrigger: number
+  triggerPostmanWordsDialog: () => void
+
   /** Bumped when Search everywhere's "Import Postman / OpenAPI" command runs — TopBar watches this and opens the Import entrypoint dialog, since that dialog's open state is local to TopBar. */
   importEntrypointTrigger: number
   triggerImportEntrypoint: () => void
@@ -1411,6 +1415,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   shortcutsDialogTrigger: 0,
   triggerShortcutsDialog: () => set((s) => ({ shortcutsDialogTrigger: s.shortcutsDialogTrigger + 1 })),
+
+  postmanWordsDialogTrigger: 0,
+  triggerPostmanWordsDialog: () => set((s) => ({ postmanWordsDialogTrigger: s.postmanWordsDialogTrigger + 1 })),
 
   importEntrypointTrigger: 0,
   triggerImportEntrypoint: () => set((s) => ({ importEntrypointTrigger: s.importEntrypointTrigger + 1 })),
@@ -2906,6 +2913,7 @@ export function resetUIStore() {
     curlImportDialogOpen: false,
     isCreatingProject: false,
     shortcutsDialogTrigger: 0,
+    postmanWordsDialogTrigger: 0,
     importEntrypointTrigger: 0,
     newEndpointTrigger: 0,
     pendingNewFolderProjectId: null,

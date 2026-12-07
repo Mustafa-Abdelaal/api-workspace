@@ -106,6 +106,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const focusGlobalVariable = useUIStore((s) => s.focusGlobalVariable)
   const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
+  const triggerPostmanWordsDialog = useUIStore((s) => s.triggerPostmanWordsDialog)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
   const triggerNewEndpoint = useUIStore((s) => s.triggerNewEndpoint)
@@ -320,6 +321,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     else if (actionId === 'toggle-anime-sound') setAnimeSound(!animeSound)
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
+    else if (actionId === 'open-postman-words') triggerPostmanWordsDialog()
     else if (actionId === 'copy-link') {
       if (activeTab?.type === 'endpoint') void copyEndpointLink(activeTab.projectId, activeTab.endpointId)
     }

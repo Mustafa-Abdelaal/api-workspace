@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser } from '@/test/handlers'
 import { TopBar } from './TopBar'
 
@@ -48,5 +48,34 @@ describe('TopBar account menu — Coming from Postman', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Coming from Postman' })
     expect(within(dialog).getByRole('columnheader', { name: 'In Postboy' })).toBeInTheDocument()
     expect(within(dialog).getByText('Collection Runner')).toBeInTheDocument()
+  })
+})
+
+describe('TopBar — Coming from Postman via Search everywhere trigger', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'test-token', user: mockUser })
+  })
+
+  it('opens the word map when postmanWordsDialogTrigger is bumped externally', async () => {
+    renderTopBar()
+    expect(screen.queryByRole('dialog', { name: 'Coming from Postman' })).not.toBeInTheDocument()
+
+    act(() => {
+      useUIStore.getState().triggerPostmanWordsDialog()
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Coming from Postman' })
+    expect(within(dialog).getByRole('columnheader', { name: 'In Postboy' })).toBeInTheDocument()
+  })
+
+  it('does not reopen the word map on a remount for an old bump', () => {
+    act(() => {
+      useUIStore.getState().triggerPostmanWordsDialog()
+    })
+
+    renderTopBar()
+
+    expect(screen.queryByRole('dialog', { name: 'Coming from Postman' })).not.toBeInTheDocument()
   })
 })

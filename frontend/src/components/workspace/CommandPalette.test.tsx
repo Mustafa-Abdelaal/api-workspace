@@ -53,6 +53,7 @@ function renderPalette(open = true) {
     requestDrafts: {},
     theme: 'dark',
     shortcutsDialogTrigger: 0,
+    postmanWordsDialogTrigger: 0,
     importEntrypointTrigger: 0,
     newEndpointTrigger: 0,
     pendingNewFolderProjectId: null,
@@ -462,6 +463,24 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'curl')
     await user.click(await screen.findByRole('button', { name: /import curl/i }))
     expect(useUIStore.getState().curlImportDialogOpen).toBe(true)
+  })
+
+  it('lists Coming from Postman next to Keyboard shortcuts', () => {
+    renderPalette(true)
+    const shortcuts = screen.getByRole('button', { name: /keyboard shortcuts/i })
+    const postman = screen.getByRole('button', { name: /coming from postman/i })
+    // The two help commands are neighbours in the empty-box command list's DOM order.
+    const buttons = Array.from(shortcuts.closest('[role="dialog"]')!.querySelectorAll<HTMLElement>('button'))
+    expect(buttons.indexOf(postman)).toBe(buttons.indexOf(shortcuts) + 1)
+  })
+
+  it('selecting Coming from Postman bumps the dialog trigger and closes', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'coming from postman')
+    await user.click(await screen.findByRole('button', { name: /coming from postman/i }))
+    expect(useUIStore.getState().postmanWordsDialogTrigger).toBe(1)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('Export to Postman downloads and toasts success, or toasts failure', async () => {

@@ -10,6 +10,7 @@ export type GlobalSearchActionId =
   | 'toggle-anime-effects'
   | 'toggle-anime-sound'
   | 'open-shortcuts'
+  | 'open-postman-words'
   | 'new-project'
   | 'import-postman'
   | 'import-curl'
@@ -54,6 +55,7 @@ export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'import-curl', label: 'Import cURL' },
   { id: 'toggle-theme', label: 'Toggle theme' },
   { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
+  { id: 'open-postman-words', label: 'Coming from Postman', keywords: ['postman words', 'word map', 'glossary', 'terminology'] },
 ]
 
 /** The optional anime-style hit effects switch (Sakuga). Not in `BASE_ACTIONS`: the

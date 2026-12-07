@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -45,6 +45,7 @@ export function AccountMenu({ triggerRef, onOpenShortcuts, onLogout, isLoggingOu
   const setAnimeSound = useUIStore((s) => s.setAnimeSound)
   const previewTabs = useUIStore((s) => s.previewTabs)
   const setPreviewTabs = useUIStore((s) => s.setPreviewTabs)
+  const postmanWordsDialogTrigger = useUIStore((s) => s.postmanWordsDialogTrigger)
   const prefersReducedMotion = usePrefersReducedMotion()
   const queryClient = useQueryClient()
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -54,6 +55,17 @@ export function AccountMenu({ triggerRef, onOpenShortcuts, onLogout, isLoggingOu
   // screen after the menu closes; one mount here covers the menu item, the palette and the shortcut.
   useThemeEffect(triggerRef)
   usePowerUpEffect(triggerRef)
+
+  // The word map dialog's open state is local to this menu, so Search everywhere's "Coming from
+  // Postman" command opens it through a store trigger. Remember the counter value seen at mount so
+  // a route-change remount (which re-runs this effect) does not reopen the dialog for an old bump.
+  const seenPostmanWordsTrigger = useRef(postmanWordsDialogTrigger)
+  useEffect(() => {
+    if (postmanWordsDialogTrigger === seenPostmanWordsTrigger.current) return
+    seenPostmanWordsTrigger.current = postmanWordsDialogTrigger
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
+    setPostmanWordsOpen(true)
+  }, [postmanWordsDialogTrigger])
 
   // The item's title only reaches mouse users; the same text is repeated in an sr-only span
   // pointed at by the item's aria-describedby so keyboard and screen-reader users get it too.

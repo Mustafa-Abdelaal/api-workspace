@@ -1,6 +1,7 @@
 import { forwardRef, type ReactNode, useEffect } from 'react'
 import {
   ArrowLeftRight,
+  BookOpen,
   Braces,
   FilePlus,
   FolderKanban,
@@ -200,6 +201,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Volume2 size={12} className={iconClass} />
     case 'open-shortcuts':
       return <Keyboard size={12} className={iconClass} />
+    case 'open-postman-words':
+      return <BookOpen size={12} className={iconClass} />
     case 'send-request':
       return <Send size={12} className={iconClass} />
     case 'run-workflow':
