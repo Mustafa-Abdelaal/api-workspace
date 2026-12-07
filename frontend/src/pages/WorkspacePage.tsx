@@ -454,7 +454,9 @@ export function WorkspacePage() {
   useEffect(() => {
     if (!sidebarDrawerOpen) return
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') closeSidebarDrawer()
+      // A handler that already used the Escape (clearing the endpoint selection, cancelling
+      // an inline name input) owns it; only an unhandled Escape closes the drawer.
+      if (e.key === 'Escape' && !e.defaultPrevented) closeSidebarDrawer()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)

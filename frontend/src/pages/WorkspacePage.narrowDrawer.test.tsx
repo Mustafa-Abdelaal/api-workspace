@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockProjects } from '@/test/handlers'
+import { mockEndpoints, mockUser, mockProjects } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
 // UX-palette-narrow-window-drawer — on a narrow window the sidebar is a closed drawer, so
@@ -78,6 +80,70 @@ describe('WorkspacePage — narrow-window sidebar drawer', () => {
 
       await screen.findByRole('complementary', { name: 'Sidebar' })
       expect(screen.getByRole('textbox', { name: 'New project name' })).toHaveFocus()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: original })
+      act(() => { fireEvent(window, new Event('resize')) })
+    }
+  })
+
+  it('Escape clears the endpoint selection first and a second Escape closes the drawer', async () => {
+    const user = userEvent.setup()
+    const original = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    try {
+      useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+      useEndpointSelection.setState({ ids: [], anchorId: null })
+      renderWithProviders(<WorkspacePage />)
+
+      await user.click(await screen.findByRole('button', { name: 'Open sidebar' }))
+      await screen.findByRole('complementary', { name: 'Sidebar' })
+      await screen.findByRole('treeitem', { name: /open get \/users/i })
+
+      act(() => {
+        useEndpointSelection.getState().toggle(mockEndpoints[0].id)
+        useEndpointSelection.getState().toggle(mockEndpoints[1].id)
+      })
+      await waitFor(() =>
+        expect(screen.getByRole('toolbar', { name: 'Selected endpoints' })).toBeInTheDocument(),
+      )
+
+      const row = screen.getByRole('treeitem', { name: /open get \/users/i })
+      act(() => row.focus())
+      await user.keyboard('{Escape}')
+
+      expect(useEndpointSelection.getState().ids).toEqual([])
+      expect(screen.getByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument()
+
+      await user.keyboard('{Escape}')
+
+      await waitFor(() =>
+        expect(screen.queryByRole('complementary', { name: 'Sidebar' })).not.toBeInTheDocument(),
+      )
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: original })
+      act(() => { fireEvent(window, new Event('resize')) })
+    }
+  })
+
+  it('Escape closes the drawer when nothing handled it', async () => {
+    const user = userEvent.setup()
+    const original = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    try {
+      useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+      useEndpointSelection.setState({ ids: [], anchorId: null })
+      renderWithProviders(<WorkspacePage />)
+
+      await user.click(await screen.findByRole('button', { name: 'Open sidebar' }))
+      await screen.findByRole('complementary', { name: 'Sidebar' })
+
+      // Nothing in the drawer consumes the Escape: focus the body, not a tree row or name input.
+      act(() => (document.activeElement as HTMLElement | null)?.blur())
+      await user.keyboard('{Escape}')
+
+      await waitFor(() =>
+        expect(screen.queryByRole('complementary', { name: 'Sidebar' })).not.toBeInTheDocument(),
+      )
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: original })
       act(() => { fireEvent(window, new Event('resize')) })
