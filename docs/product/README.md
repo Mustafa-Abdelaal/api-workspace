@@ -14,4 +14,4 @@ Sources it builds on, without copying them: `PRODUCT.md` (positioning, principle
 
 **Evidence rule.** User evidence is only what the owner said or did, and what an audit observed in the live app. The personas in `PRODUCT.md` are hypotheses about other users. Never invent testimonials, usage numbers or customer quotes.
 
-Last full review: 2026-11-14 (at `74524ae7`).
+Last full review: 2026-12-07 (at `b3b6316c`).

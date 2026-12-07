@@ -11,6 +11,8 @@ The owner builds Postboy and uses it every day on their own work, so their setup
 - **Team on a project.** Backend developers sync and edit; frontend, mobile and QA members mostly read, run and test, often without edit rights. Every member should be able to run Workflows and use personal values (2026-10-19).
 - **Ways in.** Mostly the web app (2026-10-15 bundle decision: "web is majority"); the Electron desktop app for localhost, VPN and internal hosts.
 - **Outside teams want to push too.** Teams whose repos the owner can't touch, some not on Laravel, want to integrate with Source Sync by calling the sync endpoint from their own commands and pipelines (2026-11-24, POSTBOY-API-PROJECT).
+- **Part of iSupply.** *"postboy is technically part of isupply company"* (2026-11-29). Other iSupply back offices sign in through iSupply IAM, and Postboy is getting the same sign-in (ADR 040).
+- **Browsers and files.** Effects are used in Firefox as well as Chrome (2026-12-02), and requests with file uploads are real work: without them the owner went back to Postman (2026-11-29).
 - **Migrating from Postman.** Brings existing Postman collections, environments and habits (token scripts, the Runner, environment files) and expects them to survive the move both ways.
 - **Most users are switchers.** Most users come from Postman, some from niche tools like Apidog, and keep their old tool set up beside Postboy. When something isn't obvious or setup is tedious, going back costs them nothing (2026-10-23).
 
