@@ -28,6 +28,7 @@ import { summarizeRun } from '@/lib/stepRunVerdict'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
+import { finishEffect } from '@/lib/scenarioFinishEffect'
 import { stepSendsNoLogin } from '@/lib/stepSendsNoLogin'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -101,25 +102,6 @@ const COMBO_FADE_MS = 300
 const STREAK_FADE_MS = 600
 
 const NO_COMBO = { suiteId: '', n: 0, fading: false }
-
-/**
- * The effect a just-finished run plays at its verdict bar, or `null` for silence. A stopped run
- * (any status-0 thread), a run error (a stopped run's pending steps land here), and a blocked run
- * (never reaches `done`) play nothing. A run with no assertions counts as a pass only when every
- * blocking thread got a 2xx, and cracks when one got a non-2xx answer.
- */
-function finishEffect(steps: ScenarioStepRun[]): 'run-pass' | 'run-fail' | null {
-  if (steps.some((step) => step.threads.some((thread) => thread.responseStatus === 0))) return null
-  const outcome = computeRunOutcome(steps, false)
-  if (outcome === 'run_error') return null
-  if (outcome === 'passed') return 'run-pass'
-  if (outcome === 'assertions_failed') return 'run-fail'
-  // `no_assertions`: a pass unless a blocking step's thread got a non-2xx answer.
-  const blockingError = steps.some(
-    (step) => step.blocking !== false && step.threads.some((thread) => thread.status === 'error'),
-  )
-  return blockingError ? 'run-fail' : 'run-pass'
-}
 
 export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const [runAsLoginId, setRunAsLoginId] = useState<string | null>(null)
@@ -197,6 +179,9 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // The step combo lives inside one run: its count, whether it already broke, and whether a step
   // ended with no answer (which stops it).
   const comboRun = useRef({ n: 0, broke: false, stopped: false })
+  // The green streak as the effect below last saw it: the run hook counts it when a run finishes
+  // (even with this view closed), so the effect needs the value from before to show a break.
+  const streakSeen = useRef(useUIStore.getState().greenStreaks[suite.id] ?? 0)
   const comboRef = useRef<HTMLSpanElement>(null)
   const streakRef = useRef<HTMLSpanElement>(null)
   const [combo, setCombo] = useState(NO_COMBO)
@@ -210,6 +195,11 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     const judged = judgeableStepIds(steps, suite.steps)
     // Overwritten on every run, before any early return, so a reopen after a remount never replays.
     previous.current = { suiteId: suite.id, status: run?.status, finished, judged }
+    // The streak as this effect last saw it, read before it is overwritten: a run that just failed
+    // was counted already, so the old value is what the broken badge shows.
+    const streak = useUIStore.getState().greenStreaks[suite.id] ?? 0
+    const seenStreak = streakSeen.current
+    streakSeen.current = streak
     const started = before.status !== 'running' && run?.status === 'running'
     if (before.suiteId !== suite.id || started) {
       comboRun.current = { n: 0, broke: false, stopped: false }
@@ -223,7 +213,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     // One charge per render in which this suite's finished-step count grew. Never per thread.
     if (finished > before.finished) void playEffect(stopRef.current, 'run-charge')
 
-    const { animeLevel, animeTune, greenStreaks, setGreenStreak } = useUIStore.getState()
+    const { animeLevel, animeTune } = useUIStore.getState()
     const comboShown = counterShown(animeLevel, animeTune.stepCombo)
     // Each newly judged step in run order, even several in one render.
     steps.forEach((step, index) => {
@@ -251,19 +241,17 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     })
 
     // The finish fires once, on the running → done transition; a status-0 thread or a run error
-    // silences it inside finishEffect, and leaves the green streak as it was.
+    // silences it inside finishEffect. The run hook already counted the green streak when the run
+    // finished (`countGreenStreak`), so this only plays the badge's effect from the old value.
     if (run?.status !== 'done') return
     const effect = finishEffect(steps)
     if (!effect) return
     void playEffect(verdictRef.current, effect)
-    const streak = greenStreaks[suite.id] ?? 0
     const streakShown = counterShown(animeLevel, animeTune.greenStreak)
     if (effect === 'run-pass') {
-      setGreenStreak(suite.id, streak + 1)
-      if (streakShown) void playEffect(streakRef.current, 'streak-up', { n: streak + 1 })
-    } else if (streak >= 1) {
-      setBrokenStreak({ suiteId: suite.id, n: streak })
-      setGreenStreak(suite.id, 0)
+      if (streakShown) void playEffect(streakRef.current, 'streak-up', { n: streak })
+    } else if (seenStreak >= 1) {
+      setBrokenStreak({ suiteId: suite.id, n: seenStreak })
       if (streakShown) void playEffect(streakRef.current, 'streak-break')
     }
   }, [run, suite.id, suite.steps])

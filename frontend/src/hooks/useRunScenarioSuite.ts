@@ -26,6 +26,7 @@ import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/va
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
+import { countGreenStreak } from '@/lib/scenarioFinishEffect'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
@@ -705,6 +706,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       }
 
       finishRun(suite.id)
+      // Counted here, not in the Run view: this runner outlives the view, so a run that finishes
+      // with the view closed still grows or breaks the Green streak.
+      countGreenStreak(suite.id)
 
       const finishedRun = useScenarioRunStore.getState().runs[suite.id]
       if (finishedRun) {

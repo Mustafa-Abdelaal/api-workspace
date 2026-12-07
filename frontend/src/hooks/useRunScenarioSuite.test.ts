@@ -15,6 +15,7 @@ import { projectVariableQueryKey } from '@/features/variables/queries/useProject
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
+import { countGreenStreak } from '@/lib/scenarioFinishEffect'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
 
 const API = 'http://localhost:8000/api'
@@ -461,6 +462,62 @@ describe('useRunScenarioSuite', () => {
     await waitFor(() => expect(second.result.current.run?.status).toBe('done'))
     expect(computeRunOutcome(second.result.current.run?.steps ?? [], false)).toBe('run_error')
     expect(second.result.current.run?.steps[0].threads[0].statusText).toBe('Request cancelled')
+  })
+
+  // The Green streak is counted by the run hook when a run finishes, with no Run view mounted at all.
+  describe('Green streak (counted with no Run view open)', () => {
+    const streak = () => useUIStore.getState().greenStreaks[suite.id]
+
+    async function runOnce(stepOneStatus: number) {
+      server.use(
+        http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: stepOneStatus })),
+        http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      )
+      const { result, unmount } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+      await act(async () => {
+        await result.current.execute()
+      })
+      unmount()
+    }
+
+    it('grows with each passing run and resets to 0 on a failing one', async () => {
+      await runOnce(200)
+      expect(streak()).toBe(1)
+      await runOnce(200)
+      expect(streak()).toBe(2)
+      await runOnce(500)
+      expect(streak()).toBe(0)
+    })
+
+    it('a stopped run leaves the streak as it was', async () => {
+      useUIStore.getState().setGreenStreak(suite.id, 2)
+      server.use(
+        http.get(STEP_ONE_URL, async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5_000))
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+      act(() => {
+        void result.current.execute()
+      })
+      await waitFor(() => expect(result.current.isRunning).toBe(true))
+      act(() => result.current.cancel())
+      await waitFor(() => expect(result.current.run?.status).toBe('done'))
+
+      expect(streak()).toBe(2)
+    })
+
+    it('countGreenStreak changes nothing for a missing or still running run', () => {
+      useUIStore.getState().setGreenStreak(suite.id, 3)
+
+      countGreenStreak(suite.id)
+      expect(streak()).toBe(3)
+
+      useScenarioRunStore.setState({ runs: { [suite.id]: { status: 'running', steps: [], threadVariables: {} } } })
+      countGreenStreak(suite.id)
+      expect(streak()).toBe(3)
+    })
   })
 
   it('records error status for non-2xx responses', async () => {

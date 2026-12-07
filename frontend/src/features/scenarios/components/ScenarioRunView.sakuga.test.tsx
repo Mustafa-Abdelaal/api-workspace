@@ -8,6 +8,7 @@ import { resetUIStore, useUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites } from '@/test/handlers'
 import { playEffect } from '@/lib/sakuga'
+import { countGreenStreak } from '@/lib/scenarioFinishEffect'
 import type {
   ScenarioRunStatus,
   ScenarioStepRun,
@@ -62,7 +63,11 @@ const FAILING: ScenarioStepRun[] = [
 /** Replace this suite's run with a fresh object/array reference so memoised steps redraw. */
 function setRun(status: ScenarioRunStatus, steps: ScenarioStepRun[]) {
   act(() => {
+    const wasRunning = useScenarioRunStore.getState().runs[suite.id]?.status === 'running'
     useScenarioRunStore.setState({ runs: { [suite.id]: { status, steps, threadVariables: {} } } })
+    // The run hook counts the streak right after a running run finishes, with or without the view;
+    // a run that is simply there already when the view opens was counted earlier (or never).
+    if (status === 'done' && wasRunning) countGreenStreak(suite.id)
   })
 }
 
