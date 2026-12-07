@@ -1382,6 +1382,48 @@ describe('RequestPanel', () => {
       expect(dispatched).toBe(false)
     })
 
+    it("names the unresolved variable with its braces in the banner button's tooltip", async () => {
+      const user = userEvent.setup()
+
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/blocked?token={{missingToken}}', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByText(/Send blocked/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'missingToken' })).toHaveAttribute(
+        'title',
+        'Open the Variables panel to define {{missingToken}}',
+      )
+    })
+
+    it("keeps an already-braced path param unchanged in the banner button's tooltip", async () => {
+      const user = userEvent.setup()
+
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/cart/{id}', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByText(/Send blocked/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '{id}' })).toHaveAttribute(
+        'title',
+        'Open the Variables panel to define {id}',
+      )
+    })
+
     it('sends with a defined but empty variable, then names it in a note that clears once it has a value (UX-variable-empty-resolves-green)', async () => {
       const user = userEvent.setup()
       let dispatchedUrl: string | null = null

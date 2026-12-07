@@ -882,7 +882,7 @@ export function RequestPanel({
                       type="button"
                       className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
                       onClick={() => focusVariablesPanelOnKey(key, tab.projectId)}
-                      title={`Open the Variables panel to define ${key}`}
+                      title={`Open the Variables panel to define ${key.startsWith('{') ? key : `{{${key}}}`}`}
                     >
                       {key}
                     </button>
