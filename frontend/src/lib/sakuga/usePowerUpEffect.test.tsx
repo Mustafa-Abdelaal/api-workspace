@@ -33,13 +33,28 @@ describe('usePowerUpEffect', () => {
     expect(playEffect).toHaveBeenCalledWith(anchor, 'fx-power-up')
   })
 
-  it('stays quiet when the level only changes between non-Off levels or goes back to Off', () => {
-    mountAt('bold')
+  it('asks for fx-power-up when the level changes between non-Off levels', () => {
+    const { anchor } = mountAt('bold')
 
     act(() => useUIStore.getState().setAnimeLevel('crazy'))
+    act(() => useUIStore.getState().setAnimeLevel('anime'))
+
+    expect(playEffect).toHaveBeenCalledTimes(2)
+    expect(playEffect).toHaveBeenNthCalledWith(1, anchor, 'fx-power-up')
+    expect(playEffect).toHaveBeenNthCalledWith(2, anchor, 'fx-power-up')
+  })
+
+  it('stays quiet when the level goes to Off or does not change', () => {
+    const { anchor } = mountAt('crazy')
+
+    act(() => useUIStore.getState().setAnimeLevel('anime'))
+    expect(playEffect).toHaveBeenCalledOnce()
+
+    act(() => useUIStore.getState().setAnimeLevel('anime'))
     act(() => useUIStore.getState().setAnimeLevel('off'))
 
-    expect(playEffect).not.toHaveBeenCalled()
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(anchor, 'fx-power-up')
   })
 
   it('asks again each time the level leaves Off', () => {
@@ -50,5 +65,14 @@ describe('usePowerUpEffect', () => {
     act(() => useUIStore.getState().setAnimeLevel('bold'))
 
     expect(playEffect).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for fx-power-up when the level goes from Subtle to Bold', () => {
+    const { anchor } = mountAt('subtle')
+
+    act(() => useUIStore.getState().setAnimeLevel('bold'))
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(anchor, 'fx-power-up')
   })
 })

@@ -104,7 +104,7 @@ describe('TopBar Anime effects', () => {
     expect(sound).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('asks for the power-up effect when the level leaves Off, not when it only changes', async () => {
+  it('asks for the power-up effect each time the level changes to a non-Off level', async () => {
     const user = userEvent.setup()
     renderTopBar()
     await openAccountMenu(user)
@@ -115,7 +115,7 @@ describe('TopBar Anime effects', () => {
 
     await openAccountMenu(user)
     await user.click(screen.getByRole('menuitemradio', { name: 'Go crazy' }))
-    expect(playedBesidesMenu()).toEqual([[trigger, 'fx-power-up']])
+    expect(playedBesidesMenu()).toEqual([[trigger, 'fx-power-up'], [trigger, 'fx-power-up']])
   })
 
   it('disables the level picker under reduced motion, says why, and keeps the Sound switch working', async () => {
