@@ -33,8 +33,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)* **✅ SHIPPED 2026-12-06** (`6696f98f`): Postman and Insomnia let GET and DELETE carry a body and send it, so Postboy does too through both send paths, with an info-icon hint that some servers ignore it; HEAD and OPTIONS stay without a body (deferred). A GET body goes through the Postboy server for public addresses (also from the desktop app) and can't be sent straight to a private host; that part is proposed as `UX-get-body-desktop-direct`.
 
 **Proposed 2026-11-30** (from the reviews of the items shipped that night; the two below were promoted 2026-12-02, rows 115–116 in `priorities.md`):
-- `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
-- `UX-contract-save-paginated-extra-keys`: for a paginator body with extra root keys (for example `success`), offer Paginated and save the extra keys on the endpoint, so they aren't silently treated as a plain object (follows `UX-contract-save-paginated-response`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).** **✅ SHIPPED 2026-12-07** (`9d94e677`).
+- `UX-contract-save-paginated-extra-keys`: for a paginator body with extra root keys (for example `success`), offer Paginated and save the extra keys on the endpoint, so they aren't silently treated as a plain object (follows `UX-contract-save-paginated-response`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).** **✅ SHIPPED 2026-12-07** (`4550ade3`): Save as Resource links the endpoint as Paginated and saves the extra keys as its own response fields.
 
 ---
 
@@ -1685,6 +1685,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** reopen the tab as **Binary** with **Choose the file again**.
 
 ### UX-workflow-a11y-focus-rest Keep focus on Undo and when removing an extract or assertion row
+**✅ SHIPPED 2026-12-07** (`60c942ea`).
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-workflow-a11y-focus-names`. **Level:** P3. **Size:** S.
 **Recommended shape:** **Undo** on the "Removed step" toast moves focus to the restored step, and removing an extract or assertion row keeps focus nearby.
 
@@ -1867,6 +1868,10 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ### UX-urlencoded-history-repeated-keys Keep repeated Urlencoded field names as separate rows when restoring from History
 **Status:** proposed 2026-12-07 (Opus review of `UX-form-data-history-rows`; not promoted). **Level:** P3. **Size:** S.
 **Pain:** restoring an Urlencoded recording with a repeated field name (`tags=red&tags=blue`) gives two rows the same id, so editing one edits both and deleting one deletes both. The Form-data restore now uses each of the tab's own rows once; the Urlencoded path still matches by name without using a row up. **Shape:** the same pairing the Form-data restore uses (`spare.splice`), with a test for two fields of one name.
+
+### UX-link-resource-paginated-extra-keys Link an existing Resource on a paginator body with extra root keys
+**Status:** proposed 2026-12-07 (Opus review of `UX-contract-save-paginated-extra-keys`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** Save as Resource now links a paginator body with extra root keys (such as `success`) as Paginated and saves those keys on the endpoint, but **Use existing resource** still needs a body with only `data`, `links` and `meta`, so the same response behaves differently on the two paths. **Shape:** offer Paginated on the link path too and save the extra keys on the endpoint, as Save as Resource now does.
 
 ### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
 **✅ SHIPPED 2026-11-26** (`0028b87a`).

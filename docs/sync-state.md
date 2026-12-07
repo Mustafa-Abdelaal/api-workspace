@@ -3,6 +3,12 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, fourth UX batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README (Use this response bullet), handbook (user-guide endpoints and scenario-suite),
+     features, priorities and backlog (one Proposed entry, UX-link-resource-paginated-extra-keys) edits for 60c942ea
+     (UX-workflow-a11y-focus-rest), 9d94e677 (UX-send-blocked-banner-braces, tooltip only, no handbook change) and 4550ade3
+     (UX-contract-save-paginated-extra-keys). No screenshot is logged stale: none shows a removed extract or assertion row,
+     the Send blocked tooltip or a paginator Save as Resource with extra keys. -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, third UX batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README (Form-data body bullet), handbook (user-guide history, endpoints,
      project-management, scenario-suite; technical history, project-management), features, priorities and backlog (one
