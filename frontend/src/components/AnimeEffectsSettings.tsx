@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { Slider } from '@/components/ui/slider'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
@@ -107,20 +108,17 @@ export function AnimeEffectsSettings() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Label htmlFor="anime-sound-volume" className="text-xs text-muted-foreground">
-            Volume
-          </Label>
-          <input
-            id="anime-sound-volume"
-            type="range"
+          <Label className="text-xs text-muted-foreground">Volume</Label>
+          <Slider
+            aria-label="Volume"
             min={0}
             max={100}
             step={5}
             value={animeVolume}
             disabled={!animeSound}
-            onChange={(e) => setAnimeVolume(Number(e.target.value))}
-            aria-valuetext={`${animeVolume} percent`}
-            className="h-1.5 w-40 accent-primary disabled:opacity-50"
+            onValueChange={setAnimeVolume}
+            getAriaValueText={(v) => `${v} percent`}
+            className="w-40"
           />
           <span className="w-9 text-right text-[11px] font-mono text-muted-foreground">{animeVolume}%</span>
         </div>

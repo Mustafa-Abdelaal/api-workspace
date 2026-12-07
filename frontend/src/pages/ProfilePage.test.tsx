@@ -215,6 +215,13 @@ describe('ProfilePage', () => {
       expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('25')
     })
 
+    it('the Volume slider is the shared themed one and still reads 25', () => {
+      renderProfilePage()
+      const volume = screen.getByRole('slider', { name: 'Volume' })
+      expect(volume).toHaveValue('25')
+      expect(volume.closest('[data-slot="slider"]')).not.toBeNull()
+    })
+
     it.each([
       ['Subtle', 'subtle'],
       ['Bold', 'bold'],

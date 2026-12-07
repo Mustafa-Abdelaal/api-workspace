@@ -48,6 +48,15 @@ describe('AnimeEffectsTunePanel', () => {
     for (const [label, n] of Object.entries(SOUND_COUNTS)) expect(within(sounds).getByText(`${label} (${n})`)).toBeInTheDocument()
   })
 
+  it('every strength slider is the shared themed one', () => {
+    render(<AnimeEffectsTunePanel />)
+    const effects = within(screen.getByRole('region', { name: 'Effects' }))
+
+    const sliders = effects.getAllByRole('slider')
+    expect(sliders).toHaveLength(64)
+    for (const slider of sliders) expect(slider.closest('[data-slot="slider"]')).not.toBeNull()
+  })
+
   it('starts at the catalogue defaults', () => {
     render(<AnimeEffectsTunePanel />)
 

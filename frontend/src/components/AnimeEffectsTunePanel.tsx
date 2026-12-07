@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Slider } from '@/components/ui/slider'
 import { InfoTip } from '@/components/InfoTip'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { playEffect } from '@/lib/sakuga'
@@ -292,17 +293,16 @@ export function AnimeEffectsTunePanel() {
                         hint={`Plays from ${ANIME_LEVEL_LABELS[minLevel]} up; you're on ${ANIME_LEVEL_LABELS[animeLevel]}.`}
                       />
                     )}
-                    <input
-                      type="range"
+                    <Slider
                       min={0}
                       max={150}
                       step={5}
                       value={percent}
                       disabled={!on}
                       aria-label={`${name} strength`}
-                      aria-valuetext={`${percent} percent`}
-                      onChange={(e) => setTune(withEffectTune(tune, id, { strength: Number(e.target.value) / 100 }))}
-                      className="h-1.5 w-20 shrink-0 accent-primary disabled:opacity-50"
+                      getAriaValueText={(v) => `${v} percent`}
+                      onValueChange={(v) => setTune(withEffectTune(tune, id, { strength: v / 100 }))}
+                      className="w-20 shrink-0"
                     />
                     <span className="w-9 shrink-0 text-right font-mono text-[11px] text-muted-foreground">{percent}%</span>
                     <Button
