@@ -4,6 +4,93 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-12-07: the backlog rebuild interview
+
+The owner answered a full interview and asked to *"promote anything ready to be promoted"*. Everything under *Build* is promoted. *Tasks* are audits and checks the owner calls by name; they never go into a night queue. Line numbers in the Briefs are approximate: confirm them in the code.
+
+### Build
+
+#### ⚑ UX-legacy-example-credentials-cleanup (P0, S)
+**Decided:** the owner chose to rewrite stored data once (irreversible, approved 2026-12-07). Only secret values become the mask; the Examples stay. Full text in this item's entry below.
+**Brief:** idempotent; use the same masker as new Examples and copy the HIST-MASK backfill of older rows. Credentials area: reviewer and `implementer-hard`.
+
+#### ⚑ UX-compare-environments (P2, L)
+**Story:** "the orders list works on Dev but breaks on Staging". Send the same request to a second environment and see both answers.
+**Decided (owner):** side by side in the response area, stacked on a narrow window. Marked by default: a different status, missing fields and changed types. A switch also marks changed values (*"in case we're recreating something like a calc issue"*). Works for writes too, with a question first that names both environments; Production keeps its own confirmation.
+**Decided from precedent:** the second environment is remembered per project per browser; the selected environment never changes; both sends go to History as normal sends; no extraction rules run for the second send; endpoint tabs only.
+**Sketch:** `[Send ▾] → Also send to: Staging`, then `Dev · 200` beside `Staging · 200`, a coloured edge on `"total": 200` / `"total": "200"` (number → text), and `2 shape differences [ ] Also mark values`.
+**Brief:** resolve with the pure functions in `frontend/src/lib/interpolation.ts` and `buildExecutionRequest`; the second answer needs its own state (`stores/executionStore.ts` holds one per tab); `useProductionRunGuard` already takes a target environment; `lib/textDiff.ts` and `RawBodyDiff.tsx` are the diff to learn from.
+**Traps:** `useGoverningEnvironment`, the personal variable scopes and `useRefreshAuthToken` read the *selected* environment, so fix that first; a token must never reach the other environment's host (an all-environments override or a shared `token` variable falls back, ADR 036 §4); the base URL is that environment's `{{baseUrl}}`; login automation also POSTs; large bodies make the diff fall back to whole blocks.
+**Done when:** tests prove the second request uses the second environment's values and login, a write asks first, and shape-only and values modes mark what is described.
+
+#### ⚑ UX-folder-check (P2, M)
+**Story:** after a deploy, right-click a folder, **Check folder**, and see what broke.
+**Decided (owner):** results in their own tab: problems on top, passes folded, a row opens that endpoint.
+**Decided from precedent:** every GET in the folder and subfolders, one at a time, with Stop; a non-2xx reply is a failure; no value for a path parameter means skipped with the reason; no contract means "not checked"; no confirmation (GET only); results are not stored; no extraction rules; no edit permission needed.
+**Sketch:** `12 passed · 1 failed · 2 don't match contract`, then `✗ GET /orders/export 500`, `≠ GET /orders missing: currency`, `– GET /orders/{id} skipped: no value for id`, `▸ 12 passed`.
+**Brief:** the menu and ordering to copy are "Make Workflow from folder" (`features/folders/components/FolderRow.tsx`); `lib/driftValidator.ts` `validateDrift` and `lib/responseContract.ts` check the shape; `useInheritedAuthResolver` gives the login.
+**Traps:** don't call `useRunScenarioSuite` as is (it blocks the whole run on one unresolved key and saves the run); load the full Resource tree (`useResourceFieldTree`); apply query samples as the endpoint tab does (`fillQuerySamples`); never keep unmasked bodies.
+
+#### ⚑ UX-copy-bug-report (P2, S)
+**Decided (owner):** one click copies a full report: method and path, status, environment, time, URL, request, response and a cURL command, secrets hidden.
+**Decided from precedent:** Markdown; bodies cut after 200 lines with a note; hides credentials as History does (not personal data in bodies); offered wherever a sent response shows (endpoint, quick request, History tab).
+**Brief:** a pure formatter in `frontend/src/lib/`; the button sits by "Copy response body" in `ResponseViewer.tsx`, which already picks the sent request and masks the URL; reuse the maskers in `lib/headerDedupe.ts` and `lib/scenarioRunRedaction.ts`.
+**Traps:** Copy as cURL is unmasked, so never feed it the raw request; use the response masker that also hides returned tokens; a network failure has no response; File and Binary bodies list file names only.
+**Done when:** tests show no credential value anywhere in the copied text.
+
+#### ⚑ UX-workflow-file-upload (P2, M–L)
+**Decided (owner):** the file is picked on the step and stays while the tab is open; Run stops and points at a step still missing one.
+**Decided from precedent:** Form-data File rows and Binary; the file is never stored on the server; a missing file stops the run before any step is sent; Make Workflow copies File rows.
+**Brief:** copy the endpoint tab (`MultipartBodyEditor.tsx`, `lib/multipartBody.ts`, `lib/multipartFiles.ts`); change `lib/stepDraft.ts`, `types/scenario.ts`, `useRunScenarioSuite.ts` `buildStepRequest` and the step rules and model in the backend. Migration: `implementer-hard`.
+**Traps:** saved rows get random ids on load, so step rows need stable ids; step bodies carry no mode, so add a field (additive); duplicate step and update-from-endpoint must handle it; each thread re-reads the file.
+
+#### ⚑ UX-shipped-features-discoverability: What's new (P3, S–M)
+**Decided (owner):** a **What's new** item in the avatar menu with a dot when there is something unseen; a dated list, each line with **Show me**. No pop-up.
+**Decided from precedent:** a hand-written list in the frontend, newest first, "seen" kept per browser.
+
+#### ⚑ DYNAMIC-VARIABLES (P2, M)
+**Decided (owner):** `{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`, `{{$randomEmail}}`, listed in the `{{` popup, new on each Send. Not Postman's full list.
+**Decided from precedent:** each Workflow thread gets its own values; imported Postman requests that use these four keep working.
+
+#### ⚑ REQUEST-WAIT-TIME (P2, M)
+**Decided (owner):** a **Settings** tab on a request with one field, **Wait up to N seconds**. No redirect switch.
+**Decided from precedent:** saved with the endpoint, never overwritten by a sync; at most 300 seconds. The server relay's fixed 30 s limit has to follow it. Migration: `implementer-hard`.
+
+#### ⚑ Small ones (all P3, S)
+- **UX-restore-workflow-view:** a reloaded Workflow tab reopens on Run or Edit, whichever was open.
+- **UX-sidebar-double-click-keeps-tab:** double-clicking a sidebar endpoint only keeps the tab, as Postman does; rename stays in the menu and F2.
+- **OFFICIAL-WORKFLOW-DEMO-CLEANUP:** "Connect a backend" ends with a step that deletes its demo project.
+- **SYNC-READINESS-FILTER-TREE:** clicking a missing-docs count filters the sidebar to those endpoints.
+
+#### ⚑ The 16 ready review follow-ups (P3)
+Each keeps its own entry below: `UX-urlencoded-history-repeated-keys`, `UX-form-data-to-urlencoded-switch`, `UX-curl-import-binary-body`, `UX-enrich-upgrade-to-form-data`, `UX-link-resource-paginated-extra-keys`, `UX-path-param-metadata`, `UX-get-body-desktop-direct`, `UX-response-image-preview`, `UX-shortcuts-caps-lock`, `UX-logout-dialog-save-endpoints`, `SYNC-SENDER-KIT-ENVIRONMENT`, `UX-login-rename-box-shown-name`, `UX-workflow-run-note-into-view`, `LOGIN-STAGE-MOTION-pulse-finish`, `UX-sidebar-same-name-hint-you`, `UX-remove-set-anime-effects-action`.
+
+### Waiting for a design pick (not buildable yet)
+
+#### 🎨 UX-tree-readability (P1)
+**Owner's words:** *"If I clicked on a folder to expand it, the endpoints' list is almost on the same horizontal (left and right) level as the folder itself, so it's hard to guess if the endpoint under a folder is inside the folder or outside of it. the tree really isn't visually built very good."*
+
+#### 🎨 UX-response-structure-readability (P1)
+**Owner's words:** *"same thing for big endpoint responses that turns into a mess of characters and needs a good visual cleanup job to be visually appealing to look at and easy to understand the structure of it at a glance, instead of having to use my mouse curor as a ruler"*. Second complaint on this: `UX-response-tree-readability` (2026-11-09) added indent guides and it is still not enough.
+
+### Tasks (call by name; never in a night queue)
+
+| Task | What it is | Who |
+|:--|:--|:--|
+| TASK-walk-night-runs | Open the items of the last two night runs in the live app; their walk was blocked at sign-in. Start with split view, Postman import, History restore. | Agent |
+| UX-fullscreen-layout-audit | Every dialog and screen in full screen; findings become backlog items. **Asked for on 2026-12-07: run first.** | Agent |
+| TASK-anime-effects-walk | SAKUGA-FX-2 slice 11 and `SAKUGA-FX-c-visual`: every effect mid-play, light and dark. | Agent |
+| TASK-firefox-speed | Measure Firefox animation speed after `893ba196`; may need `UX-firefox-playwright-project`. | Agent |
+| UX-sync-dev-copy-stale | Dry-run push from PMS; confirm the 26 old paths are gone. | Agent |
+| UX-AUDIT-TASKS (fixtures) | Test data for the five jobs marked *Not ready*. | Agent |
+| UX-AUDIT-TASKS (teammate session) | Fill the blank names in `docs/audits/2026-12-07-teammate-session/kit.md`, run it with a PMS coworker. | Owner |
+| TASK-iam-registration | In iSupply IAM: add Application `Postboy` (slug `postboy`, phone number not required), one confidential Client per environment with the web and desktop redirect URIs of `docs/iam-sso.md` §2, grant access to yourself and the coworkers, then set the server settings. | Owner (IAM admin) |
+
+### Dropped or parked in this interview
+
+- **Postman gaps dropped:** cookie jar, AWS and other login types, client certificates and proxy, HAR and Insomnia import, streaming replies, mock server, comments, public docs page.
+- **Parked ("none for now"):** Workflow runs from a data file, HEAD and OPTIONS, project-wide History. `UX-history-mine-server-side` stays parked.
+
 ## ⚑ DECIDED 2026-11-25: the three waiting items go first, and every review proposal is promoted
 
 **The owner's words:** *"promote all reviews proposals. Add the work in 'waiting for you' to the top of the backlog to be finished next"* (2026-11-25), after *"I REALLY want to start building the sakuga UI effects"* the same day. **Status:** ⚑ promoted.
