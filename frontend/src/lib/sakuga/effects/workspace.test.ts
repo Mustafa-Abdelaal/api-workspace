@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WORKSPACE_KINDS, isWorkspaceKind, workspaceSpawn, type WorkspaceKind } from './workspace'
 import type { World } from '../kinds'
-import type { Level } from '../registry'
+import { EFFECTS, type Level } from '../registry'
 
 const WORLDS: World[] = ['wanderer', 'duelist']
 const LEVELS: Level[] = ['bold', 'crazy', 'anime']
@@ -18,13 +18,24 @@ function spawn(kind: WorkspaceKind, world: World, level: Level, options = {}, st
 }
 
 describe('tab, search and sidebar effect art', () => {
-  it('knows its sixteen ids and no others', () => {
-    expect(WORKSPACE_KINDS).toHaveLength(16)
+  it('knows its seventeen ids and no others', () => {
+    expect(WORKSPACE_KINDS).toHaveLength(17)
     expect(isWorkspaceKind('tab-close')).toBe(true)
     expect(isWorkspaceKind('row-drop')).toBe(true)
+    expect(isWorkspaceKind('import-row')).toBe(true)
     expect(isWorkspaceKind('send-ok')).toBe(false)
     // scroll-bump is the request effects' (the response body's), shared by the sidebar tree.
     expect(isWorkspaceKind('scroll-bump')).toBe(false)
+  })
+
+  it('import-row is a silent, constant, bold effect with a 90 ms gap and a pop-in', () => {
+    expect(EFFECTS['import-row']).toMatchObject({
+      minLevel: 'bold',
+      frequency: 'constant',
+      soundDefault: false,
+      minGap: 90,
+      pop: 'pop-in',
+    })
   })
 
   it.each(WORKSPACE_KINDS.flatMap((kind) => WORLDS.flatMap((world) => LEVELS.map((level) => [kind, world, level] as const))))(

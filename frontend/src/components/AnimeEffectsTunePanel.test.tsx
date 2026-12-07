@@ -16,9 +16,9 @@ vi.mock('@/lib/sakuga/sound', async (importOriginal) => ({
   unlockSound: vi.fn(),
 }))
 
-// Plan section 3: 65 effects (7 constant, 35 often, 23 rare) minus the parked sync conflict (rare, with a sound);
+// Plan section 3: 66 effects (8 constant, 35 often, 23 rare) minus the parked sync conflict (rare, with a sound);
 // every effect has a sound except two "often" ones.
-const EFFECT_COUNTS = { Constant: 7, Often: 35, Rare: 22 }
+const EFFECT_COUNTS = { Constant: 8, Often: 35, Rare: 22 }
 const SOUND_COUNTS = { Constant: 7, Often: 33, Rare: 22 }
 
 describe('AnimeEffectsTunePanel', () => {
@@ -41,7 +41,7 @@ describe('AnimeEffectsTunePanel', () => {
     const effects = screen.getByRole('region', { name: 'Effects' })
     const sounds = screen.getByRole('region', { name: 'Sounds' })
 
-    expect(within(effects).getAllByRole('slider')).toHaveLength(64)
+    expect(within(effects).getAllByRole('slider')).toHaveLength(65)
     expect(within(sounds).getAllByRole('button', { name: /^Play .* sound$/ })).toHaveLength(62)
     expect(screen.queryByText('Sync conflict')).not.toBeInTheDocument()
     for (const [label, n] of Object.entries(EFFECT_COUNTS)) expect(within(effects).getByText(`${label} (${n})`)).toBeInTheDocument()
@@ -53,7 +53,7 @@ describe('AnimeEffectsTunePanel', () => {
     const effects = within(screen.getByRole('region', { name: 'Effects' }))
 
     const sliders = effects.getAllByRole('slider')
-    expect(sliders).toHaveLength(64)
+    expect(sliders).toHaveLength(65)
     for (const slider of sliders) expect(slider.closest('[data-slot="slider"]')).not.toBeNull()
   })
 
@@ -199,7 +199,7 @@ describe('AnimeEffectsTunePanel', () => {
     expect(click.mock.contexts[0]).toHaveProperty('download', 'postboy-sakuga-settings.json')
     const exported = JSON.parse(await blob!.text())
     expect(exported).toMatchObject({ app: 'postboy-sakuga', version: 2, level: 'bold', stepCombo: false, greenStreak: true })
-    expect(Object.keys(exported.effects)).toHaveLength(64)
+    expect(Object.keys(exported.effects)).toHaveLength(65)
     expect(exported.effects.save).toEqual({ group: 'current', frequency: 'often', enabled: true, strength: 0.5 })
     expect(Object.keys(exported.sound.sounds)).toHaveLength(62)
     expect(exported.sound.sounds['run-pass']).toEqual({ on: true, recipe: 'impact' })

@@ -28,6 +28,7 @@ export const WORKSPACE_KINDS = [
   'rename',
   'row-pickup',
   'row-drop',
+  'import-row',
 ] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 
@@ -224,6 +225,17 @@ const ART: Record<WorkspaceKind, (t: Toolkit) => void> = {
     } else {
       t.scanline(t.x, by, t.w, { life: 200 })
       for (let i = 0; i < t.n(8); i++) t.shard(t.x + random(-t.w / 3, t.w / 3), by, t.accent, 0.1, 0.3, { life: 280 })
+    }
+  },
+  // A line arrives in the import's progress log: a short ink dash under it (Wanderer) or a scan line and one spark (Duelist).
+  'import-row'(t) {
+    const y = t.rect.bottom
+    if (t.wanderer) {
+      t.slash(t.rect.left, y, t.rect.left + 40 + t.lvl * 14, y, { width: 2, ms: t.lf(180, 300) })
+      t.bits(t.rect.left + 6, y, { count: 3, extra: 0, cap: 300 })
+    } else {
+      t.scanline(t.x, y, t.w, { life: 200 })
+      t.spark(t.rect.right - 6, y, t.trim, { life: 200 }, 300)
     }
   },
 }

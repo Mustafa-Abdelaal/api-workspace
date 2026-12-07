@@ -40,6 +40,7 @@ export const EFFECT_LABELS: Record<EffectKind, string> = {
   untick: 'Checkbox unticked',
   'row-pickup': 'Row picked up',
   'row-drop': 'Row dropped',
+  'import-row': 'Import row arrived',
   'menu-toggle': 'Account menu opened or closed',
   'dialog-open': 'Dialog opened',
   'dialog-close': 'Dialog closed',

@@ -270,6 +270,8 @@ export const EFFECTS = {
   'row-pickup': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
   // No screen shake (the demo shook at Go crazy): the plan keeps shake for failures.
   'row-drop': row('bold', 'rare', true, false),
+  // Each arriving line in the import's scrolling progress log: silent and rate-limited (an import logs hundreds of lines in seconds).
+  'import-row': row('bold', 'constant', true, false, { pop: 'pop-in', minGap: 90 }),
   'menu-toggle': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'crazy', speedR: 80 } }),
   // No flash on a dialog (the demo's own note: a Go crazy flash on every dialog would tire) and no pop: the dialog already animates in and its position is a transform.
   'dialog-open': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 220 } }),

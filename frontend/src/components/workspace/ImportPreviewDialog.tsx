@@ -40,6 +40,7 @@ import type { EnrichPair, EnrichResult, LeftOutRequest, NotBroughtOver } from '@
 import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
 import { useImportDoneEffect } from '@/lib/sakuga/useImportDoneEffect'
 import { ProgressAnnouncement } from '@/components/workspace/ProgressAnnouncement'
+import { ImportProgressLine } from '@/components/workspace/ImportProgressLine'
 import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
@@ -723,7 +724,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
               aria-label="Import progress"
             >
               {progressLines.map((line, i) => (
-                <span key={i} className="leading-relaxed">{line}</span>
+                <ImportProgressLine key={i} line={line} />
               ))}
               <span className="flex items-center gap-1.5 text-muted-foreground">
                 <Loader2 size={10} className="animate-spin" />
