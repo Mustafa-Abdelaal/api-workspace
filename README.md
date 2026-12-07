@@ -242,6 +242,8 @@ npm run test:release-gate:report    # open the last HTML report
 
 ## Electron (Desktop App)
 
+The desktop app needs macOS 13 or newer on a Mac. Running or packaging it from this repo uses Node 22.12 or newer on the host.
+
 ### How it works
 
 - `electron/main.js` is the **main process**. It creates the `BrowserWindow`, and:
