@@ -1,3 +1,15 @@
+# Desktop app release build on GitHub: the fallback for azure-pipelines-release.yml, which is
+# the one in use while the repository lives in Azure DevOps. Keep the two in step.
+# Runs on v* tags and attaches the installers to a GitHub Release.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   VITE_API_BASE_URL             API address built into the app
+#   CSC_LINK                      Developer ID Application .p12, base64-encoded (macOS signing)
+#   CSC_KEY_PASSWORD              The .p12 export password
+#   APPLE_ID                      Apple ID of the developer account (notarization)
+#   APPLE_APP_SPECIFIC_PASSWORD   App-specific password for that Apple ID
+#   APPLE_TEAM_ID                 10-character Team ID
+# Without the five signing secrets the macOS build still succeeds, but it is unsigned.
 name: Build & Release Desktop App
 
 on:
@@ -12,11 +24,11 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install frontend deps
         working-directory: frontend
@@ -34,21 +46,21 @@ jobs:
 
       - name: Build Linux (deb)
         working-directory: electron
-        run: npm run dist:linux
+        run: npm run dist:linux -- --publish never
 
       - name: Upload to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: electron/dist/*.deb
 
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install frontend deps
         working-directory: frontend
@@ -66,21 +78,21 @@ jobs:
 
       - name: Build Windows (NSIS installer + portable)
         working-directory: electron
-        run: npm run dist:win
+        run: npm run dist:win -- --publish never
 
       - name: Upload to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: electron/dist/*.exe
 
   build-mac:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install frontend deps
         working-directory: frontend
@@ -96,12 +108,25 @@ jobs:
         working-directory: electron
         run: npm ci
 
+      # Signs and notarizes when the secrets exist. A missing secret reaches the step as an
+      # empty string, which electron-builder would read as a setting, so empty ones are unset.
       - name: Build macOS (DMG + ZIP for both Intel and Apple Silicon)
         working-directory: electron
-        run: npm run dist:mac
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          npm run dist:mac -- --publish never
 
       - name: Upload to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             electron/dist/*.dmg
