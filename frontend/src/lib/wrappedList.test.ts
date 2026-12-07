@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { inferJsonTree } from '@/lib/inferJsonTypes'
-import { detectPaginatedList, detectWrappedList, listResponseShape } from '@/lib/wrappedList'
+import {
+  detectPaginatedList,
+  detectPaginatedListWithExtras,
+  detectWrappedList,
+  listResponseShape,
+} from '@/lib/wrappedList'
 
 describe('detectWrappedList', () => {
   it('returns the data branch for a wrapped list', () => {
@@ -80,6 +85,44 @@ describe('detectPaginatedList', () => {
   it('returns null when links is an array', () => {
     const tree = inferJsonTree({ data: [{ id: 1 }], links: [{ rel: 'first' }], meta: { current_page: 1 } })
     expect(detectPaginatedList(tree)).toBeNull()
+  })
+})
+
+describe('detectPaginatedListWithExtras', () => {
+  const PAGINATED_BODY = {
+    data: [{ id: 1 }],
+    links: { first: 'a', last: 'b', prev: null, next: null },
+    meta: { current_page: 1, per_page: 15, total: 1 },
+  }
+
+  it('returns the data branch and every other root key as an ordered field payload', () => {
+    const tree = inferJsonTree({
+      ...PAGINATED_BODY,
+      success: true,
+      message: null,
+      tags: ['a'],
+      pagination_info: { x: 1 },
+    })
+    const result = detectPaginatedListWithExtras(tree)
+    expect(result).not.toBeNull()
+    expect(result!.branch.key).toBe('data')
+    expect(result!.branch.node.fields.map((f) => f.key)).toEqual(['id'])
+    expect(result!.extras).toEqual([
+      { name: 'success', type: 'boolean', nullable: false, required: true },
+      { name: 'message', type: 'string', nullable: true, required: false },
+      { name: 'tags', type: 'array', nullable: false, required: true },
+      { name: 'pagination_info', type: 'object', nullable: false, required: true },
+    ])
+  })
+
+  it('returns an empty extras list for a paginator body with no other root keys', () => {
+    const result = detectPaginatedListWithExtras(inferJsonTree(PAGINATED_BODY))
+    expect(result).not.toBeNull()
+    expect(result!.extras).toEqual([])
+  })
+
+  it('returns null for data + meta without links', () => {
+    expect(detectPaginatedListWithExtras(inferJsonTree({ data: [{ id: 1 }], meta: { page: 1 } }))).toBeNull()
   })
 })
 

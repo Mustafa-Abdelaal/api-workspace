@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createResource } from '@/features/resources/api'
-import { createBatchFieldsForResource } from '@/features/fields/api'
+import { createBatchFieldsForEndpoint, createBatchFieldsForResource, listFieldsForEndpoint } from '@/features/fields/api'
+import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
 import { updateEndpoint } from '@/features/endpoints/api'
 import { resourcesQueryKey } from './useResourceList'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -14,6 +15,8 @@ interface CreateResourceWithFieldsParams {
   fields: CreateFieldPayload[]
   response_shape?: ResponseShape
   response_wrapped?: boolean
+  /** Root keys beside `data` in a paginator body — saved on the endpoint (ADR 030 §2), never on the Resource. */
+  extraFields?: CreateFieldPayload[]
 }
 
 export function useCreateResourceWithFields(projectId: string) {
@@ -26,6 +29,7 @@ export function useCreateResourceWithFields(projectId: string) {
       fields,
       response_shape,
       response_wrapped,
+      extraFields,
     }: CreateResourceWithFieldsParams): Promise<Resource> => {
       const created = await createResource(projectId, resource)
 
@@ -41,11 +45,23 @@ export function useCreateResourceWithFields(projectId: string) {
         ...(response_shape ? { response_shape } : {}),
       })
 
+      // A hand-made endpoint field wins, and a re-save after Undo must not fail on a
+      // duplicate name. Extras go to the endpoint, never into the Resource's own batch.
+      if (extraFields && extraFields.length > 0) {
+        const existing = await listFieldsForEndpoint(endpointId)
+        const existingNames = new Set(existing.map((f) => f.name))
+        const toCreate = extraFields.filter((f) => !existingNames.has(f.name))
+        if (toCreate.length > 0) {
+          await createBatchFieldsForEndpoint(endpointId, toCreate)
+        }
+      }
+
       return created
     },
-    onSuccess: () => {
+    onSuccess: (_created, variables) => {
       void queryClient.invalidateQueries({ queryKey: resourcesQueryKey(projectId) })
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: fieldListForEndpointQueryKey(variables.endpointId) })
     },
   })
 }

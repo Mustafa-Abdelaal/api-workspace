@@ -6,7 +6,7 @@ import { useCreateResourceWithFields } from '@/features/resources/queries/useCre
 import { useCreateResourceWithOwnFields } from '@/features/resources/queries/useCreateResourceWithOwnFields'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { inferJsonTree, type JsonTreeNode } from '@/lib/inferJsonTypes'
-import { detectPaginatedList, detectWrappedList } from '@/lib/wrappedList'
+import { detectPaginatedListWithExtras, detectWrappedList } from '@/lib/wrappedList'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import {
   Dialog,
@@ -146,7 +146,8 @@ export function ExtractResourceDialog({
   }
 
   const wrapped = detectWrappedList(tree)
-  const paginated = wrapped ? null : detectPaginatedList(tree)
+  const paginatedResult = wrapped ? null : detectPaginatedListWithExtras(tree)
+  const paginated = paginatedResult?.branch ?? null
   const listBranch = wrapped ?? paginated
   const rootNode = listBranch ? listBranch.node : tree
   const rootPath: PathKey = listBranch ? 'data' : ''
@@ -337,6 +338,9 @@ export function ExtractResourceDialog({
           : wrapped
             ? { response_shape: 'list' as const, response_wrapped: true }
             : {}),
+        ...(paginatedResult && paginatedResult.extras.length > 0
+          ? { extraFields: paginatedResult.extras }
+          : {}),
       },
       {
         onSuccess: (created) => {
@@ -628,7 +632,11 @@ export function ExtractResourceDialog({
               {paginated && (
                 <span
                   className="text-[10px] font-mono text-muted-foreground"
-                  title="Saved as a paginated list of this Resource: data, links and meta"
+                  title={
+                    paginatedResult && paginatedResult.extras.length > 0
+                      ? "Saved as a paginated list of this Resource: data, links and meta; other root keys become this endpoint's own fields"
+                      : 'Saved as a paginated list of this Resource: data, links and meta'
+                  }
                 >
                   Paginated
                 </span>

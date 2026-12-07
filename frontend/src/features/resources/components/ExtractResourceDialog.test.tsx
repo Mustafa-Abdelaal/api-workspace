@@ -744,28 +744,56 @@ describe('ExtractResourceDialog', () => {
     expect(patchBodies[0]).toMatchObject({ response_shape: 'paginated', response_wrapped: true })
   })
 
-  // Keep-behaviour guard (review MF1): an extra root key must keep the old plain-object save.
-  // This body renders and saves identically before and after the paginated change, so it guards
-  // behaviour the change must preserve rather than a value only the new code produces; the new
-  // path is covered by the two positive paginated tests above (which fail on pre-change code).
-  it('paginated: an extra root key shows no Paginated marker and saves as a plain object', async () => {
+  it('paginated: an extra root key still shows Paginated and saves the key on the endpoint', async () => {
     const onClose = vi.fn()
+    const batchBodies: Array<{ fields?: Array<{ name?: string }> }> = []
     const patchBodies: unknown[] = []
+    const responseBatchBodies: unknown[] = []
     server.use(
+      http.post(`${API}/projects/:projectId/resources`, () =>
+        HttpResponse.json(
+          { data: { id: mockCreatedResourceId, project_id: projectId, parent_id: null, name: 'Book', description: null, created_at: '', updated_at: '' } },
+          { status: 201 },
+        ),
+      ),
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        batchBodies.push((await request.json()) as { fields?: Array<{ name?: string }> })
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
       http.patch(`${API}/endpoints/:id`, async ({ request }) => {
         patchBodies.push(await request.json())
         return HttpResponse.json({ data: mockEndpoints[0] })
       }),
+      http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/endpoints/:endpointId/response-fields/batch`, async ({ request }) => {
+        responseBatchBodies.push(await request.json())
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
     )
     seedResponse(JSON.stringify({ ...JSON.parse(PAGINATED_BODY), success: true }))
-    renderDialog({ endpointName: 'List Books', onClose })
+    const firstDialog = renderDialog({ endpointName: 'List Books', onClose })
 
-    expect(screen.queryByText('Paginated')).not.toBeInTheDocument()
+    expect(screen.getByText('Paginated')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
 
-    const body = patchBodies[0] as Record<string, unknown>
-    expect(body).toMatchObject({ response_wrapped: false })
-    expect(body).not.toHaveProperty('response_shape')
+    expect(batchBodies[0]?.fields?.map((f) => f.name)).toEqual(['id', 'title', 'published_year'])
+    expect(patchBodies[0]).toMatchObject({ response_shape: 'paginated', response_wrapped: true })
+    expect(responseBatchBodies).toEqual([
+      { fields: [{ name: 'success', type: 'boolean', required: true, nullable: false }] },
+    ])
+
+    // Same paginator body without the extra key: the Paginated link still works but no
+    // endpoint field is created. Kept in this test because the clean-body assertion alone
+    // would also pass on the code before the extras-aware detector existed.
+    firstDialog.unmount()
+    responseBatchBodies.length = 0
+    seedResponse(PAGINATED_BODY)
+    renderDialog({ endpointName: 'List Books', onClose })
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2))
+
+    expect(responseBatchBodies).toEqual([])
   })
+
 })

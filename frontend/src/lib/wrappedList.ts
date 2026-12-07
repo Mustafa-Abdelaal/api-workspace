@@ -1,5 +1,6 @@
 import type { JsonTreeBranch, JsonTreeNode } from '@/lib/inferJsonTypes'
 import { inferJsonTree } from '@/lib/inferJsonTypes'
+import type { CreateFieldPayload } from '@/types/field'
 
 /**
  * Detects a wrapped list response: the root object has exactly one key named `data`,
@@ -19,17 +20,13 @@ export function detectWrappedList(tree: JsonTreeNode): JsonTreeBranch | null {
   return branch
 }
 
-/**
- * Detects a Laravel length-aware paginator response: the root object has exactly the keys
- * `data`, `links` and `meta`, where `data` is a non-empty array whose first item is an object
- * (so it is a branch), `links` and `meta` are objects, and `links` has a `first` field or `meta`
- * has a `current_page` field — mirroring ADR 030's OpenAPI rule. Returns the `data` branch so the
- * caller can edit its item node as if it were the root. Returns `null` for any other shape (a plain
- * wrapped list, extra root keys, empty `links`/`meta`, an array `links`, scalar `data`, etc.).
- */
-export function detectPaginatedList(tree: JsonTreeNode): JsonTreeBranch | null {
-  if (tree.fields.length > 0 || tree.opaque.length > 0) return null
-  if (tree.branches.length !== 3) return null
+/** The `data`/`links`/`meta` checks shared by the strict detector and the dialog's
+ *  extra-keys detector. Other root keys are deliberately ignored here: `data` is a non-empty
+ *  array whose first item is an object, `links` and `meta` are objects, and `links` has a
+ *  `first` field or `meta` has a `current_page` field — mirroring ADR 030's OpenAPI rule. */
+function paginatorBranches(
+  tree: JsonTreeNode,
+): { data: JsonTreeBranch; links: JsonTreeBranch; meta: JsonTreeBranch } | null {
   const data = tree.branches.find((b) => b.key === 'data')
   const links = tree.branches.find((b) => b.key === 'links')
   const meta = tree.branches.find((b) => b.key === 'meta')
@@ -39,7 +36,60 @@ export function detectPaginatedList(tree: JsonTreeNode): JsonTreeBranch | null {
   const linksHasFirst = links.node.fields.some((f) => f.key === 'first')
   const metaHasCurrentPage = meta.node.fields.some((f) => f.key === 'current_page')
   if (!linksHasFirst && !metaHasCurrentPage) return null
-  return data
+  return { data, links, meta }
+}
+
+/**
+ * Detects a Laravel length-aware paginator response: the root object has exactly the keys
+ * `data`, `links` and `meta`. Returns the `data` branch so the caller can edit its item node as
+ * if it were the root. Returns `null` for any other shape (a plain wrapped list, extra root
+ * keys, empty `links`/`meta`, an array `links`, scalar `data`, etc.). `listResponseShape` uses
+ * this strict form; the dialog uses `detectPaginatedListWithExtras` for bodies with extra keys.
+ */
+export function detectPaginatedList(tree: JsonTreeNode): JsonTreeBranch | null {
+  if (tree.fields.length > 0 || tree.opaque.length > 0) return null
+  if (tree.branches.length !== 3) return null
+  return paginatorBranches(tree)?.data ?? null
+}
+
+/**
+ * The dialog's paginator detector: same `data`/`links`/`meta` checks as `detectPaginatedList`,
+ * but any other root key is allowed and returned as an endpoint field payload (ADR 030 §2).
+ * `listResponseShape` keeps calling the strict detector, so linking an existing Resource
+ * does not change for a body with extra keys.
+ */
+export function detectPaginatedListWithExtras(
+  tree: JsonTreeNode,
+): { branch: JsonTreeBranch; extras: CreateFieldPayload[] } | null {
+  const paginator = paginatorBranches(tree)
+  if (!paginator) return null
+
+  // Scalars first (with their inferred type/nullability), then arrays of scalars, then
+  // the remaining object/array branches as untyped fields with no resource link.
+  const extras: CreateFieldPayload[] = [
+    ...tree.fields.map(
+      (f): CreateFieldPayload => ({ name: f.key, type: f.type, nullable: f.nullable, required: !f.nullable }),
+    ),
+    ...tree.opaque.map(
+      (sk): CreateFieldPayload => ({
+        name: sk.key,
+        type: sk.kind === 'array' ? 'array' : 'object',
+        required: true,
+        nullable: false,
+      }),
+    ),
+    ...tree.branches
+      .filter((b) => b !== paginator.data && b !== paginator.links && b !== paginator.meta)
+      .map(
+        (b): CreateFieldPayload => ({
+          name: b.key,
+          type: b.kind === 'array' ? 'array' : 'object',
+          required: true,
+          nullable: false,
+        }),
+      ),
+  ]
+  return { branch: paginator.data, extras }
 }
 
 /** How a response body should be linked as a shape (ADR 030): `listResponseShape` recognises the
