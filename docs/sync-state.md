@@ -3,6 +3,13 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, fifth UX batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README (Binary body, Responsive collapse, official project bullets), handbook (user-guide
+     history, endpoints, project-management; technical history, auth-accounts), features, priorities and backlog edits for
+     2dc4bdb0 (UX-binary-history-restore), dc89f97d (UX-drawer-escape-skip-handled) and d6042802 (DEFAULT-LOGIN-DEVICE-NAME).
+     DEPLOYMENT.md section 11 (the --existing-only bullet) was not edited: it is outside the shared docs a docs writer may
+     touch, so it still doesn't mention device_name. No screenshot is logged stale: none shows a Binary send in History, the
+     drawer's Escape or the official project's Default login extra fields. -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, fourth UX batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README (Use this response bullet), handbook (user-guide endpoints and scenario-suite),
      features, priorities and backlog (one Proposed entry, UX-link-resource-paginated-extra-keys) edits for 60c942ea

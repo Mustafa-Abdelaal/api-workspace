@@ -12,7 +12,7 @@ Whether self-registration is allowed at all is controlled by a single global con
 
 ## Two login paths, one endpoint
 
-Both login methods hit the same operation, and which one runs is decided purely by which fields you submitted — a device name is optional either way (it's the human-readable label your session gets, useful for the "Regenerate token" behavior described below; a login without one, such as a project's Default login, which sends only a username and password, gets the device `postboy-login`, `LoginDTO::DEFAULT_DEVICE_NAME`):
+Both login methods hit the same operation, and which one runs is decided purely by which fields you submitted — a device name is optional either way (it's the human-readable label your session gets, useful for the "Regenerate token" behavior described below; a login without one, such as a project's Default login, which sends only a username and password, gets the device `postboy-login`, `LoginDTO::DEFAULT_DEVICE_NAME`; the official Postboy API project's Default login is the exception, since it sends a `device_name` extra field, `postboy-api-project`):
 
 ### Email + password
 The standard path: look up the account by email, and check the submitted password against the account's stored password hash. A wrong email or wrong password produces the exact same generic "credentials are incorrect" message — deliberately not revealing which of the two was wrong, a standard precaution against confirming whether a given email has an account at all.
