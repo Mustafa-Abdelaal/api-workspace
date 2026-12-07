@@ -61,6 +61,7 @@ class OfficialProjectTest extends TestCase
         $this->assertSame('email', $login->username_field);
         $this->assertSame('token', $login->token_path);
         $this->assertNull($login->login_endpoint_id);
+        $this->assertSame([['key' => 'device_name', 'value' => 'postboy-api-project']], $login->extra_fields);
 
         $variables = $project->variables()->orderBy('key')->get(['key', 'value', 'is_secret'])
             ->map(fn ($v) => [$v->key, $v->value, (bool) $v->is_secret])->all();
@@ -97,15 +98,30 @@ class OfficialProjectTest extends TestCase
         $project = $this->createOfficialProject($admin);
         $login = $project->authAreas()->where('is_default', true)->sole()->logins()->sole();
 
-        // The same body the login step builds (useRefreshAuthToken): only the username and password
-        // fields, with `{{email}}` / `{{password}}` resolved to this member's own values.
+        // The same body the login step builds (useRefreshAuthToken): the extra body fields, then the
+        // username and password fields, with `{{email}}` / `{{password}}` resolved to this member's own values.
         $body = [
+            ...collect($login->extra_fields)->pluck('value', 'key')->all(),
             $login->username_field => str_replace('{{email}}', 'maya@example.com', (string) $login->username),
             $login->password_field => str_replace('{{password}}', 'secret123', (string) $login->password),
         ];
 
         $response = $this->postJson('/api/auth/login', $body)->assertOk();
         $this->assertNotEmpty(data_get($response->json(), (string) $login->token_path));
+        $this->assertSame('postboy-api-project', $admin->tokens()->sole()->name);
+    }
+
+    public function test_a_rerun_keeps_the_extra_fields_someone_changed(): void
+    {
+        // Guards existing behaviour (setup never overwrites a changed list); it also passes without the device_name fill.
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = $this->createOfficialProject($admin);
+        $login = $project->authAreas()->where('is_default', true)->sole()->logins()->sole();
+        $login->update(['extra_fields' => [['key' => 'device_name', 'value' => 'my-laptop']]]);
+
+        $this->createOfficialProject($admin);
+
+        $this->assertSame([['key' => 'device_name', 'value' => 'my-laptop']], $login->refresh()->extra_fields);
     }
 
     public function test_a_rerun_keeps_a_default_auth_someone_set_to_none(): void

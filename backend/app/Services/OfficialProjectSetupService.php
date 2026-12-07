@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
 /** Creates the official "Postboy API" project and its integration once per instance (idempotent). */
 class OfficialProjectSetupService extends BaseService
 {
+    /** The token name the Default login asks for, so a member's tokens there are told apart from the generic `postboy-login` one. */
+    private const LOGIN_DEVICE_NAME = 'postboy-api-project';
+
     public function __construct(
         private readonly ProjectIntegration $projectIntegration,
         private readonly OfficialProjectService $officialProjectService,
@@ -63,7 +66,8 @@ class OfficialProjectSetupService extends BaseService
     /**
      * Default Auth logs in through `POST /api/auth/login` with each member's own account: `email`,
      * `password`, `syncCode` and `integrationKey` are project variables with an empty shared value
-     * that each member fills with a personal value (owner preference 8). Only empty fields and missing variables are
+     * that each member fills with a personal value (owner preference 8). The login also sends a fixed
+     * `device_name` extra body field, which names the token it creates. Only empty fields and missing variables are
      * filled, so a rerun creates nothing twice and overwrites no one's edit. The login and sync
      * endpoints exist only once the first deploy push has synced them; the deploy runs this command
      * (`--existing-only`) right after each push, so the first push's deploy links them (DEPLOYMENT.md §11).
@@ -104,6 +108,7 @@ class OfficialProjectSetupService extends BaseService
             'username_field' => 'email',
             'password_field' => 'password',
             'token_path' => 'token',
+            'extra_fields' => [['key' => 'device_name', 'value' => self::LOGIN_DEVICE_NAME]],
             'login_endpoint_id' => $loginEndpointId,
         ], fn (mixed $value): bool => $value !== null));
     }

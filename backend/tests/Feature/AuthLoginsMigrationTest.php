@@ -314,6 +314,12 @@ class AuthLoginsMigrationTest extends TestCase
             if ($this->laterMigration !== null && ! Schema::hasColumn('scenario_steps', 'auth_login_id')) {
                 $this->laterMigration->up();
             }
+            // Recreating `auth_logins` from its first migration drops the column a later one added.
+            if (Schema::hasTable('auth_logins') && ! Schema::hasColumn('auth_logins', 'extra_fields')) {
+                /** @var Migration $extraFields */
+                $extraFields = require database_path('migrations/2026_11_26_000002_add_extra_fields_to_auth_logins_table.php');
+                $extraFields->up();
+            }
 
             $connection->statement('SET FOREIGN_KEY_CHECKS=0');
             foreach (Schema::getTableListing(schemaQualified: false) as $table) {
