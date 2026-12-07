@@ -1673,6 +1673,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 10. **Level:** P3 (polish). **Size:** S.
 **Problem:** only a run that finishes while its Run view is open grows or breaks the **Green streak**.
 **Recommended shape:** count the streak in the run store, so a run that finishes while its tab is closed counts too.
+**✅ SHIPPED 2026-12-07** (`615cea6e`): a run that finishes with its Run view closed now grows or resets the **Green streak**; a stopped run or a run error leaves it as it was, and reopening a finished run still counts and plays nothing. Built in the run hook (`useRunScenarioSuite.ts`, through `lib/scenarioFinishEffect.ts`), not in the run store, because `lib/store.ts` already imports the run store and importing back would be a cycle; the Run view only plays the animation.
 
 ### UX-binary-body-import-curl Import a Postman file body as Binary, and write it in Copy as cURL
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Slice 3 of `UX-file-upload-body` shipped without it (`af6e589c`).
@@ -1714,11 +1715,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** while building the Profile page's Volume control in `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
 **Problem:** the app has no shared Slider component, and the Tune it panel (slice 3) needs about 65 strength sliders (0 to 150 %, step 5), so each would be a bare range input styled by hand.
 **Recommended shape:** add the shadcn Slider (Base UI) to `components/ui/`, use it for Volume on Profile and for the Tune it strength rows, labelled per row.
+**✅ SHIPPED 2026-12-07** (`1bec024c`): `components/ui/slider.tsx` (Base UI, single thumb) replaces the native range inputs for **Volume** and every Tune it strength row. It takes the brand accent in Wanderer and Duelist and shows a focus ring on the thumb; range, step and the disabled behaviour are unchanged. Volume is named by `aria-label`, not a label `htmlFor`.
 
 ### SAKUGA-FX-2-level-preview Preview the chosen level when it changes between two non-Off levels
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
 **Problem:** the power-up plays only when effects turn on from Off, so moving from Subtle to Bold or Go crazy shows nothing, and the user cannot tell what the new level looks like until they send something.
 **Recommended shape:** replay the power-up (a short preview of the new level) when the level changes between two non-Off levels, through the same hook, quietly under reduced motion.
+**✅ SHIPPED 2026-12-07** (`9d40961c`): `usePowerUpEffect` plays the power-up on every change to a non-Off level, so Bold, Go crazy and Anime opening preview when picked. Moving to Subtle and to Off draws nothing (Off still clears the canvas) and reduced motion stays quiet. No rate limit, so fast cycling through Search everywhere's **Anime effects: next level** replays it each time.
 
 ## Proposed 2026-11-30: found by the Opus reviews of the 2026-11-29 night run (not promoted)
 

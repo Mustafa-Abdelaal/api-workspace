@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, sixth batch, Sakuga follow-ups): NOT advanced, still a3217fd, since the
+     older range was not rechecked here. Wrote the README (Account menu bullet), handbook (user-guide auth-accounts and
+     scenario-suite), features, priorities, backlog and stale-screenshots edits for 615cea6e (SAKUGA-FX-2-streak-in-store),
+     1bec024c (SAKUGA-FX-2-slider) and 9d40961c (SAKUGA-FX-2-level-preview). The slider logged one stale-screenshot row
+     (Profile Anime effects Volume and Tune it shots). -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, fifth UX batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README (Binary body, Responsive collapse, official project bullets), handbook (user-guide
      history, endpoints, project-management; technical history, auth-accounts), features, priorities and backlog edits for

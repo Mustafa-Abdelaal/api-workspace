@@ -6,6 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| any shot of the Profile page's **Anime effects** section showing **Volume**, or of its open **Tune it** panel | `visual-guide-getting-started.md`, `visual-guide-endpoints-and-contract.md`, `visual-guide-admin.md` (any guide with a Profile shot) | the Volume and per-effect strength controls are now the shared themed slider (brand accent, focus ring on the thumb) instead of the browser's default range input | `1bec024c` |
 | any shot of an endpoint's **Body** tab mode switch | `visual-guide-endpoints-and-contract.md` and any other guide showing the Body tab | the switch has two new modes, **Form-data** and **Binary**, between **Urlencoded** and **Raw** (five tabs) | `20fe04b8`, `7775fd42` |
 | any shot of an endpoint's **Auth** tab whose Bearer token or Basic password is a `{{variable}}` the viewer has no value for | `visual-guide-endpoints-and-contract.md` | the field now shows an amber **No value** marker and an **Add my value** button | `3b59f085` |
 | the login automation shot (an open **Log in automatically** section) | `visual-guide-project-management.md` | the open section has one more block, **Extra body fields**, with **Add field** | `d41eaee4` |
