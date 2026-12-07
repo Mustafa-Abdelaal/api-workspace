@@ -3,6 +3,13 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-07 (docs writer, night run 20261206-210643, third UX batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README (Form-data body bullet), handbook (user-guide history, endpoints,
+     project-management, scenario-suite; technical history, project-management), features, priorities and backlog (one
+     Proposed entry, UX-urlencoded-history-repeated-keys) edits for 4168d866 (UX-form-data-history-rows), 4b847bc2
+     (UX-workflow-step-auth-no-value-marker) and 8a4d5399 (UX-login-step-count-skip-deleted-workflows). No screenshot is
+     logged stale: no History shot shows a Form-data send, and the Workflow step Auth shots use a name an earlier step
+     extracts, which is never flagged. -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, second UX batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README (Import a collection, Binary body, Params/Headers/Auth unsaved bullet), handbook
      (user-guide endpoints and project-management; technical scenario-suite), features, feedback, priorities, backlog (two

@@ -22,8 +22,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S. **SHIPPED 2026-11-26** (`43205b82`).
 
 **Proposed 2026-11-26** (from the reviews of the items shipped that night; the ones not marked shipped were all promoted 2026-12-02, rows 109–114 in `priorities.md`):
-- `UX-workflow-step-auth-no-value-marker`: give Workflow step auth fields the same **No value** marker and **Add my value** the Auth tab has (follows `UX-workflow-shared-literal-token`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
-- `UX-login-step-count-skip-deleted-workflows`: a login's step count leaves out steps of Workflows deleted in the last day. P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-workflow-step-auth-no-value-marker`: give Workflow step auth fields the same **No value** marker and **Add my value** the Auth tab has (follows `UX-workflow-shared-literal-token`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).** **✅ SHIPPED 2026-12-07** (`4b847bc2`): a step's Bearer token or Basic password that is a lone `{{variable}}` you have no value for shows the amber **No value** marker and **Add my value**; a name an earlier step extracts is never flagged.
+- `UX-login-step-count-skip-deleted-workflows`: a login's step count leaves out steps of Workflows deleted in the last day. P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).** **✅ SHIPPED 2026-12-07** (`8a4d5399`): the login delete dialog's count leaves out steps of Workflows deleted in the last day; they count again after Undo.
 - `UX-warn-unsaved-secret-drafts`: warn on reload or logout when an unsaved endpoint draft holds a typed secret, because restored drafts blank secrets. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).** **✅ SHIPPED 2026-12-07** (`9b5d0c4e`): the browser's leave prompt and the **Unsaved changes** log-out dialog also ask when an unsaved endpoint tab holds a typed secret (header, query, path, body or Auth tab) that differs from the saved one; the dialog offers **Log out anyway**. A **Save all** action for that dialog is proposed as `UX-logout-dialog-save-endpoints`.
 - `DEFAULT-LOGIN-DEVICE-NAME`: the official Postboy API project's Default login prefills a `device_name` extra field, so its tokens get a recognisable name. P3, XS (low priority). **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
 - `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
@@ -1701,6 +1701,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (⚑ promoted 2026-12-02)
 
 ### UX-form-data-history-rows Show a Form-data send as rows in History
+**✅ SHIPPED 2026-12-07** (`4168d866`): History and What changed show a Form-data send as name/value rows (a paperclip and the file name for a file), and **Load into Run** and **Open in new tab** reopen it as Form-data rows with **Choose the file again**. A secret retyped over a `[redacted]` field is masked again in the shared row, Send pauses on one, and repeated field names keep separate rows. The same follow-up for Urlencoded is proposed as `UX-urlencoded-history-repeated-keys`.
 **Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-a`. **Level:** P2. **Size:** S.
 **Problem:** a saved endpoint's History records a Form-data send as a JSON list of its parts. History and What changed show it as text, and **Load into Run** or **Open in new tab** put that list into **Raw**, so pressing Send there would send the list as text with no files.
 **Wanted:** the parts shown as rows in History and What changed, and a restore that reopens the Form-data rows with **Choose the file again**, as the Scratchpad journal already does.
@@ -1862,6 +1863,10 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ### UX-logout-dialog-save-endpoints Offer Save all in the log-out dialog
 **Status:** proposed 2026-12-07 (Opus review of `UX-warn-unsaved-secret-drafts`; not promoted). **Level:** P3. **Size:** S.
 **Pain:** when the **Unsaved changes** dialog warns about endpoint tabs holding a typed secret, the only ways out are **Log out anyway** (the secret comes back blank) or **Cancel** and saving each tab by hand. **Shape:** a **Save all** action in the dialog that saves the unsaved endpoint tabs first, then logs out.
+
+### UX-urlencoded-history-repeated-keys Keep repeated Urlencoded field names as separate rows when restoring from History
+**Status:** proposed 2026-12-07 (Opus review of `UX-form-data-history-rows`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** restoring an Urlencoded recording with a repeated field name (`tags=red&tags=blue`) gives two rows the same id, so editing one edits both and deleting one deletes both. The Form-data restore now uses each of the tab's own rows once; the Urlencoded path still matches by name without using a row up. **Shape:** the same pairing the Form-data restore uses (`spare.splice`), with a test for two fields of one name.
 
 ### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
 **✅ SHIPPED 2026-11-26** (`0028b87a`).
