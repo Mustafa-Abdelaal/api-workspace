@@ -308,7 +308,8 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
   // Example tabs are excluded too: a throwaway request seeded from the example, whose
   // draft is in-memory only — reopening the example re-seeds it fresh.
   // History tabs are also excluded: they are a scratch view of a recorded row, not persisted.
-  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && (t.type !== 'scenario' || isSavedWorkflowId(t.id)) && t.type !== 'example' && t.type !== 'history')))
+  // So are folder checks: their results are held in memory only.
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && (t.type !== 'scenario' || isSavedWorkflowId(t.id)) && t.type !== 'example' && t.type !== 'history' && t.type !== 'folder-check')))
   if (activeTabId != null) {
     localStorage.setItem(keys.activeTab, activeTabId)
   } else {
@@ -722,8 +723,10 @@ export interface WorkspaceTab {
    *  and from an Example's own tab (`example`) — a request tab against its endpoint, seeded
    *  from the example, whose edits are never saved back to the endpoint.
    *  A History tab (`history`) shows a recorded request/response in its own tab, editable
-   *  but never saved; its id is `historyTabId(entryId)` (`lib/historyTab.ts`). */
-  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example' | 'history'
+   *  but never saved; its id is `historyTabId(entryId)` (`lib/historyTab.ts`).
+   *  A folder check (`folder-check`) lists the results of Check folder; its id is
+   *  `folderCheckTabId(folderId)` (`lib/folderCheck.ts`). */
+  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example' | 'history' | 'folder-check'
   /** For endpoint tabs: endpointId. For project tabs: projectId. For example tabs:
    *  `exampleTabId(exampleId)` (`lib/exampleDraftSeed.ts`). For history tabs:
    *  `historyTabId(entryId)` (`lib/historyTab.ts`). */
@@ -734,6 +737,8 @@ export interface WorkspaceTab {
   exampleId?: string
   /** History tabs only: the journal entry this tab was opened from. */
   historyEntryId?: string
+  /** Folder check tabs only: the folder it checks. */
+  folderId?: string
   /** Needed to invalidate / resolve the correct endpoint list query. */
   projectId: string
   /** Display label for project tabs (project name). */

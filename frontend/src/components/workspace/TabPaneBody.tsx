@@ -17,6 +17,7 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
+import { FolderCheckTab } from '@/features/folders/components/FolderCheckTab'
 import { HistoryTabHeader } from '@/components/journal/HistoryTabHeader'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
@@ -347,6 +348,8 @@ export function TabPaneBody({ tab, focused }: { tab: WorkspaceTab; focused: bool
         <LazyLoadBoundary label="this Workflow" onRetry={retryScenarioTabView}>
           <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} />
         </LazyLoadBoundary>
+      ) : activeTab.type === 'folder-check' ? (
+        <FolderCheckTab tab={activeTab} />
       ) : activeTab.type === 'example' ? (
         <>
           {!fullScreen && <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />}

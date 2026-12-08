@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, ListChecks, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { endpointsInSidebarOrder, folderCheckTabId } from '@/lib/folderCheck'
+import { useFolderCheckStore } from '@/stores/folderCheckStore'
 import { playEffect } from '@/lib/sakuga'
 import { playUndo } from '@/lib/sakuga/playUndo'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
@@ -156,20 +158,22 @@ export function FolderRow({
   const children = childrenOf(folder.id)
   const endpoints = endpointsInFolder(folder.id)
   const hasWorkflowEndpoints = subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
+  const hasGetEndpoints = subtreeHasEndpoint(folder.id, (ep) => ep.method === 'GET', childrenOf, endpointsInFolder)
   // A new Workflow with one step per endpoint here and in every subfolder, in the order the sidebar
-  // draws them (each folder: its subfolders first, then its own endpoints), named after the folder;
-  // opened like ScenarioSuitePanel's New Workflow (a temp tab id, a one-shot seed).
-  function endpointsInSidebarOrder(folderId: string): Endpoint[] {
-    const own = [...endpointsInFolder(folderId)].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
-    const subfolders = [...childrenOf(folderId)].sort((a, b) => a.order - b.order)
-    return [...subfolders.flatMap((f) => endpointsInSidebarOrder(f.id)), ...own]
-  }
+  // draws them, named after the folder; opened like ScenarioSuitePanel's New Workflow (a temp tab
+  // id, a one-shot seed).
   function startWorkflowFromFolder() {
-    const seeded = endpointsInSidebarOrder(folder.id)
+    const seeded = endpointsInSidebarOrder(folder.id, childrenOf, endpointsInFolder)
     const tabId = crypto.randomUUID()
     setPendingScenarioSeed(tabId, { initialEndpoints: seeded, initialName: folder.name })
     openTab({ type: 'scenario', id: tabId, endpointId: '', projectId })
     setScenarioTabViewMode(tabId, 'edit')
+  }
+  // One results tab per folder: asking again focuses it and reruns. No edit permission needed.
+  function checkFolder() {
+    const id = folderCheckTabId(folder.id)
+    useFolderCheckStore.getState().request(id)
+    openTab({ type: 'folder-check', id, endpointId: '', folderId: folder.id, label: folder.name, projectId })
   }
   const descendantFolders = showDeleteDialog ? collectDescendantFolders(folder.id, childrenOf) : []
   // Every endpoint that will be re-homed to root on delete — this folder's own, plus every
@@ -475,6 +479,12 @@ export function FolderRow({
                       </DropdownMenuItem>
                     </>
                   )}
+                  {hasGetEndpoints && (
+                    <DropdownMenuItem onClick={checkFolder}>
+                      <ListChecks size={12} className="shrink-0" />
+                      Check folder
+                    </DropdownMenuItem>
+                  )}
                   {hasWorkflowEndpoints && (
                     <DropdownMenuItem onClick={startWorkflowFromFolder}>
                       <Workflow size={12} className="shrink-0" />
@@ -515,6 +525,12 @@ export function FolderRow({
                   New Subfolder
                 </ContextMenuItem>
               </>
+            )}
+            {hasGetEndpoints && (
+              <ContextMenuItem onClick={checkFolder}>
+                <ListChecks size={12} className="shrink-0" />
+                Check folder
+              </ContextMenuItem>
             )}
             {hasWorkflowEndpoints && (
               <ContextMenuItem onClick={startWorkflowFromFolder}>

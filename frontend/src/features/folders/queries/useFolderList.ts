@@ -6,5 +6,6 @@ export function useFolderList(projectId: string) {
   return useQuery({
     queryKey: folderListQueryKey(projectId),
     queryFn: () => listFolders(projectId),
+    enabled: projectId !== '',
   })
 }

@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, type WorkspaceTab } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites, mockExamples } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockFolders, mockProjects, mockScenarioSuites, mockExamples } from '@/test/handlers'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { defaultForm } from '@/lib/stepDraft'
@@ -1074,5 +1074,16 @@ describe('TabBar', () => {
       expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
       expect(useUIStore.getState().openTabs).toHaveLength(2)
     })
+  })
+
+  it("names a folder check tab after its folder as it is now, not as it was when opened", async () => {
+    const folder = mockFolders[0]
+    useUIStore.setState({
+      openTabs: [{ type: 'folder-check', id: `folder-check:${folder.id}`, endpointId: '', folderId: folder.id, label: 'Old name', projectId }],
+      activeTabId: `folder-check:${folder.id}`,
+    })
+    renderTabBar()
+
+    await waitFor(() => expect(screen.getByRole('tab')).toHaveTextContent(folder.name))
   })
 })

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DndContext, PointerSensor, type Announcements, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowRightLeft, BookOpen, ChevronDown, Columns2, History, Link, Plus, Rows2, Settings, Terminal, X, Zap } from 'lucide-react'
+import { ArrowRightLeft, BookOpen, ChevronDown, Columns2, History, Link, ListChecks, Plus, Rows2, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
@@ -11,6 +11,8 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useFolderList } from '@/features/folders/queries/useFolderList'
+import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 import { ProjectLetter } from '@/features/projects/components/ProjectLetter'
 import { canEditProject } from '@/lib/permissions'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
@@ -45,6 +47,7 @@ import type { WorkspaceTab } from '@/lib/store'
 import { paneName, tabsOfPane, type PaneId, type SplitDirection } from '@/lib/splitPanes'
 import type { HttpMethod } from '@/types/endpoint'
 import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { EndpointExample } from '@/types/example'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -614,6 +617,47 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
   )
 }
 
+/** A folder check is named after its folder as it is now, as the header inside the tab is. */
+function useFolderCheckLabel(tab: WorkspaceTab): string {
+  const { data: folders } = useFolderList(tab.type === 'folder-check' ? tab.projectId : '')
+  return folders?.find((f) => f.id === tab.folderId)?.name ?? tab.label ?? 'Folder'
+}
+
+function FolderCheckTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  const label = useFolderCheckLabel(tab)
+  return (
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={label}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+        />
+      }
+    >
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        <ListChecks size={11} className="shrink-0 text-muted-foreground" />
+        <span className="max-w-32 truncate">{label}</span>
+      </div>
+    </TabShell>
+  )
+}
+
 // ── Tab right-click menu ─────────────────────────────────────────────────────
 // Standard browser-tab-strip affordances: close this tab, close every other tab,
 // and close everything to one side — scoped by this tab's position in `openTabs`
@@ -667,6 +711,8 @@ function TabItem({
     content = <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else if (tab.type === 'example') {
     content = <ExampleTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else if (tab.type === 'folder-check') {
+    content = <FolderCheckTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else if (tab.type === 'history') {
     content = <HistoryTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else {
@@ -763,6 +809,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   const suite = tab.type === 'scenario' ? suites?.find((s) => s.id === tab.id) : undefined
   const exampleInfo = useExampleTabInfo(tab)
   const historyInfo = useHistoryTabInfo(tab)
+  const folderCheckLabel = useFolderCheckLabel(tab)
 
   let icon: ReactNode = null
   let label = 'Loading…'
@@ -778,6 +825,9 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   } else if (tab.type === 'example') {
     icon = <BookOpen size={11} className="shrink-0 text-muted-foreground" />
     if (exampleInfo.example) label = exampleInfo.example.name
+  } else if (tab.type === 'folder-check') {
+    icon = <ListChecks size={11} className="shrink-0 text-muted-foreground" />
+    label = folderCheckLabel
   } else if (tab.type === 'history') {
     icon = <History size={11} className="shrink-0 text-muted-foreground" />
     label = historyInfo.label ?? 'History'
@@ -855,6 +905,10 @@ function TabOverflowMenu({
     if (!q) return openTabs
     return openTabs.filter((tab) => {
       if (tab.type === 'scratchpad') return 'scratchpad'.includes(q)
+      if (tab.type === 'folder-check') {
+        const folder = queryClient.getQueryData<Folder[]>(folderListQueryKey(tab.projectId))?.find((f) => f.id === tab.folderId)
+        return `${folder?.name ?? tab.label ?? ''} ${projectNameById.get(tab.projectId) ?? ''}`.toLowerCase().includes(q)
+      }
       if (tab.type === 'project') return (projectNameById.get(tab.projectId) ?? tab.label ?? 'project settings').toLowerCase().includes(q)
       if (tab.type === 'scenario') {
         const cachedSuites = queryClient.getQueryData<ScenarioSuite[]>(scenarioSuitesQueryKey(tab.projectId))

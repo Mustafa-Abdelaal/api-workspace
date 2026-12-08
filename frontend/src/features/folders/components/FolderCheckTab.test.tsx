@@ -1,0 +1,233 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { mockEndpoints, mockFolders, mockProjects, mockUser } from '@/test/handlers'
+import { useAuthStore } from '@/lib/authStore'
+import { resetUIStore, useUIStore, type WorkspaceTab } from '@/lib/store'
+import { folderCheckTabId } from '@/lib/folderCheck'
+import { useFolderCheckStore } from '@/stores/folderCheckStore'
+import { FolderCheckTab } from './FolderCheckTab'
+import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
+
+const API = 'http://localhost:8000/api'
+const TARGET = 'https://api.example.test'
+const PROJECT_ID = mockProjects[0].id
+
+const root: Folder = { ...mockFolders[0], id: 'folder-orders', parent_id: null, name: 'Orders' }
+const child: Folder = { ...mockFolders[0], id: 'folder-child', parent_id: root.id, name: 'Child' }
+
+function endpoint(id: string, path: string, over: Partial<Endpoint> = {}): Endpoint {
+  return { ...mockEndpoints[0], id, path, folder_id: root.id, project_id: PROJECT_ID, auth_type: 'none', response_wrapped: false, ...over }
+}
+
+const TAB: WorkspaceTab = {
+  type: 'folder-check',
+  id: folderCheckTabId(root.id),
+  endpointId: '',
+  folderId: root.id,
+  label: root.name,
+  projectId: PROJECT_ID,
+}
+
+function field(name: string) {
+  return { id: `field-${name}`, name, type: 'string', required: true, nullable: false, enum_values: null, resource_id: null }
+}
+
+/** Every request that reached the checked API, in order. */
+let sent: Request[]
+
+function serve(endpoints: Endpoint[], reply: (path: string) => Response | Promise<Response> = () => HttpResponse.json({ id: 'secret-body-value' })) {
+  server.use(
+    http.get(`${API}/projects`, () => HttpResponse.json({
+      data: [{ ...mockProjects[0], base_url: TARGET, default_auth_type: 'bearer', default_auth_config: { type: 'bearer', token: 'project-token' } }],
+    })),
+    http.get(`${API}/projects/:projectId/folders`, () => HttpResponse.json({ data: [root, child] })),
+    http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: endpoints })),
+    http.get(`${API}/projects/:projectId/auth-areas`, () => HttpResponse.json({ data: [] })),
+    http.get(`${API}/projects/:projectId/default-headers`, () => HttpResponse.json({ data: [] })),
+    http.get(`${API}/resources/:resourceId/fields`, () => HttpResponse.json({ data: [field('id'), field('currency')] })),
+    http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ data: [] })),
+    http.all(`${TARGET}/*`, async ({ request }) => {
+      sent.push(request.clone())
+      return reply(new URL(request.url).pathname)
+    }),
+  )
+}
+
+const sentPaths = () => sent.map((r) => `${r.method} ${new URL(r.url).pathname}`)
+
+function open() {
+  useFolderCheckStore.getState().request(TAB.id)
+  useUIStore.getState().openTab(TAB)
+  return renderWithProviders(<FolderCheckTab tab={TAB} />)
+}
+
+const summary = () => screen.getByRole('status').textContent
+const finished = () => screen.findByRole('button', { name: 'Run again' })
+
+describe('FolderCheckTab', () => {
+  beforeEach(() => {
+    resetUIStore()
+    localStorage.clear()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    sent = []
+  })
+
+  it('sends only the GETs, subfolders first and in sidebar order, one at a time', async () => {
+    const release: Array<() => void> = []
+    serve(
+      [
+        endpoint('b', '/second', { order: 2 }),
+        endpoint('a', '/first', { order: 1 }),
+        endpoint('post', '/create', { method: 'POST', order: 0 }),
+        endpoint('c', '/nested', { folder_id: child.id }),
+        endpoint('outside', '/outside', { folder_id: null }),
+      ],
+      () => new Promise<Response>((resolve) => release.push(() => resolve(HttpResponse.json({})))),
+    )
+    open()
+
+    for (let i = 1; i <= 3; i++) {
+      await waitFor(() => expect(release).toHaveLength(i))
+      // The next one waits for this reply.
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(sent).toHaveLength(i)
+      release[i - 1]()
+    }
+    await finished()
+    expect(sentPaths()).toEqual(['GET /nested', 'GET /first', 'GET /second'])
+  })
+
+  it('lists problems on top, folds what passed and what had no contract, and opens a row', async () => {
+    serve(
+      [
+        endpoint('ok', '/ok', { resource_id: 'res-ok', order: 0 }),
+        endpoint('drift', '/drift', { resource_id: 'res-ok', order: 1 }),
+        endpoint('broken', '/broken', { order: 2 }),
+        endpoint('param', '/orders/:id', { order: 3 }),
+        endpoint('var', '/by/{{tenant}}', { order: 4 }),
+        endpoint('plain', '/plain', { order: 5 }),
+        endpoint('down', '/down', { order: 6 }),
+        endpoint('body', '/with-body', { body: '{"q":"shoes"}', body_mode: 'raw', order: 7 }),
+      ],
+      (path) => {
+        if (path === '/broken') return HttpResponse.json({}, { status: 500 })
+        if (path === '/down') return HttpResponse.error()
+        if (path === '/drift') return HttpResponse.json({ id: 'secret-body-value' })
+        return HttpResponse.json({ id: '1', currency: 'EGP' })
+      },
+    )
+    open()
+    await finished()
+
+    expect(summary()).toBe("1 passed · 2 failed · 1 doesn't match contract · 3 skipped")
+    const rows = within(screen.getByRole('list', { name: 'Problems' })).getAllByRole('button').map((b) => b.textContent)
+    expect(rows).toEqual([
+      'GET/broken500',
+      'GET/downno response',
+      'GET/driftmissing: currency',
+      'GET/orders/:idskipped: no value for id',
+      'GET/by/{{tenant}}skipped: no value for tenant',
+      'GET/with-bodyskipped: has a body',
+    ])
+    expect(sentPaths()).toEqual(['GET /ok', 'GET /drift', 'GET /broken', 'GET /plain', 'GET /down'])
+
+    expect(screen.queryByText('/ok')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '1 not checked' }))
+    expect(screen.getByText('/plain')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '1 passed' }))
+    await userEvent.click(screen.getByText('/ok'))
+    expect(useUIStore.getState().activeTabId).toBe('ok')
+
+    // Neither a body nor a sent header is kept, and nothing is stored.
+    const kept = JSON.stringify(useFolderCheckStore.getState().runs)
+    expect(kept).not.toMatch(/secret-body-value|project-token|EGP/)
+    expect(JSON.stringify({ ...localStorage })).not.toContain('folder-check:')
+  })
+
+  it('sends what the endpoint tab would: samples, saved headers and the inherited auth', async () => {
+    serve([
+      endpoint('s', '/search', {
+        auth_type: 'inherit',
+        headers: [{ key: 'X-Saved', value: 'yes', enabled: true }, { key: 'X-Off', value: 'no', enabled: false }],
+        query_params: [{ key: 'q', value: '', enabled: true }, { key: 'skip', value: '1', enabled: false }],
+        query_param_docs: [{ key: 'q', description: null, type: 'string', required: true, enum_values: null, enum_labels: null, example: null, default_value: null, sample: 'shoes' }],
+      }),
+    ])
+    open()
+    await finished()
+
+    expect(new URL(sent[0].url).search).toBe('?q=shoes')
+    expect(sent[0].headers.get('Authorization')).toBe('Bearer project-token')
+    expect(sent[0].headers.get('X-Saved')).toBe('yes')
+    expect(sent[0].headers.get('X-Off')).toBeNull()
+  })
+
+  it('Stop ends the run, and Run again starts over', async () => {
+    let block = true
+    serve([endpoint('a', '/first', { order: 0 }), endpoint('b', '/second', { order: 1 })], () =>
+      block ? new Promise<Response>(() => {}) : HttpResponse.json({}))
+    open()
+    await waitFor(() => expect(sent).toHaveLength(1))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByText('Stopped')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(sent).toHaveLength(1)
+    expect(useFolderCheckStore.getState().runs[TAB.id].results).toEqual([])
+
+    block = false
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
+    await waitFor(() => expect(sent).toHaveLength(3))
+    await finished()
+    expect(screen.getByRole('button', { name: '2 not checked' })).toBeInTheDocument()
+  })
+
+  it('says a list failed to load, and Run again fetches it again', async () => {
+    serve([endpoint('a', '/first')])
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({}, { status: 500 })))
+    open()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the project')
+    expect(sent).toHaveLength(0)
+
+    serve([endpoint('a', '/first')])
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
+    expect(await screen.findByRole('button', { name: '1 not checked' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(sentPaths()).toEqual(['GET /first'])
+  })
+
+  it('says there is nothing to send when the folder holds no GET', async () => {
+    serve([endpoint('post', '/create', { method: 'POST' })])
+    open()
+
+    expect(await screen.findByText('No GET endpoints')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(sent).toHaveLength(0)
+  })
+
+  it('shows no counts and a disabled Stop while the lists load', () => {
+    serve([endpoint('a', '/first')])
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => new Promise<Response>(() => {})))
+    open()
+
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
+    expect(summary()).toBe('')
+  })
+
+  it('closing the tab aborts the run and drops its results', async () => {
+    serve([endpoint('a', '/first', { order: 0 }), endpoint('b', '/second', { order: 1 })], () => new Promise<Response>(() => {}))
+    open()
+    await waitFor(() => expect(sent).toHaveLength(1))
+
+    act(() => useUIStore.getState().closeTab(TAB.id))
+
+    expect(useFolderCheckStore.getState().runs[TAB.id]).toBeUndefined()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(sent).toHaveLength(1)
+  })
+})

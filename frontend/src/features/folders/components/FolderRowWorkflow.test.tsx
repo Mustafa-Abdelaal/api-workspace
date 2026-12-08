@@ -119,6 +119,27 @@ describe('FolderRow — New workflow from folder', () => {
     expect(screen.queryByRole('menuitem', { name: 'New workflow from folder' })).not.toBeInTheDocument()
   })
 
+  it('"Check folder" is offered to a member who cannot edit, and reopening focuses the same tab', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    renderRow(byFolder, false)
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Check folder' }))
+    await userEvent.click(screen.getByLabelText(`More actions for ${root.name}`))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Check folder' }))
+
+    const { openTabs, activeTabId } = useUIStore.getState()
+    expect(openTabs).toEqual([{ type: 'folder-check', id: `folder-check:${root.id}`, endpointId: '', folderId: root.id, label: root.name, projectId: PROJECT_ID }])
+    expect(activeTabId).toBe(`folder-check:${root.id}`)
+  })
+
+  it('"Check folder" is hidden when nothing under the folder is a GET', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    renderRow({ [nested.id]: [{ ...inNested, method: 'POST' }] })
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    expect(await screen.findByRole('menuitem', { name: 'New workflow from folder' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Check folder' })).not.toBeInTheDocument()
+  })
+
   it('is offered when only a nested subfolder holds endpoints', async () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     renderRow({ [nested.id]: [inNested] })
