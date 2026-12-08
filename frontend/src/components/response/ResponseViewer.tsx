@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Check, Copy, Download, FoldVertical, History, KeyRound, Search, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
+import { Bug, Check, Copy, Download, FoldVertical, History, KeyRound, Search, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { announcedEmptyTabs, useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -27,6 +27,7 @@ import { MIN_MASKED_VALUE_LENGTH, maskUrl } from '@/lib/scenarioRunRedaction'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { copyToClipboard } from '@/lib/clipboard'
 import { playEffect } from '@/lib/sakuga'
+import { buildBugReport } from '@/lib/bugReport'
 
 type ViewTab = 'body' | 'headers' | 'cookies' | 'validation'
 
@@ -113,6 +114,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   }
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
+  const [reportCopied, setReportCopied] = useState(false)
   // The body search box: closed until the search icon (or Ctrl+F while focus is inside the response) opens it.
   const [searchOpen, setSearchOpen] = useState(false)
   // Counts every open request (icon or Ctrl+F), so asking again while the box is open focuses it again.
@@ -181,6 +183,35 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const errorMessage = showRecorded ? null : (tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null)
   // The user stopped the last Send: the tab shows what it showed before it, under a neutral note.
   const stopped = showRecorded ? false : (tabExecution?.stopped === true)
+
+  const reportTitle = 'Copy bug report: Markdown with the request, response and cURL, credentials hidden'
+  // A Send that got no answer is a bug to report too: this tab's own, or the one a History row recorded.
+  const failedSend = !!sentRequest && (tabExecution?.errorAfterSend === true || (recorded?.status === 0 && sentRequest === recorded.request))
+
+  async function handleCopyReport(anchor: Element) {
+    if (!sentRequest) return
+    // A History row's own request: its time is the row's, and the environment was never recorded.
+    const fromRecording = !!recorded && sentRequest === recorded.request
+    const context = tabExecution?.lastExecutedContext
+    const report = buildBugReport({
+      request: sentRequest,
+      response,
+      failure: fromRecording ? null : errorMessage,
+      environmentName: fromRecording ? undefined : (context?.environmentName ?? null),
+      sentAt: fromRecording ? recorded.timestamp : tabExecution?.lastExecutedAt,
+      credentialKeys: tabExecution?.lastExecutedCredentialKeys,
+      secretValues: [
+        ...urlSecrets,
+        ...(tabExecution?.lastExecutedBodySecrets ?? []),
+        ...(context?.headerSecrets ?? []),
+        ...Object.entries(context?.variables ?? {}).filter(([key]) => isSecretKey(key)).map(([, value]) => value),
+      ],
+      recording: recorded?.request,
+    })
+    if (!(await copyToClipboard(report, anchor))) return
+    setReportCopied(true)
+    setTimeout(() => setReportCopied(false), 1500)
+  }
 
   // The anime effects: they play over the response panel (whichever branch below is showing) and on its status line.
   const panelRef = useRef<HTMLDivElement>(null)
@@ -261,7 +292,9 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   // Screen-reader status (WCAG 4.1.3), the Workflow run view's pattern: one live region that
   // stays mounted across the empty / error / result branches below, so a result landing, a
   // failure, a cancel or a pre-flight block is announced instead of appearing silently.
-  const announcement = stopped
+  const announcement = reportCopied
+    ? 'Bug report copied'
+    : stopped
     ? 'Request stopped'
     : errorMessage
     ? `Request failed: ${errorMessage}`
@@ -316,6 +349,17 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
               <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
               <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
             </>
+          )}
+          {failedSend && (
+            <button
+              type="button"
+              className="h-7 px-2 flex items-center gap-1.5 rounded-sm border border-border text-muted-foreground hover:text-foreground transition-colors"
+              onClick={(e) => handleCopyReport(e.currentTarget)}
+              title={reportTitle}
+            >
+              {reportCopied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Bug size={13} />}
+              Copy bug report
+            </button>
           )}
           {resourceId && requestFailed && (
             <div className="flex items-center gap-1.5 text-muted-foreground mt-1">
@@ -583,6 +627,16 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           >
             {copied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Copy size={13} />}
           </button>
+          {sentRequest && (
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+              onClick={(e) => handleCopyReport(e.currentTarget)}
+              aria-label="Copy bug report"
+              title={reportTitle}
+            >
+              {reportCopied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Bug size={13} />}
+            </button>
+          )}
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
             onClick={() =>

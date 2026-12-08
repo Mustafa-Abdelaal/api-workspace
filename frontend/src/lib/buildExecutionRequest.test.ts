@@ -375,6 +375,22 @@ describe('buildExecutionRequest — URL secret values', () => {
     // Every variable the address used is kept by name, so one switched to Secret later can be masked.
     expect(urlVariableValues).toEqual({ authToken: 'url-token-value-2', page: '2', userSecret: 'path-secret-value-3', hostSecret: 'host-secret-value-4' })
   })
+
+  it('collects the headers\' Secret variables and what the headers and body used, for the bug report', () => {
+    const { headerSecretValues, headerBodyVariableValues } = buildExecutionRequest({
+      method: 'POST',
+      url: 'https://api.example.com/a',
+      rawBody: '{"n":"{{name}}"}',
+      explicitHeaders: [{ key: 'X-Tenant', value: '{{tenantSecret}}' }],
+      scopes: [{ tenantSecret: 'tenant-value-1', name: 'Ada' }],
+      authType: 'none',
+      authConfig: null,
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(headerSecretValues).toEqual(['tenant-value-1'])
+    expect(headerBodyVariableValues).toEqual({ tenantSecret: 'tenant-value-1', name: 'Ada' })
+  })
 })
 
 describe('buildExecutionRequest — :name path params', () => {

@@ -700,7 +700,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(runKey)
     setDispatchedEmptyKeys(built.emptyKeys)
 
-    setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+    const sentContext = (sent: typeof built) => ({
+      environmentName: governingEnvironment?.name ?? null,
+      headerSecrets: sent.headerSecretValues,
+      variables: sent.headerBodyVariableValues,
+    })
+    setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(built))
     let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
@@ -718,7 +723,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
-          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -732,7 +737,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
-          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
           result = await dispatch(request, { signal: controller.signal })
         }
       }

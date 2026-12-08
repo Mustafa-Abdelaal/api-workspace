@@ -166,7 +166,7 @@ function decodeLiteral(literal: string): string | null {
 /** The string values of credential fields (`isCredentialField`) anywhere in a body, found by
  *  scanning its `"key": "value"` pairs — so a body cut off at the size cap, NDJSON or one with a
  *  BOM, which `JSON.parse` rejects, is covered too. */
-function credentialFieldValues(body: string, isCredential: (key: string) => boolean = isCredentialField): string[] {
+export function credentialFieldValues(body: string, isCredential: (key: string) => boolean = isCredentialField): string[] {
   const values: string[] = []
   try {
     for (const match of body.matchAll(CREDENTIAL_FIELD_RE)) {

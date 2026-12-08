@@ -23,6 +23,8 @@ export interface TabExecution {
   /** Every variable the URL used, by name, with the value it was sent as (`urlVariableValues`) — the
    * called-URL line masks the ones switched to Secret since the Send (SEC-03). */
   lastExecutedUrlVariables?: Record<string, string> | null
+  /** What the copied bug report needs about that Send beyond the request itself. */
+  lastExecutedContext?: SentContext | null
   /** When `lastExecutedRequest` was set (ISO time) — a History tab's strip says when it was sent again. */
   lastExecutedAt?: string | null
   /** The user stopped the last Send: the tab shows what it showed before that Send, with a
@@ -54,6 +56,15 @@ export interface HistorySave {
   auth: HistoryAuthMode
 }
 
+export interface SentContext {
+  /** The environment the request was sent with, kept even when no response came back. */
+  environmentName: string | null
+  /** The values the headers' Secret variables were sent as. */
+  headerSecrets: string[]
+  /** Every variable the headers and body used, by name: one switched to Secret since is masked too. */
+  variables: Record<string, string>
+}
+
 export interface CredentialKeys {
   headers: string[]
   query: string[]
@@ -78,7 +89,7 @@ interface ExecutionState {
   setError: (tabId: string, error: string, afterSend?: boolean) => void
   /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
   setStopped: (tabId: string, previous: TabExecution | undefined) => void
-  setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys, bodySecrets?: string[], urlSecrets?: string[], urlVariables?: Record<string, string>) => void
+  setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys, bodySecrets?: string[], urlSecrets?: string[], urlVariables?: Record<string, string>, context?: SentContext) => void
   setShowsRecorded: (tabId: string, value: boolean) => void
   clearTab: (tabId: string) => void
 }
@@ -117,6 +128,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedUrlSecrets: s.tabs[tabId]?.lastExecutedUrlSecrets ?? null,
           lastExecutedUrlVariables: s.tabs[tabId]?.lastExecutedUrlVariables ?? null,
           lastExecutedAt: s.tabs[tabId]?.lastExecutedAt ?? null,
+          lastExecutedContext: s.tabs[tabId]?.lastExecutedContext ?? null,
         },
       },
     })),
@@ -154,6 +166,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedUrlVariables: previous?.lastExecutedUrlVariables ?? null,
           errorAfterSend: previous?.errorAfterSend,
           lastExecutedAt: previous?.lastExecutedAt ?? null,
+          lastExecutedContext: previous?.lastExecutedContext ?? null,
           lastAppliedRules: previous?.lastAppliedRules,
           stopped: true,
           sentEnvironment: previous?.sentEnvironment ?? null,
@@ -161,7 +174,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       },
     })),
 
-  setLastExecutedRequest: (tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables) =>
+  setLastExecutedRequest: (tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, context) =>
     set((s) => ({
       tabs: {
         ...s.tabs,
@@ -172,6 +185,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedBodySecrets: bodySecrets ?? null,
           lastExecutedUrlSecrets: urlSecrets ?? null,
           lastExecutedUrlVariables: urlVariables ?? null,
+          lastExecutedContext: context ?? null,
           lastExecutedAt: new Date().toISOString(),
         },
       },

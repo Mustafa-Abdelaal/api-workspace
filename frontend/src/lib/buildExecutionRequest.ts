@@ -122,6 +122,10 @@ export interface BuiltExecutionRequest {
   /** Every variable the URL, a path parameter or the Base URL used, by name, with the value it was
    *  sent as — so the called-URL line can mask one switched to Secret after the Send (SEC-03). */
   urlVariableValues: Record<string, string>
+  /** The values the headers' credential-named variables were sent as — masked in the copied bug report. */
+  headerSecretValues: string[]
+  /** `urlVariableValues` for the headers and the body. */
+  headerBodyVariableValues: Record<string, string>
 }
 
 /**
@@ -326,6 +330,15 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const urlSecretValues = secretVariableValues(urlSecretTemplates, lookupUrlVariable, isSecretKey)
   const urlVariableValues = referencedVariableValues(urlSecretTemplates, lookupUrlVariable)
 
+  // For the copied bug report: a Secret variable sent in a header with an ordinary name, and what the
+  // headers and body used, so one switched to Secret after the Send is masked then.
+  const headerTemplates = [
+    ...explicitHeaders.map((h) => h.value),
+    ...projectDefaultHeaders.filter((h) => !disabledProjectHeaderIds.includes(h.id)).map((h) => h.value),
+  ]
+  const headerSecretValues = secretVariableValues(headerTemplates, lookupUrlVariable, isSecretKey)
+  const headerBodyVariableValues = referencedVariableValues([...headerTemplates, ...bodyTemplates], lookupUrlVariable)
+
   return {
     request: { method, url: resolvedUrl, headers, body, ...(multipart ? { multipart } : {}), ...(binary ? { binary } : {}) },
     unresolvedKeys: Array.from(unresolved),
@@ -333,5 +346,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     bodySecretValues,
     urlSecretValues,
     urlVariableValues,
+    headerSecretValues,
+    headerBodyVariableValues,
   }
 }
