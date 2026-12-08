@@ -4,11 +4,27 @@
 import fixtureText from '../../../backend/tests/Fixtures/shared-copy-redaction.json?raw'
 import { authInjectionKeys, type AuthConfig } from '@/lib/authInjector'
 import { looksSecretLike, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
+import type { ImportPlanExample } from '@/lib/importPostman'
+import { maskedExamplePayload } from '@/lib/maskImportedExample'
 import { redactRunForHistory, redactSharedRequestBody, redactSharedResponseBody } from '@/lib/scenarioRunRedaction'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { ScenarioStepRun } from '@/types/scenario'
 
+/** An example under its stored column names, the two JSON bodies as text, as the backend holds one. */
+interface StoredExample {
+  request_url: string | null
+  request_headers: Record<string, string> | null
+  request_query_params: Record<string, string> | null
+  request_body: string | null
+  response_headers: Record<string, string> | null
+  response_body: string | null
+  response_body_text: string | null
+}
+
+const parseBody = (body: string | null) => (body === null ? null : (JSON.parse(body) as Record<string, unknown>))
+
 interface Fixture {
+  maskedExamplePayload: { name: string; example: StoredExample; expected: StoredExample }[]
   looksSecretLike: { input: string; expected: boolean }[]
   redactSharedResponseBody: { name: string; body: string; sentValues: string[]; expected: string }[]
   redactSharedRequestBody: { name: string; body: string | null; secretValues: string[]; expected: string | null }[]
@@ -67,6 +83,26 @@ describe('shared-copy masking matches the backend fixture', () => {
 
   it.each(fixture.redactSharedRequest)('redactSharedRequest: $name', ({ request, credentialKeys, expected }) => {
     expect(redactSharedRequest(request, credentialKeys)).toEqual(expected)
+  })
+
+  it.each(fixture.maskedExamplePayload)('maskedExamplePayload: $name', ({ example, expected }) => {
+    const masked = maskedExamplePayload({
+      name: 'Saved',
+      statusCode: 200,
+      requestMethod: 'GET',
+      requestUrl: example.request_url,
+      requestHeaders: example.request_headers,
+      requestQueryParams: example.request_query_params,
+      requestBody: parseBody(example.request_body),
+      responseHeaders: example.response_headers,
+      responseBody: parseBody(example.response_body),
+      responseBodyText: example.response_body_text,
+    } as ImportPlanExample)
+    expect(masked).toMatchObject({
+      ...expected,
+      request_body: parseBody(expected.request_body),
+      response_body: parseBody(expected.response_body),
+    })
   })
 
   it.each(fixture.redactRunForHistory)('redactRunForHistory: $name', ({ steps, threadVariables, secretKeys, sentValues, expected }) => {

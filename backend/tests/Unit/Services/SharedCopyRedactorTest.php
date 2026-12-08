@@ -125,6 +125,34 @@ class SharedCopyRedactorTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function exampleCases(): iterable
+    {
+        return self::cases('maskedExamplePayload');
+    }
+
+    /** @param  array<string, mixed>  $case */
+    #[DataProvider('exampleCases')]
+    public function test_masked_example_payload(array $case): void
+    {
+        $masked = SharedCopyRedactor::maskedExamplePayload($case['example']);
+
+        $this->assertSame($case['expected'], $masked);
+        // Idempotent: the one-off clean-up may meet a row it already masked.
+        $this->assertSame($masked, SharedCopyRedactor::maskedExamplePayload($masked));
+    }
+
+    // Not in the fixture: JavaScript rounds an integer this long as soon as it reads the body.
+    public function test_putting_a_reference_back_leaves_the_rest_of_the_body_byte_for_byte(): void
+    {
+        $body = '{"password": "{{pw}}", "client_secret": "s3cr3t-x", "id": 12345678901234567890}';
+        $example = array_fill_keys(['request_url', 'request_headers', 'request_query_params', 'response_headers', 'response_body', 'response_body_text'], null);
+
+        $masked = SharedCopyRedactor::maskedExamplePayload([...$example, 'request_body' => $body]);
+
+        $this->assertSame(str_replace('s3cr3t-x', '[redacted]', $body), $masked['request_body']);
+    }
+
     // Not in the fixture: a body several MB long must not hit a regex backtracking limit and come
     // back unmasked (the frontend's equivalent guards V8's recursion, not PCRE's).
     public function test_a_multi_megabyte_body_is_still_masked(): void

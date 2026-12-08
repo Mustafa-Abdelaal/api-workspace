@@ -340,5 +340,133 @@
         "threadVariables": { "pin": "1234", "itemId": "1" }
       }
     }
+  ],
+  "maskedExamplePayload": [
+    {
+      "name": "credential headers, params, body fields and echoes of what the request sent",
+      "example": {
+        "request_url": "https://api.test/items?page=2&api_key=ak-123456",
+        "request_headers": { "Authorization": "Bearer tok-ABCDEFGH", "Accept": "application/json" },
+        "request_query_params": { "page": "2", "api_key": "ak-123456" },
+        "request_body": "{\"user\":\"me\",\"password\":\"hunter22\"}",
+        "response_headers": { "Set-Cookie": "sid=abcdef", "Content-Type": "application/json" },
+        "response_body": "{\"next\":\"/items?api_key=ak-123456\",\"seen\":\"tok-ABCDEFGH\"}",
+        "response_body_text": "you sent tok-ABCDEFGH"
+      },
+      "expected": {
+        "request_url": "https://api.test/items?page=2&api_key=[redacted]",
+        "request_headers": { "Authorization": "[redacted]", "Accept": "application/json" },
+        "request_query_params": { "page": "2", "api_key": "[redacted]" },
+        "request_body": "{\"user\":\"me\",\"password\":\"[redacted]\"}",
+        "response_headers": { "Set-Cookie": "[redacted]", "Content-Type": "application/json" },
+        "response_body": "{\"next\":\"/items?api_key=[redacted]\",\"seen\":\"[redacted]\"}",
+        "response_body_text": "you sent [redacted]"
+      }
+    },
+    {
+      "name": "variable references stay",
+      "example": {
+        "request_url": "{{baseUrl}}/items?api_key={{key}}",
+        "request_headers": { "Authorization": "Bearer {{token}}", "X-API-Key": "{{key}}" },
+        "request_query_params": { "api_key": "{{key}}" },
+        "request_body": "{\"password\":\"{{password}}\"}",
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": null
+      },
+      "expected": {
+        "request_url": "{{baseUrl}}/items?api_key={{key}}",
+        "request_headers": { "Authorization": "Bearer {{token}}", "X-API-Key": "{{key}}" },
+        "request_query_params": { "api_key": "{{key}}" },
+        "request_body": "{\"password\":\"{{password}}\"}",
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": null
+      }
+    },
+    {
+      "name": "a reference beside a literal secret in the same body",
+      "example": {
+        "request_url": null,
+        "request_headers": null,
+        "request_query_params": null,
+        "request_body": "{\"password\":\"{{password}}\",\"client_secret\":\"s3cr3t-value\"}",
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": null
+      },
+      "expected": {
+        "request_url": null,
+        "request_headers": null,
+        "request_query_params": null,
+        "request_body": "{\"password\":\"{{password}}\",\"client_secret\":\"[redacted]\"}",
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": null
+      }
+    },
+    {
+      "name": "an echoed Cookie header, which is not Authorization",
+      "example": {
+        "request_url": null,
+        "request_headers": { "Cookie": "sid=abcdef123" },
+        "request_query_params": null,
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"echo\":\"sid=abcdef123\"}",
+        "response_body_text": "you sent sid=abcdef123"
+      },
+      "expected": {
+        "request_url": null,
+        "request_headers": { "Cookie": "[redacted]" },
+        "request_query_params": null,
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"echo\":\"[redacted]\"}",
+        "response_body_text": "you sent [redacted]"
+      }
+    },
+    {
+      "name": "a percent-encoded credential param echoed decoded",
+      "example": {
+        "request_url": "https://api.test/items?api_key=a%2Bb123456",
+        "request_headers": null,
+        "request_query_params": null,
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"seen\":\"a+b123456\"}",
+        "response_body_text": "raw a%2Bb123456, decoded a+b123456"
+      },
+      "expected": {
+        "request_url": "https://api.test/items?api_key=[redacted]",
+        "request_headers": null,
+        "request_query_params": null,
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"seen\":\"[redacted]\"}",
+        "response_body_text": "raw [redacted], decoded [redacted]"
+      }
+    },
+    {
+      "name": "an already masked example is unchanged",
+      "example": {
+        "request_url": "https://api.test/items?api_key=[redacted]",
+        "request_headers": { "Authorization": "[redacted]" },
+        "request_query_params": { "api_key": "[redacted]" },
+        "request_body": "{\"password\":\"[redacted]\"}",
+        "response_headers": { "Set-Cookie": "[redacted]" },
+        "response_body": "{\"token\":\"[redacted]\"}",
+        "response_body_text": "[redacted]"
+      },
+      "expected": {
+        "request_url": "https://api.test/items?api_key=[redacted]",
+        "request_headers": { "Authorization": "[redacted]" },
+        "request_query_params": { "api_key": "[redacted]" },
+        "request_body": "{\"password\":\"[redacted]\"}",
+        "response_headers": { "Set-Cookie": "[redacted]" },
+        "response_body": "{\"token\":\"[redacted]\"}",
+        "response_body_text": "[redacted]"
+      }
+    }
   ]
 }

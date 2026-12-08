@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Closure;
 use RuntimeException;
 
 /**
@@ -10,10 +11,11 @@ use RuntimeException;
  * every project member can read (HIST-MASK, HIST-MASK-REQ, UX-workflow-secrets-in-run-history). Used by
  * the one-off backfill that masks rows saved before those rules shipped (HIST-MASK B).
  *
- * Each public method ports the function of the same name in `frontend/src/lib/scenarioRunRedaction.ts`
- * or `frontend/src/lib/headerDedupe.ts`. `tests/Fixtures/shared-copy-redaction.json` holds the cases
- * both test suites run against their own copy, so the two can't drift: change a rule on one side and
- * the fixture, and the other side's suite fails until it matches.
+ * Each public method ports the function of the same name in `frontend/src/lib/scenarioRunRedaction.ts`,
+ * `frontend/src/lib/headerDedupe.ts` or `frontend/src/lib/maskImportedExample.ts`.
+ * `tests/Fixtures/shared-copy-redaction.json` holds the cases both test suites run against their own
+ * copy, so the two can't drift: change a rule on one side and the fixture, and the other side's suite
+ * fails until it matches.
  *
  * JavaScript measures and compares strings in UTF-16 code units and its regexes are Unicode-aware; the
  * helpers below (`jsLength`, `jsTrim`, `jsLowerCase`, `encodeUriComponent`) reproduce what the rules rely on.
@@ -250,6 +252,194 @@ final class SharedCopyRedactor
             'url' => self::redactQueryParams($url, $credentialKeys['query']),
             'headers' => self::redactSharedResponseHeaders($headers, [...$credentialKeys['headers'], 'cookie']),
         ];
+    }
+
+    /**
+     * A saved Example masked as a Postman import stores one today (and as the export writes one): credential
+     * headers, credential body fields, credential-named query params and credential response headers, and
+     * wherever the bodies echo a credential the request sent. A value that is only a `{{variable}}` reference
+     * stays. Takes and returns the stored column names; the two JSON bodies are JSON text, edited in place so
+     * their numbers and empty objects survive. A column with nothing to mask comes back as it was given.
+     *
+     * One difference from the frontend: a URL holding a second `?` keeps what follows it.
+     *
+     * `$isSecretParam` judges a query param by its name. The default is the import's rule (the name merely
+     * contains `key`, `auth`, `token`…); the one-off clean-up passes a narrower one, as its rewrite can't be
+     * undone.
+     *
+     * @param  array{request_url: ?string, request_headers: ?array<array-key, mixed>, request_query_params: ?array<array-key, mixed>, request_body: ?string, response_headers: ?array<array-key, mixed>, response_body: ?string, response_body_text: ?string}  $example
+     * @param  (Closure(string): bool)|null  $isSecretParam
+     * @return array{request_url: ?string, request_headers: ?array<array-key, mixed>, request_query_params: ?array<array-key, mixed>, request_body: ?string, response_headers: ?array<array-key, mixed>, response_body: ?string, response_body_text: ?string}
+     */
+    public static function maskedExamplePayload(array $example, ?Closure $isSecretParam = null): array
+    {
+        self::raiseBacktrackLimit();
+        $isSecretParam ??= self::looksSecretLike(...);
+        $url = $example['request_url'];
+        $headers = $example['request_headers'];
+        $params = $example['request_query_params'];
+        $secretPairs = array_values(array_filter(self::queryPairs($url), fn (array $pair) => $isSecretParam($pair[0])));
+        $credentialKeys = ['headers' => [], 'query' => array_column($secretPairs, 0)];
+        $shared = self::redactSharedRequest($url ?? '', $headers ?? [], $credentialKeys);
+
+        $secrets = [
+            ...self::sentCredentialValues($url ?? '', $headers ?? [], $credentialKeys),
+            ...array_column($secretPairs, 1),
+        ];
+        $maskedParams = [];
+        foreach ($params ?? [] as $key => $value) {
+            $secret = $isSecretParam((string) $key);
+            if ($secret && is_string($value)) {
+                $secrets[] = $value;
+            }
+            $maskedParams[$key] = $secret ? self::REDACTED : $value;
+        }
+
+        $requestBody = $example['request_body'];
+        $responseHeaders = $example['response_headers'];
+        $responseBody = $example['response_body'];
+        $text = $example['response_body_text'];
+
+        return [
+            'request_url' => $url === null ? null : self::keepUrlReferences($url, $shared['url']),
+            'request_headers' => $headers === null ? null : self::keepReferences($headers, $shared['headers']),
+            'request_query_params' => $params === null ? null : self::keepReferences($params, $maskedParams),
+            'request_body' => $requestBody === null ? null : self::keepBodyReferences($requestBody, (string) self::redactSharedRequestBody($requestBody, $secrets)),
+            'response_headers' => $responseHeaders === null ? null : self::keepReferences($responseHeaders, self::redactSharedResponseHeaders($responseHeaders, [])),
+            'response_body' => $responseBody === null ? null : self::keepBodyReferences($responseBody, self::redactSharedResponseBody($responseBody, $secrets)),
+            'response_body_text' => $text === null ? null : self::redactSharedResponseBody($text, $secrets),
+        ];
+    }
+
+    /**
+     * The credential values a request carried, so a body that echoes one is masked too: its `Authorization`
+     * and other credential headers (with what follows a scheme word) and its credential query params.
+     *
+     * @param  array<array-key, mixed>  $headers
+     * @param  array{headers: list<string>, query: list<string>}  $credentialKeys
+     * @return list<string>
+     */
+    private static function sentCredentialValues(string $url, array $headers, array $credentialKeys): array
+    {
+        $named = ['authorization', ...array_map(self::normalizeHeaderKey(...), $credentialKeys['headers'])];
+        $masked = self::redactSharedResponseHeaders($headers, [...$credentialKeys['headers'], 'cookie']);
+        $values = [];
+        foreach ($headers as $name => $value) {
+            $name = (string) $name;
+            if (! is_string($value) || $value === '') {
+                continue;
+            }
+            if (! in_array(self::normalizeHeaderKey($name), $named, true) && ($value === self::REDACTED || $masked[$name] !== self::REDACTED)) {
+                continue;
+            }
+            $values[] = $value;
+            if (self::checked(preg_match('/^\S+\s+(\S.*)\z/u', $value, $afterScheme)) === 1) {
+                $values[] = $afterScheme[1];
+            }
+        }
+
+        // As `new URL(url).searchParams`: only an absolute URL has them, decoded.
+        if (self::checked(preg_match('/^[a-z][a-z0-9+.-]*+:[^?#]*+\?([^#]*+)/i', $url, $query)) === 1) {
+            foreach ($credentialKeys['query'] as $wanted) {
+                foreach (explode('&', $query[1]) as $pair) {
+                    [$key, $value] = [...explode('=', $pair, 2), ''];
+                    if (urldecode($key) === $wanted) {
+                        $values[] = urldecode($value);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * The query-string pairs of a URL, which may be relative or start with a `{{variable}}`.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function queryPairs(?string $url): array
+    {
+        $query = explode('#', explode('?', $url ?? '')[1] ?? '', 2)[0];
+        $pairs = [];
+        foreach (explode('&', $query) as $pair) {
+            if ($pair !== '') {
+                [$key, $value] = [...explode('=', $pair, 2), ''];
+                $pairs[] = [$key, $value];
+            }
+        }
+
+        return $pairs;
+    }
+
+    /** A `{{variable}}` reference with at most a scheme word before it: it holds no secret. */
+    private static function isReferenceOnly(string $value): bool
+    {
+        if (! str_contains($value, '{{')) {
+            return false;
+        }
+        $rest = (string) self::checked(preg_replace('/\{\{[^{}]*+\}\}/', '', $value));
+
+        return self::checked(preg_match('/^(?:[A-Za-z][A-Za-z0-9_-]*\s+)?\z/u', $rest)) === 1;
+    }
+
+    /** `$masked` with every `[redacted]` leaf that was a variable reference in `$original` put back. */
+    private static function keepReferences(mixed $original, mixed $masked): mixed
+    {
+        if (is_string($original) && is_string($masked)) {
+            return str_contains($masked, self::REDACTED) && self::isReferenceOnly($original) ? $original : $masked;
+        }
+        if (is_array($original) && is_array($masked)) {
+            foreach ($masked as $key => $value) {
+                $masked[$key] = self::keepReferences($original[$key] ?? null, $value);
+            }
+        }
+
+        return $masked;
+    }
+
+    /** `keepReferences` for a JSON body held as text. Masking swaps one string literal for another, so the
+     *  two texts' literals pair up in order, and putting a reference back leaves every other byte alone:
+     *  decoding and re-encoding would round an integer above 2^63. */
+    private static function keepBodyReferences(string $original, string $masked): string
+    {
+        if ($masked === $original || ! self::isJson($masked)) {
+            return $masked;
+        }
+        self::checked(preg_match_all(self::JSON_STRING_LITERAL_RE, $original, $before));
+        $index = 0;
+
+        return self::checked(preg_replace_callback(self::JSON_STRING_LITERAL_RE, function (array $match) use ($before, &$index): string {
+            $source = $before[0][$index++];
+            $wasReference = str_contains((string) self::decodeLiteral($match[0]), self::REDACTED)
+                && self::isReferenceOnly((string) self::decodeLiteral($source));
+
+            return $wasReference ? $source : $match[0];
+        }, $masked));
+    }
+
+    /** `$masked` URL with each query value that was only a `{{variable}}` reference put back. */
+    private static function keepUrlReferences(string $original, string $masked): string
+    {
+        [$originalHead, $originalQuery] = [...explode('?', $original, 2), null];
+        [$maskedHead, $maskedQuery] = [...explode('?', $masked, 2), null];
+        if ($originalQuery === null || $maskedQuery === null || $originalHead !== $maskedHead) {
+            return $masked;
+        }
+        $originalPairs = explode('&', $originalQuery);
+        $maskedPairs = explode('&', $maskedQuery);
+        if (count($originalPairs) !== count($maskedPairs)) {
+            return $masked;
+        }
+        foreach ($maskedPairs as $index => $pair) {
+            $eq = strpos($originalPairs[$index], '=');
+            if ($eq !== false && str_contains($pair, self::REDACTED) && self::isReferenceOnly(substr($originalPairs[$index], $eq + 1))) {
+                $maskedPairs[$index] = $originalPairs[$index];
+            }
+        }
+
+        return $maskedHead.'?'.implode('&', $maskedPairs);
     }
 
     /** @param  list<string>  $keys */
