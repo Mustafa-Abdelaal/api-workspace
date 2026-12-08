@@ -6,6 +6,8 @@ import { createParallax, resetParallax, startSceneLoop } from '@/lib/sceneLoop'
 import { DuelistRequestLog, DuelistScenery } from '@/components/auth/DuelistScenery'
 
 const STAR_COUNT = 190
+/** One star in this many twinkles; each animated star is a layer the browser composites every frame. */
+const TWINKLE_EVERY = 8
 const TUNNEL_STAR_COUNT = 260
 const CORNERS = ['tl', 'tr', 'bl', 'br'] as const
 // How far the scenery travels across the screen width (px). Only the scenery moves: the field
@@ -39,7 +41,8 @@ interface Comet {
 function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; width: number; height: number } | null {
   const parent = canvas.parentElement
   if (!parent) return null
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  // A soft star tunnel: drawing it above 1x costs up to four times the pixels for no visible gain.
+  const dpr = 1
   const width = parent.clientWidth
   const height = parent.clientHeight
   canvas.width = width * dpr
@@ -128,15 +131,16 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       cometTimeoutId = window.setTimeout(spawnComet, 6000 + Math.random() * 5000)
     }
 
-    function drawFrame() {
-      ctx.fillStyle = 'rgba(4,6,13,0.30)'
+    /** Draws the tunnel `steps` animation frames further on; the trail fades by as many frames. */
+    function drawFrame(steps = 1) {
+      ctx.fillStyle = `rgba(4,6,13,${1 - 0.7 ** steps})`
       ctx.fillRect(0, 0, width, height)
 
       // Eases toward 9× while the sign-in light swells, back to 1× otherwise.
-      speedFactor += ((warpRef.current ? 9 : 1) - speedFactor) * 0.08
+      speedFactor += ((warpRef.current ? 9 : 1) - speedFactor) * (1 - 0.92 ** steps)
       for (const star of tunnelStars) {
         let prevDist = star.dist
-        star.dist += star.speed * speedFactor
+        star.dist += star.speed * speedFactor * steps
         if (star.dist > maxDist) {
           star.dist = 0
           star.angle = Math.random() * Math.PI * 2
@@ -160,9 +164,9 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
         const comet = comets[i]
         const prevX = comet.x
         const prevY = comet.y
-        comet.x += comet.vx
-        comet.y += comet.vy
-        comet.age++
+        comet.x += comet.vx * steps
+        comet.y += comet.vy * steps
+        comet.age += steps
         ctx.strokeStyle = 'rgba(230,250,255,0.9)'
         ctx.lineWidth = 2.4
         ctx.beginPath()
@@ -184,8 +188,11 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       return
     }
 
+    // The tunnel redraws the whole stage, so it runs on every second frame and moves twice as far.
+    let drawn = false
     const stopLoop = startSceneLoop(() => {
-      drawFrame()
+      drawn = !drawn
+      if (drawn) drawFrame(2)
       parallax(layers, pointer.current)
     })
     cometTimeoutId = window.setTimeout(spawnComet, 3000 + Math.random() * 3000)
@@ -209,22 +216,23 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
         className="absolute inset-0 z-0 opacity-[0.14] [background-image:repeating-linear-gradient(60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(-60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(0deg,rgba(99,230,255,.35)_0_1px,transparent_1px_46px)]"
       />
 
-      {/* Nebula blobs — slow independent drift per blob. */}
+      {/* Nebula blobs — slow independent drift per blob. The gradient alone makes them soft: no
+          blur or blend mode on a layer that moves (DESIGN.md "Motion budget"). */}
       <div
         className={cn(
-          'fx-lite-blend absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.32),transparent_70%)]',
+          'absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.24),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-a_70s_ease-in-out_infinite_alternate]',
         )}
       />
       <div
         className={cn(
-          'fx-lite-blend absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(150,110,255,.26),transparent_70%)]',
+          'absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full [background:radial-gradient(circle,rgba(150,110,255,.2),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-b_85s_ease-in-out_infinite_alternate]',
         )}
       />
       <div
         className={cn(
-          'fx-lite-blend absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.18),transparent_70%)]',
+          'absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.14),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-a_95s_ease-in-out_infinite_alternate-reverse]',
         )}
       />
@@ -265,9 +273,12 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
               height: star.size,
               left: `${star.left}%`,
               top: `${star.top}%`,
-              opacity: prefersReducedMotion ? 0.6 : undefined,
-              animation: prefersReducedMotion ? undefined : `bolt-twinkle ${star.duration}s ease-in-out infinite`,
-              animationDelay: prefersReducedMotion ? undefined : `${star.delay}s`,
+              opacity: prefersReducedMotion || i % TWINKLE_EVERY ? 0.6 : undefined,
+              animation:
+                prefersReducedMotion || i % TWINKLE_EVERY
+                  ? undefined
+                  : `bolt-twinkle ${star.duration}s steps(5) infinite`,
+              animationDelay: prefersReducedMotion || i % TWINKLE_EVERY ? undefined : `${star.delay}s`,
             }}
           />
         ))}
@@ -285,7 +296,7 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       <div
         aria-hidden
         className={cn(
-          'fx-lite-blend absolute -top-[20%] left-[-60%] z-[2] h-[140%] w-[36%] rotate-[8deg] mix-blend-screen [background:linear-gradient(100deg,transparent,rgba(153,230,255,.14),transparent)]',
+          'absolute -top-[20%] left-[-60%] z-[2] h-[140%] w-[36%] rotate-[8deg] [background:linear-gradient(100deg,transparent,rgba(153,230,255,.11),transparent)]',
           !prefersReducedMotion && 'animate-[holo-sweep_13s_ease-in-out_infinite]',
         )}
       />

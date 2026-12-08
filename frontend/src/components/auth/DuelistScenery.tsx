@@ -46,7 +46,7 @@ function Planet({ motion }: SceneryProps) {
         <ellipse cx="170" cy="170" rx="150" ry="28" fill="none" stroke="rgba(99,230,255,.3)" strokeWidth="3" />
       </g>
       <g clipPath="url(#login-planet)">
-        <g className={cn(motion && 'animate-[scenery-bands_80s_linear_infinite]')}>
+        <g className={cn(motion && 'animate-[scenery-bands_80s_steps(240)_infinite]')}>
           {BANDS.map((band) => (
             <rect key={band.y} x={-40} y={band.y} width={760} height={14} fill={band.fill} transform={`skewX(${band.skew})`} />
           ))}
@@ -70,7 +70,7 @@ function Planet({ motion }: SceneryProps) {
 
 /** A black hole with its accretion disk flowing round it. */
 function BlackHole({ motion }: SceneryProps) {
-  const flow = cn(motion && 'animate-[scenery-flow_2.6s_linear_infinite]')
+  const flow = cn(motion && 'animate-[scenery-flow_2.6s_steps(26)_infinite]')
   return (
     <svg data-scenery="black-hole" viewBox="0 0 140 80" className="absolute left-[26%] top-[6%] w-[150px]">
       <defs>
@@ -82,12 +82,9 @@ function BlackHole({ motion }: SceneryProps) {
         <clipPath id="login-disk-front">
           <rect x="0" y="40" width="140" height="40" />
         </clipPath>
-        <filter id="login-disk-blur">
-          <feGaussianBlur stdDeviation="1.6" />
-        </filter>
       </defs>
-      <circle cx="70" cy="40" r="26" fill="none" stroke="rgba(232,196,104,.18)" strokeWidth="6" filter="url(#login-disk-blur)" />
-      <ellipse cx="70" cy="40" rx="58" ry="13" fill="none" stroke="url(#login-disk)" strokeWidth="5" strokeDasharray="20 8" filter="url(#login-disk-blur)" className={cn('fx-lite-filter', flow)} />
+      <circle cx="70" cy="40" r="26" fill="none" stroke="rgba(232,196,104,.18)" strokeWidth="6" />
+      <ellipse cx="70" cy="40" rx="58" ry="13" fill="none" stroke="url(#login-disk)" strokeWidth="5" strokeDasharray="20 8" className={flow} />
       <circle cx="70" cy="40" r="17.5" fill="none" stroke="#FCE7A8" strokeWidth="1.6" />
       <circle cx="70" cy="40" r="16" fill="#000" />
       <g clipPath="url(#login-disk-front)">
@@ -120,7 +117,7 @@ function Station({ motion }: SceneryProps) {
           stroke="rgba(99,230,255,.75)"
           strokeWidth="3"
           strokeDasharray="6 4"
-          className={cn(motion && 'animate-[scenery-torus_4s_linear_infinite]')}
+          className={cn(motion && 'animate-[scenery-torus_4s_steps(24)_infinite]')}
         />
         <circle cx="55" cy="25" r="6" fill="#2B3E66" stroke="#63E6FF" strokeWidth="1" />
         <circle cx="2" cy="25" r="1.6" fill="#FF4D4D" className={cn(motion && 'animate-[scenery-blink_1.4s_linear_infinite]')} />

@@ -30,7 +30,7 @@ const WOOD = '#8A5A2E'
 function Vulture({ className, size, motion }: { className: string; size: string; motion: boolean }) {
   return (
     <div className={cn('absolute', className)}>
-      <svg viewBox="0 0 24 8" className={cn(size, motion && 'animate-[scenery-flap_1.4s_ease-in-out_infinite]')} fill="none" stroke="#3A2313" strokeWidth="1.5">
+      <svg viewBox="0 0 24 8" className={cn(size, motion && 'animate-[scenery-flap_1.4s_steps(4)_infinite]')} fill="none" stroke="#3A2313" strokeWidth="1.5">
         <path d="M1 6 Q6 0 12 5 Q18 0 23 6" />
       </svg>
     </div>
@@ -70,7 +70,7 @@ function Windmill({ motion }: LayerProps) {
       <path d="M22 120 L30 40 M42 120 L34 40 M24 100 L40 80 M40 100 L24 80 M26 76 L38 58 M38 76 L26 58" strokeWidth="1.6" />
       <rect x="27" y="37" width="10" height="3" fill={BROWN} />
       <path d="M32 30 L56 30 M50 24 L60 26 L60 34 L50 36 Z" strokeWidth="1.6" fill={WOOD} />
-      <g className={cn('origin-center [transform-box:fill-box]', motion && 'animate-[spin-slow_7s_linear_infinite]')}>
+      <g className={cn('origin-center [transform-box:fill-box]', motion && 'animate-[spin-slow_7s_steps(42)_infinite]')}>
         <circle cx="32" cy="30" r="19" strokeWidth="1" />
         {Array.from({ length: 12 }, (_, i) => (
           <rect key={i} x="30.8" y="11" width="2.4" height="17" fill={WOOD} stroke="none" transform={`rotate(${i * 30} 32 30)`} />
@@ -245,7 +245,7 @@ function DustDevil({ motion }: LayerProps) {
             cy={8 + i * 7.5}
             rx={19 - i * 1.9}
             ry={3 - i * 0.15}
-            className={cn('animate-[scenery-swirl_420ms_ease-in-out_infinite_alternate]', delay)}
+            className={cn('animate-[scenery-swirl_420ms_steps(3)_infinite_alternate]', delay)}
           />
         ))}
       </svg>
@@ -310,9 +310,9 @@ function Skull() {
 }
 
 const SMOKE_PUFFS = [
-  'animate-[scenery-smoke_3s_ease-out_infinite]',
-  'animate-[scenery-smoke_3s_ease-out_1s_infinite]',
-  'animate-[scenery-smoke_3s_ease-out_2s_infinite]',
+  'animate-[scenery-smoke_3s_steps(18)_infinite]',
+  'animate-[scenery-smoke_3s_steps(18)_1s_infinite]',
+  'animate-[scenery-smoke_3s_steps(18)_2s_infinite]',
 ]
 
 /** A campfire, lit only at night: flames, a glow and rising smoke. Feet at duneTop(near, 0.87) − 8. */
@@ -326,7 +326,7 @@ function Campfire({ motion, isDay }: DayLayerProps) {
             data-scenery="campfire-glow"
             className={cn(
               'absolute -left-[50px] -top-[40px] h-[140px] w-[140px] rounded-full opacity-70 [background:radial-gradient(circle,rgba(255,170,60,.55),rgba(255,120,40,0)_65%)]',
-              motion && 'animate-[scenery-glow_1.3s_ease-in-out_infinite_alternate]',
+              motion && 'animate-[scenery-glow_1.3s_steps(2)_infinite_alternate]',
             )}
           />
           {motion &&
@@ -341,12 +341,12 @@ function Campfire({ motion, isDay }: DayLayerProps) {
             <path
               d="M20 34 C10 28 14 18 20 6 C26 18 30 28 20 34 Z"
               fill="#FB923C"
-              className={cn('origin-bottom [transform-box:fill-box]', motion && 'animate-[scenery-flicker_0.7s_ease-in-out_infinite]')}
+              className={cn('origin-bottom [transform-box:fill-box]', motion && 'animate-[scenery-flicker_0.7s_steps(2)_infinite]')}
             />
             <path
               d="M20 34 C14 30 16 24 20 15 C24 24 26 30 20 34 Z"
               fill="#FDE68A"
-              className={cn('origin-bottom [transform-box:fill-box]', motion && 'animate-[scenery-flicker_0.9s_ease-in-out_infinite_reverse]')}
+              className={cn('origin-bottom [transform-box:fill-box]', motion && 'animate-[scenery-flicker_0.9s_steps(2)_infinite_reverse]')}
             />
           </>
         )}

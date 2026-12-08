@@ -17,6 +17,23 @@ import type { Level } from './registry'
 export type { EffectKind } from './kinds'
 
 export const MAX_PARTICLES = 520
+/** The canvas covers the window, so each extra step of pixel density is paid on every frame. */
+const MAX_CANVAS_SCALE = 1.25
+
+/**
+ * The glow without `shadowBlur`, which blurs on the CPU for every shape on every frame: the same
+ * path drawn once wide and faint, under the shape itself.
+ */
+function glowStroke(ctx: CanvasRenderingContext2D, colour: string, width: number): void {
+  const alpha = ctx.globalAlpha
+  const lineWidth = ctx.lineWidth
+  ctx.globalAlpha = alpha * 0.28
+  ctx.strokeStyle = colour
+  ctx.lineWidth = width
+  ctx.stroke()
+  ctx.globalAlpha = alpha
+  ctx.lineWidth = lineWidth
+}
 
 /** A puff's radius grows from its spawned `size` (3) to 10 over its life. */
 const PUFF_GROWTH = 7
@@ -130,8 +147,13 @@ function drawText(ctx: CanvasRenderingContext2D, particle: Particle, x: number, 
     ctx.lineWidth = 3
     ctx.strokeText(particle.text, x, y)
   } else if (particle.glow) {
-    ctx.shadowBlur = 8
-    ctx.shadowColor = particle.glow
+    ctx.save()
+    ctx.globalAlpha *= 0.35
+    ctx.strokeStyle = particle.glow
+    ctx.lineWidth = 5
+    ctx.lineJoin = 'round'
+    ctx.strokeText(particle.text, x, y)
+    ctx.restore()
   }
   ctx.fillStyle = particle.colour
   ctx.fillText(particle.text, x, y)
@@ -147,8 +169,6 @@ function drawRing(ctx: CanvasRenderingContext2D, particle: Particle, x: number, 
   ctx.lineCap = 'round'
   ctx.beginPath()
   if (particle.glow) {
-    ctx.shadowBlur = 10
-    ctx.shadowColor = particle.colour
     if (particle.round) {
       ctx.arc(x, y, radius, 0, Math.PI * 2)
     } else {
@@ -164,6 +184,7 @@ function drawRing(ctx: CanvasRenderingContext2D, particle: Particle, x: number, 
     // A gap of about 40 degrees: the arc covers 1.78 π.
     ctx.ellipse(x, y, radius, radius * 0.93, particle.angle, start, start + Math.PI * 1.78)
   }
+  if (particle.glow) glowStroke(ctx, particle.colour, ctx.lineWidth + 6)
   ctx.stroke()
 }
 
@@ -175,8 +196,6 @@ function drawFrame(ctx: CanvasRenderingContext2D, particle: Particle, x: number,
   ctx.strokeStyle = particle.colour
   ctx.lineWidth = Math.max(0.8, (particle.lw ?? 2) * (1 - progress * 0.5))
   if (particle.glow) {
-    ctx.shadowBlur = 10
-    ctx.shadowColor = particle.colour
     const k = Math.min(7, w / 4, h / 4)
     ctx.beginPath()
     ctx.moveTo(x - w / 2 + k, y - h / 2)
@@ -186,6 +205,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, particle: Particle, x: number,
     ctx.lineTo(x - w / 2, y + h / 2)
     ctx.lineTo(x - w / 2, y - h / 2 + k)
     ctx.closePath()
+    glowStroke(ctx, particle.colour, ctx.lineWidth + 6)
     ctx.stroke()
     return
   }
@@ -216,16 +236,13 @@ function drawBrackets(ctx: CanvasRenderingContext2D, particle: Particle, x: numb
   ctx.strokeStyle = particle.colour
   ctx.lineWidth = particle.lw ?? 2
   ctx.lineCap = 'square'
-  if (particle.glow) {
-    ctx.shadowBlur = 8
-    ctx.shadowColor = particle.colour
-  }
   ctx.beginPath()
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     ctx.moveTo(x + sx * hw, y + sy * (hh - arm))
     ctx.lineTo(x + sx * hw, y + sy * hh)
     ctx.lineTo(x + sx * (hw - arm), y + sy * hh)
   }
+  if (particle.glow) glowStroke(ctx, particle.colour, ctx.lineWidth + 5)
   ctx.stroke()
 }
 
@@ -259,17 +276,13 @@ function drawSlash(ctx: CanvasRenderingContext2D, particle: Particle, t: number)
     right.push([q.x + (ty / tl) * half, q.y - (tx / tl) * half])
   }
   ctx.fillStyle = particle.colour
-  if (particle.glow) {
-    ctx.shadowBlur = 12
-    ctx.shadowColor = particle.colour
-  }
   ctx.beginPath()
   left.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
   for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1])
   ctx.closePath()
+  if (particle.glow) glowStroke(ctx, particle.colour, 8)
   ctx.fill()
   if (particle.glow && particle.size >= 1.2) {
-    ctx.shadowBlur = 0
     ctx.globalAlpha *= 0.8
     ctx.strokeStyle = '#ffffff'
     ctx.lineWidth = 1
@@ -402,8 +415,6 @@ function draw(): void {
       alpha = Math.min(alpha, PROTECTED_ALPHA)
     }
     ctx.globalAlpha = alpha
-    // Shards, sparks and the HUD lettering opt into their own glow; nothing else carries one.
-    ctx.shadowBlur = 0
     switch (shape) {
       case 'puff':
         ctx.fillStyle = colour
@@ -422,25 +433,23 @@ function draw(): void {
         break
       case 'shard':
         ctx.fillStyle = colour
-        ctx.shadowBlur = 6
-        ctx.shadowColor = colour
         ctx.beginPath()
         ctx.moveTo(x + cos * size, y + sin * size)
         ctx.lineTo(x - cos * size * 0.5 - sin * size * 0.5, y - sin * size * 0.5 + cos * size * 0.5)
         ctx.lineTo(x - cos * size * 0.5 + sin * size * 0.5, y - sin * size * 0.5 - cos * size * 0.5)
         ctx.closePath()
+        glowStroke(ctx, colour, 4)
         ctx.fill()
         break
       case 'spark':
         ctx.fillStyle = colour
         ctx.strokeStyle = colour
-        ctx.shadowBlur = 6
-        ctx.shadowColor = colour
         ctx.lineWidth = 1
         ctx.lineCap = 'round'
         ctx.beginPath()
         ctx.moveTo(x - Math.cos(heading) * size * 4, y - Math.sin(heading) * size * 4)
         ctx.lineTo(x, y)
+        glowStroke(ctx, colour, 5)
         ctx.stroke()
         ctx.beginPath()
         ctx.arc(x, y, size, 0, Math.PI * 2)
@@ -560,9 +569,15 @@ function runBoostActions(actions: BoostActions): void {
 /** Adds one effect at viewport point (x, y), mounting the canvas and the loop only if needed. */
 export function start(kind: EffectKind, x: number, y: number, params: StartParams = {}): void {
   const element = ensureCanvas()
-  const dpr = window.devicePixelRatio || 1
-  element.width = Math.round(window.innerWidth * dpr)
-  element.height = Math.round(window.innerHeight * dpr)
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SCALE)
+  const width = Math.round(window.innerWidth * dpr)
+  const height = Math.round(window.innerHeight * dpr)
+  // Setting a canvas size reallocates the whole window-sized buffer, and typing starts an effect
+  // per key: resize only when the window really changed.
+  if (element.width !== width || element.height !== height) {
+    element.width = width
+    element.height = height
+  }
   if (context) context.setTransform(dpr, 0, 0, dpr, 0, 0)
   const world = currentWorld()
   const level = params.level ?? 'subtle'
@@ -652,9 +667,9 @@ const SCREEN_SHAKES: Record<number, string> = {
   12: '[--shake-amp:12px] animate-[screen-shake_0.4s_linear_both]',
   16: '[--shake-amp:16px] animate-[screen-shake_0.4s_linear_both]',
 }
-const IMPACT_INVERT = 'animate-[impact-invert_0.08s_linear_both]'
-// `sakuga-chroma` is the hook for Firefox's lighter overlay path in index.css (no whole-app filter).
-const CHROMA_SPLIT = 'sakuga-chroma animate-[chroma-split_0.24s_linear_both]'
+// Both are fixed overlays drawn by index.css on the app root: no filter over the whole app.
+const IMPACT_FLASH = 'sakuga-impact'
+const CHROMA_SPLIT = 'sakuga-chroma'
 const POPS = {
   'pop-in': 'animate-[pop-in_0.18s_ease-out_both]',
   'pop-out': 'animate-[pop-out_0.18s_ease-in_both]',
@@ -706,13 +721,13 @@ export function shakeScreen(amp: number): void {
   pulse(root, SCREEN_SHAKES[nearest], 420)
 }
 
-/** One colour inversion held 80 ms, at most once per 1200 ms and inside the flash budget. */
+/** One white flash held 80 ms, at most once per 1200 ms and inside the flash budget. */
 export function impactFrame(): void {
   const root = appRoot()
   const now = performance.now()
   if (!root || now - lastImpact < IMPACT_GAP || !flashEvent()) return
   lastImpact = now
-  pulse(root, IMPACT_INVERT, 100)
+  pulse(root, IMPACT_FLASH, 100)
 }
 
 /** Red and cyan edges for 240 ms (Duelist), inside the flash budget; offsets stay within 6 px. */

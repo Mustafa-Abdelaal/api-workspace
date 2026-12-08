@@ -30,7 +30,7 @@ describe('SharinganEye', () => {
   it('puts the red colour blend over everything and the vignette under the card', () => {
     render(<SharinganEye on motion />)
     const tint = screen.getByTestId('sharingan-tint').className
-    expect(tint).toContain('mix-blend-color')
+    expect(tint).toContain('bg-[rgba(190,18,30,.28)]')
     expect(tint).toContain('z-[10]')
     expect(screen.getByTestId('sharingan-vignette').className).toContain('z-[3]')
   })

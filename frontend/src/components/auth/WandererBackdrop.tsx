@@ -31,17 +31,22 @@ interface SandGrain {
   opacity: number
 }
 
+/**
+ * The sky and the sand are soft, so they are drawn at half the stage's size and stretched: a
+ * quarter of the pixels to fill on every redraw.
+ */
+const CANVAS_SCALE = 0.5
+
 function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; width: number; height: number } | null {
   const parent = canvas.parentElement
   if (!parent) return null
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const width = parent.clientWidth
   const height = parent.clientHeight
-  canvas.width = width * dpr
-  canvas.height = height * dpr
+  canvas.width = width * CANVAS_SCALE
+  canvas.height = height * CANVAS_SCALE
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
-  ctx.scale(dpr, dpr)
+  ctx.scale(CANVAS_SCALE, CANVAS_SCALE)
   return { ctx, width, height }
 }
 
@@ -110,17 +115,17 @@ export function WandererBackdrop() {
       opacity: 0.1 + Math.random() * 0.36,
     }))
 
-    function drawFrame() {
+    function drawFrame(steps = 1) {
       const at = pointer.current
       ctx.clearRect(0, 0, width, height)
       for (const grain of grains) {
-        grain.x += grain.speed
+        grain.x += grain.speed * steps
         if (at) {
           const dx = grain.x - (at.x - origin.left)
           const dy = grain.y - (at.y - origin.top)
           const dist = Math.hypot(dx, dy)
           if (dist < GUST_RADIUS && dist > 0.1) {
-            const push = (1 - dist / GUST_RADIUS) * GUST_STRENGTH
+            const push = (1 - dist / GUST_RADIUS) * GUST_STRENGTH * steps
             grain.x += (dx / dist) * push
             grain.y += (dy / dist) * push
           }
@@ -144,8 +149,10 @@ export function WandererBackdrop() {
       drawFrame() // one still frame
       return
     }
+    // The sandstorm redraws the whole stage, so it runs on every third frame and blows three times as far.
+    let frame = 0
     const stopLoop = startSceneLoop(() => {
-      drawFrame()
+      if (frame++ % 3 === 0) drawFrame(3)
       parallax(layers, pointer.current)
     })
     return () => {

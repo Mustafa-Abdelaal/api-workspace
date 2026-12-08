@@ -17,32 +17,16 @@ const STYLE_ID = 'fun-mode-styles'
 const HTML_CLASS = 'fun-mode'
 
 const FUN_MODE_CSS = `
-@keyframes fun-mode-drift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-@keyframes fun-mode-glow-cycle {
-  0%   { box-shadow: 0 0 20px 3px rgba(255,46,196,.55), 0 0 46px 10px rgba(255,46,196,.22); }
-  16%  { box-shadow: 0 0 20px 3px rgba(124,77,255,.55), 0 0 46px 10px rgba(124,77,255,.22); }
-  33%  { box-shadow: 0 0 20px 3px rgba(0,229,255,.55),  0 0 46px 10px rgba(0,229,255,.22); }
-  50%  { box-shadow: 0 0 20px 3px rgba(57,255,136,.55), 0 0 46px 10px rgba(57,255,136,.22); }
-  66%  { box-shadow: 0 0 20px 3px rgba(255,230,0,.55),  0 0 46px 10px rgba(255,230,0,.22); }
-  83%  { box-shadow: 0 0 20px 3px rgba(255,138,0,.55),  0 0 46px 10px rgba(255,138,0,.22); }
-  100% { box-shadow: 0 0 20px 3px rgba(255,46,196,.55), 0 0 46px 10px rgba(255,46,196,.22); }
-}
-@keyframes fun-mode-ambient-drift {
-  0%   { transform: translate3d(0,0,0) scale(1); }
-  50%  { transform: translate3d(2%,-1.5%,0) scale(1.06); }
-  100% { transform: translate3d(0,0,0) scale(1); }
+@keyframes fun-mode-flow {
+  to { transform: translateX(-50%); }
 }
 @keyframes fun-mode-modal-burst {
-  0%   { opacity: 0;   transform: scale(.82); filter: blur(10px); }
-  55%  { opacity: .6;  transform: scale(1.06); filter: blur(0); }
-  100% { opacity: .5;  transform: scale(1);   filter: blur(0); }
+  0%   { opacity: 0;   transform: scale(.82); }
+  55%  { opacity: .6;  transform: scale(1.06); }
+  100% { opacity: .5;  transform: scale(1); }
 }
-@keyframes fun-mode-progress-shimmer {
-  to { background-position: 200% 0; }
+@keyframes fun-mode-loading {
+  50% { opacity: .2; }
 }
 
 .${HTML_CLASS} {
@@ -63,7 +47,23 @@ const FUN_MODE_CSS = `
     radial-gradient(34rem 26rem at 92% 15%, rgba(0,229,255,.12), transparent 60%),
     radial-gradient(40rem 30rem at 20% 95%, rgba(124,77,255,.12), transparent 60%),
     radial-gradient(36rem 28rem at 85% 90%, rgba(57,255,136,.1), transparent 60%);
-  animation: fun-mode-ambient-drift 22s ease-in-out infinite;
+}
+
+/* The one thing that keeps moving: a rainbow strip along the top, slid by transform. Everything
+   else in this theme holds still, because a moving gradient or glow on every control is redrawn
+   on every frame (DESIGN.md "Motion budget"). */
+.${HTML_CLASS} body::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147482000;
+  width: 200%;
+  height: 4px;
+  pointer-events: none;
+  background: var(--fun-gradient);
+  background-size: 50% 100%;
+  animation: fun-mode-flow 6s linear infinite;
 }
 
 /*
@@ -80,7 +80,7 @@ const FUN_MODE_CSS = `
 .${HTML_CLASS} [data-slot="select-trigger"],
 .${HTML_CLASS} .border:not([data-slot$="-content"]) {
   position: relative;
-  transition: box-shadow .3s ease, filter .3s ease, transform .15s ease;
+  transition: transform .15s ease;
 }
 
 /*
@@ -104,8 +104,6 @@ const FUN_MODE_CSS = `
   border-radius: inherit;
   padding: 1.5px;
   background: var(--fun-gradient);
-  background-size: 300% 300%;
-  animation: fun-mode-drift 16s linear infinite;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
@@ -115,15 +113,13 @@ const FUN_MODE_CSS = `
 
 /*
  * Soft ambient glow behind panels/cards/sidebars — generic bordered+rounded containers only.
- * Deliberately excludes [data-slot$="-content"]: animating box-shadow directly on those via
- * the animation shorthand overwrites the animation Base UI itself uses to detect when its
- * own open/close transition has finished, which left dialogs stuck open and unclosable.
+ * Excludes [data-slot$="-content"] like the blocks above: popups keep their own shadow.
  */
 .${HTML_CLASS} .border.rounded-md:not([data-slot$="-content"]),
 .${HTML_CLASS} .border.rounded-lg:not([data-slot$="-content"]),
 .${HTML_CLASS} .border.rounded-xl:not([data-slot$="-content"]),
 .${HTML_CLASS} .border.rounded-2xl:not([data-slot$="-content"]) {
-  animation: fun-mode-glow-cycle 18s linear infinite;
+  box-shadow: 0 0 14px 1px rgba(124,77,255,.35);
 }
 
 /* Buttons — glowing hover bloom */
@@ -137,12 +133,12 @@ const FUN_MODE_CSS = `
   transform: translateY(0);
 }
 
-/* Inputs — animated focus ring instead of a static border (inputs/textareas own no close-animation logic, safe) */
+/* Inputs — a neon focus glow instead of a static border */
 .${HTML_CLASS} [data-slot="input"]:focus-visible,
 .${HTML_CLASS} [data-slot="textarea"]:focus-visible,
 .${HTML_CLASS} [data-slot="select-trigger"]:focus-visible {
   outline: none;
-  animation: fun-mode-glow-cycle 10s linear infinite;
+  box-shadow: 0 0 0 2px #00e5ff, 0 0 16px 3px rgba(255,46,196,.55);
 }
 .${HTML_CLASS} input,
 .${HTML_CLASS} textarea,
@@ -154,7 +150,6 @@ const FUN_MODE_CSS = `
 .${HTML_CLASS} *:focus-visible:not([data-slot$="-content"]) {
   outline: 2px solid #00e5ff;
   outline-offset: 2px;
-  animation: fun-mode-glow-cycle 10s linear infinite;
 }
 
 /* Dialogs/popovers/menus — dramatic glow burst behind the entrance, purely a pseudo layer, never touches the real node */
@@ -168,10 +163,8 @@ const FUN_MODE_CSS = `
   inset: -18px;
   z-index: -1;
   border-radius: inherit;
-  background: var(--fun-gradient);
-  background-size: 300% 300%;
-  filter: blur(22px);
-  animation: fun-mode-drift 14s linear infinite, fun-mode-modal-burst .5s cubic-bezier(.2,1.4,.4,1) both;
+  background: radial-gradient(closest-side, rgba(124,77,255,.9), rgba(0,229,255,.55) 70%, transparent);
+  animation: fun-mode-modal-burst .5s cubic-bezier(.2,1.4,.4,1) both;
   pointer-events: none;
 }
 
@@ -187,8 +180,6 @@ const FUN_MODE_CSS = `
   border-radius: inherit;
   padding: 1.5px;
   background: var(--fun-gradient);
-  background-size: 300% 300%;
-  animation: fun-mode-drift 12s linear infinite;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
@@ -197,22 +188,17 @@ const FUN_MODE_CSS = `
 .${HTML_CLASS} [data-sonner-toast]::after {
   content: '';
   position: absolute;
-  inset: -10px;
+  inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--fun-gradient);
-  background-size: 300% 300%;
-  filter: blur(16px);
-  opacity: .45;
-  animation: fun-mode-drift 12s linear infinite;
+  box-shadow: 0 0 18px 4px rgba(124,77,255,.5);
   pointer-events: none;
 }
 
-/* Loaders — RGB shimmer instead of a plain pulse */
+/* Loaders — a rainbow pulse instead of a plain one */
 .${HTML_CLASS} [role="status"][aria-label="Loading"] {
   background: linear-gradient(90deg, #ff2ec4, #7c4dff, #00e5ff, #39ff88, #ffe600, #ff8a00, #ff2ec4);
-  background-size: 200% 100%;
-  animation: fun-mode-progress-shimmer 3.5s linear infinite;
+  animation: fun-mode-loading 1.4s ease-in-out infinite;
   opacity: .5;
 }
 
@@ -230,35 +216,6 @@ const FUN_MODE_CSS = `
 .${HTML_CLASS} ::selection {
   background-color: #ff2ec4;
   color: #fff;
-}
-
-/* Firefox only (-moz-appearance parses nowhere else): it repaints an animated box-shadow and a
-   blurred pseudo layer on the main thread every frame, and this theme runs both on every
-   bordered panel. Panels keep their neon ring but drop the cycling glow; the dialog and toast
-   halos keep their drift without the blur filter and its entrance keyframes. */
-@supports (-moz-appearance: none) {
-  .${HTML_CLASS} .border.rounded-md:not([data-slot$="-content"]),
-  .${HTML_CLASS} .border.rounded-lg:not([data-slot$="-content"]),
-  .${HTML_CLASS} .border.rounded-xl:not([data-slot$="-content"]),
-  .${HTML_CLASS} .border.rounded-2xl:not([data-slot$="-content"]),
-  .${HTML_CLASS} [data-slot="input"]:focus-visible,
-  .${HTML_CLASS} [data-slot="textarea"]:focus-visible,
-  .${HTML_CLASS} [data-slot="select-trigger"]:focus-visible,
-  .${HTML_CLASS} *:focus-visible:not([data-slot$="-content"]) {
-    animation: none;
-  }
-  .${HTML_CLASS} [data-slot="dialog-content"][data-open]::after,
-  .${HTML_CLASS} [data-slot="popover-content"][data-open]::after,
-  .${HTML_CLASS} [data-slot="dropdown-menu-content"][data-open]::after,
-  .${HTML_CLASS} [data-slot="select-content"][data-open]::after,
-  .${HTML_CLASS} [data-slot="context-menu-content"][data-open]::after {
-    filter: none;
-    animation: fun-mode-drift 14s linear infinite;
-    opacity: .5;
-  }
-  .${HTML_CLASS} [data-sonner-toast]::after {
-    filter: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

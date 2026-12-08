@@ -328,8 +328,9 @@
 }
 /* SAKUGA-FX-2 (docs/plans/SAKUGA-FX-2.md 4.2) — the anime effects' whole-window and element
    animations, toggled as Tailwind classes by lib/sakuga/engine.ts. `screen-shake` reads its
-   amplitude from `--shake-amp`; `impact-invert` is one inversion held 80 ms; `chroma-split`
-   keeps its red and cyan offsets within 6 px. The pops use transform and opacity only. */
+   amplitude from `--shake-amp`; `.sakuga-impact` is one white flash held 80 ms; `.sakuga-chroma`
+   is a red and cyan overlay on the window's side edges, 6 px wide. The pops use transform and
+   opacity only. */
 @keyframes screen-shake {
   0%, 100% { transform: translate(0, 0); }
   12% { transform: translate(calc(var(--shake-amp) * -1), calc(var(--shake-amp) * 0.4)); }
@@ -338,16 +339,36 @@
   66% { transform: translate(calc(var(--shake-amp) * 0.5), calc(var(--shake-amp) * -0.2)); }
   84% { transform: translate(calc(var(--shake-amp) * -0.25), 0); }
 }
-@keyframes impact-invert {
-  0%, 99% { filter: invert(1) contrast(1.4); }
-  100% { filter: none; }
+/* The impact frame and the chromatic split are overlays on the app root (see `.sakuga-impact` and
+   `.sakuga-chroma` below), never a `filter` on the app itself: that redraws every pixel. */
+@keyframes impact-flash {
+  0% { opacity: 0.8; }
+  100% { opacity: 0.55; }
 }
-@keyframes chroma-split {
-  0% { filter: drop-shadow(5px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(-5px 0 0 rgba(0, 229, 255, 0.75)); }
-  25% { filter: drop-shadow(-4px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(4px 0 0 rgba(0, 229, 255, 0.75)); }
-  50% { filter: drop-shadow(6px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(-3px 0 0 rgba(0, 229, 255, 0.75)); }
-  75% { filter: drop-shadow(-2px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(2px 0 0 rgba(0, 229, 255, 0.75)); }
-  100% { filter: none; }
+.sakuga-impact::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background: #fff;
+  animation: impact-flash 0.08s linear both;
+}
+.sakuga-chroma::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  box-shadow: inset 6px 0 0 rgba(255, 0, 90, 0.75), inset -6px 0 0 rgba(0, 229, 255, 0.75);
+  animation: chroma-edge 0.24s linear both;
+}
+@keyframes chroma-edge {
+  0% { transform: translateX(3px); opacity: 1; }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); opacity: 0.7; }
+  100% { transform: translateX(0); opacity: 0; }
 }
 @keyframes pop-in {
   from { opacity: 0; transform: scale(0.85); }
@@ -536,44 +557,3 @@
   mix-blend-mode: normal;
 }
 
-/* UX-firefox-effects-performance: the lighter path for Firefox. `-moz-appearance` parses only in
-   Firefox, so Chrome and Safari never read this block and keep their look. Firefox re-runs a
-   blur, a blend or an SVG filter on the main thread whenever anything under or inside it moves,
-   so each marker class below sits on an element that animates (or sits over something that
-   does) and drops that one expensive property. DESIGN.md "Motion budget" holds the rule. */
-@supports (-moz-appearance: none) {
-  .fx-lite-blend {
-    filter: none !important;
-    mix-blend-mode: normal !important;
-  }
-  .fx-lite-backdrop {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .fx-lite-filter {
-    filter: none !important;
-  }
-
-  /* The chromatic split on the whole app is two animated drop-shadow filters over every pixel.
-     Firefox gets two coloured edge lines on a fixed overlay that move by transform and fade by
-     opacity instead; the app root's own keyframes only hold its opacity. */
-  @keyframes chroma-split {
-    0%, 100% { opacity: 1; }
-  }
-  .sakuga-chroma::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 2147483000;
-    pointer-events: none;
-    box-shadow: inset 4px 0 0 rgba(255, 0, 90, 0.7), inset -4px 0 0 rgba(0, 229, 255, 0.7);
-    animation: chroma-edge 0.24s linear both;
-  }
-}
-@keyframes chroma-edge {
-  0% { transform: translateX(2px); opacity: 1; }
-  25% { transform: translateX(-2px); }
-  50% { transform: translateX(2px); }
-  75% { transform: translateX(-1px); opacity: 0.7; }
-  100% { transform: translateX(0); opacity: 0; }
-}

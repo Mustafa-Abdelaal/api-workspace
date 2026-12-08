@@ -907,7 +907,7 @@ export function WorkspacePage() {
         {sidebarOverlay && sidebarDrawerOpen && !fullScreen && (
           <>
             <div
-              className="absolute inset-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
+              className="absolute inset-0 z-40 bg-black/25"
               aria-hidden
               onClick={closeSidebarDrawer}
             />

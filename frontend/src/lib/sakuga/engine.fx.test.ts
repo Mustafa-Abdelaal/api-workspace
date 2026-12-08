@@ -264,10 +264,8 @@ describe('sakuga engine: Bold-and-up shapes, budget and time', () => {
       const app = shell()
 
       impactFrame()
-      expect(app.className).toContain('impact-invert')
+      expect(app.className).toContain('sakuga-impact')
       chromaSplit()
-      expect(app.className).toContain('chroma-split')
-      // The hook index.css uses to swap the whole-app filter for a light overlay in Firefox.
       expect(app.className).toContain('sakuga-chroma')
 
       vi.advanceTimersByTime(500)
@@ -291,7 +289,7 @@ describe('sakuga engine: Bold-and-up shapes, budget and time', () => {
 
       clock.mockReturnValue(21_300)
       impactFrame()
-      expect(app.className).toContain('impact-invert')
+      expect(app.className).toContain('sakuga-impact')
     })
 
     it('does nothing to a missing shell, and a pop is a class on its element', () => {

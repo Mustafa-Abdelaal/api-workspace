@@ -224,7 +224,7 @@ An environment row with an empty value is left out of the environment scope when
 - The shell enforces a minimum center-content width — `MIN_CENTER_WIDTH = 400` (`lib/workspaceShellLayout.ts`) — so the request bar (URL input + Send) is never squeezed under a side panel.
 - `computeShellCollapse({ windowWidth, sidebarWidth, variablesPanelWidth, variablesPanelOpen })` (pure, unit-tested) decides whether the **sidebar** switches from a flex sibling to an overlay/drawer. It always reserves the open Variables panel's width.
 - **Only the sidebar gets an overlay form.** The Variables panel stays a flex sibling: an open overlay doesn't free space (the flex-1 request row stretches underneath it — `frontend/CLAUDE.md`, UI-07). The sidebar overlay works because it defaults to closed.
-- **Sidebar drawer form** (`sidebarOverlay` true): `absolute` drawer over a `bg-black/10 backdrop-blur-xs` backdrop (same language as `DialogOverlay`), dismissed by backdrop click or Escape; a slim edge tab (`aria-label="Open sidebar"`) reopens it. Inline and drawer forms reuse the same `sidebarBody` JSX in `WorkspacePage.tsx` — never duplicate panel content.
+- **Sidebar drawer form** (`sidebarOverlay` true): `absolute` drawer over a `bg-black/25` backdrop (same language as `DialogOverlay`), dismissed by backdrop click or Escape; a slim edge tab (`aria-label="Open sidebar"`) reopens it. Inline and drawer forms reuse the same `sidebarBody` JSX in `WorkspacePage.tsx` — never duplicate panel content.
 - Any new flex-sibling panel of the center column routes through `computeShellCollapse` (or an analogous check) rather than assuming its width fits.
 
 ---

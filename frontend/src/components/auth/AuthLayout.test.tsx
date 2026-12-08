@@ -48,6 +48,19 @@ describe('AuthLayout', () => {
     expect(screen.queryByTestId('wanderer-backdrop')).not.toBeInTheDocument()
   })
 
+  // Two utilities glued into one token generate no CSS at all, and nothing else notices.
+  it('gives the Duelist card its panel background and cut corners as separate classes', () => {
+    useUIStore.setState({ theme: 'dark' })
+    render(
+      <AuthLayout>
+        <div>form content</div>
+      </AuthLayout>,
+    )
+    const classes = [...screen.getByTestId('auth-card').classList]
+    expect(classes).toContain('bg-[var(--d-panel)]')
+    expect(classes.some((name) => name.startsWith('[clip-path:polygon('))).toBe(true)
+  })
+
   it('renders the Wanderer backdrop in light theme', () => {
     useUIStore.setState({ theme: 'light' })
     render(

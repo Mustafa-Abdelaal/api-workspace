@@ -69,7 +69,7 @@ describe('WorkspacePage — narrow-window sidebar drawer', () => {
       await screen.findByRole('complementary', { name: 'Sidebar' })
 
       // The backdrop is the aria-hidden overlay behind the drawer.
-      const backdrop = container.querySelector('[aria-hidden="true"][class*="bg-black/10"]')
+      const backdrop = container.querySelector('[aria-hidden="true"][class*="bg-black/25"]')
       expect(backdrop).not.toBeNull()
       fireEvent.click(backdrop!)
       await waitFor(() =>

@@ -81,7 +81,6 @@ export function TumbleweedSprite({ weed, motion, onGone }: { weed: Tumbleweed; m
           height={weed.size}
           fill="none"
           strokeLinecap="round"
-          className="drop-shadow-[0_6px_4px_rgba(80,40,10,.25)]"
         >
           {weed.strands.map((strand) => (
             <path key={strand.d} d={strand.d} stroke={strand.colour} strokeWidth={strand.width} />

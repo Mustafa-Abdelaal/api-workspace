@@ -97,7 +97,7 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
         aria-hidden
         data-testid="sharingan-tint"
         className={cn(
-          'pointer-events-none absolute inset-0 z-[10] bg-[rgba(190,18,30,.34)] mix-blend-color',
+          'pointer-events-none absolute inset-0 z-[10] bg-[rgba(190,18,30,.28)]',
           motion && (closing ? 'animate-[eye-fade-out_0.5s_ease-in_forwards]' : 'animate-[eye-fade-in_0.7s_ease-out_both]'),
         )}
       />
@@ -124,10 +124,6 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
                 <stop offset="55%" stopColor="#B3141C" />
                 <stop offset="100%" stopColor="#6A0810" />
               </radialGradient>
-              <filter id="sharingan-grain" x="0" y="0" width="100%" height="100%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" />
-                <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0" />
-              </filter>
               <clipPath id="sharingan-clip">
                 <circle r="98" />
               </clipPath>
@@ -140,7 +136,6 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
               {CRATERS.map((crater, i) => (
                 <circle key={i} {...crater} fill="rgba(58,0,8,.22)" stroke="rgba(255,120,110,.25)" strokeWidth="1" />
               ))}
-              <rect x="-100" y="-100" width="200" height="200" filter="url(#sharingan-grain)" opacity=".35" className="fx-lite-filter" />
             </g>
             <g
               data-testid="sharingan-turning"
