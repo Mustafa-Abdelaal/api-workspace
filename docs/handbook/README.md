@@ -15,7 +15,7 @@ Every module now has both a User Guide and a Technical Deep-Dive.
 
 | Module | What it does | Guide |
 |---|---|---|
-| **Auth & Accounts** | Registering, logging in (password *or* a raw access-token string), profile, password changes, API-token regeneration. Registration is invite-only by default — an admin or project owner brings you in. | [User](user-guide/auth-accounts.md) · [Technical](technical/auth-accounts.md) |
+| **Auth & Accounts** | Registering, logging in (password, a raw access-token string, or **Login with iSupply** where it is switched on), profile, password changes, API-token regeneration. Registration is invite-only by default — an admin or project owner brings you in. | [User](user-guide/auth-accounts.md) · [Technical](technical/auth-accounts.md) |
 | **Projects & Project Settings** | The top-level container for everything: general info, Base URL, default auth, default headers, and team membership with roles. | [User](user-guide/project-management.md) · [Technical](technical/project-management.md) |
 | **Environments & Variables** | Four layers of `{{variable}}` values (session, environment, project, global) that get resolved into your requests, plus named environments ("Local," "Staging," "Production") you can switch between. Covered as part of Project Settings. | (see above) |
 | **Folders** | Drag-and-drop grouping of Endpoints inside a project's sidebar, nested up to 20 levels deep. No behavior beyond organization. | [User](user-guide/folders.md) · [Technical](technical/folders.md) |

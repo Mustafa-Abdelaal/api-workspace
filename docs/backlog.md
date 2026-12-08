@@ -7,7 +7,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 ## ⚑ DECIDED 2026-12-08: animations lag
 
 ### ⚑ UX-effects-performance Animations are heavy and laggy in Brave too (P1, M)
-**Status:** ⚑ promoted 2026-12-08 by the owner's direct request, at the top of the backlog. It is built right after the work already started.
+**Status:** ✅ shipped 2026-12-08 (`ee9d43bf`). The owner hasn't yet confirmed the result in Brave. Promoted the same day by the owner's direct request.
 **Owner's words:** *"Animations are still really heavy even on my own brave browser, they lag a lot so this needs to be fixed"*
 **Problem:** the app's animations stutter in the owner's own Brave browser, which is built on Chromium. The earlier fix (`UX-firefox-effects-performance`, `893ba196`) gave only Firefox a lighter path and kept Chromium's look unchanged, and no frame times were measured before or after. Which animations and which anime effect level the owner means is not recorded.
 **Recommended shape:** measure first, then fix what costs the most, in every browser: the anime effects at each level, the sign-in stage and the RGB theme. Move animation to transform and opacity, and drop or flatten animated blur, `backdrop-filter`, blend modes, SVG filters and animated `box-shadow`. Smoothness wins over keeping a costly detail of the look.
@@ -24,6 +24,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 ### Build
 
 #### ⚑ UX-legacy-example-credentials-cleanup (P0, S)
+**Status:** ✅ shipped 2026-12-08 (`c0f10b8e`). The stored rows change when `php artisan migrate` runs on each database.
 **Decided:** the owner chose to rewrite stored data once (irreversible, approved 2026-12-07). Only secret values become the mask; the Examples stay. Full text in this item's entry below.
 **Brief:** idempotent; use the same masker as new Examples and copy the HIST-MASK backfill of older rows. Credentials area: reviewer and `implementer-hard`.
 
@@ -2170,8 +2171,12 @@ Not promoted: each waits for the owner.
 **Pain:** the hover list under a readiness count on the Integrations tab stops at 50 endpoints, so a team with more gaps can't work through all of them from there. **Shape:** clicking a count also filters the sidebar's endpoint tree to exactly those endpoints.
 
 ### UX-legacy-example-credentials-cleanup Mask the credentials older saved examples still hold, once, on the server
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-export-legacy-example-credentials`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-08 (`c0f10b8e`); proposed 2026-11-26. **Found:** by the Opus review of `UX-export-legacy-example-credentials`. **Level:** P3, raised to P0 on 2026-12-07. **Size:** S.
 **Pain:** examples a plain Postman import stored before 2026-11-16 still hold literal tokens; the export now masks them, but every teammate can still read them in the app. **Shape:** a one-time server-side clean-up that masks them the way **Save as Example** does, keeping `{{variable}}` references.
+
+## Proposed 2026-12-08: follow-up from the older-Examples clean-up (not promoted)
+
+- `UX-postman-query-param-masking`: the Postman import and export mask any query parameter whose name contains `key`, `auth` or `token` (`keyword`, `author`), plus every echo of its value, so ordinary search values are lost. Narrow it to the request credential-field rule that the clean-up now uses. P3, S.
 
 ## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
 
@@ -2198,7 +2203,7 @@ Not promoted: each waits for the owner.
 **Problem:** every Postboy account is created and removed by hand. When someone leaves iSupply or changes team, their Postboy access, tokens and sync codes stay until an admin remembers to remove them. Every other iSupply back office (WMS, masterfile, hris, cloud-ops, rx landlord, field-force, marketplace) is moving to one sign-in through iSupply IAM.
 **Spec:** `docs/iam-sso.md`, written for Postboy by the iSupply IAM rollout (team docs PR 16894; rollout ticket `isupply-thoth:docs/wayfinder/iam-sso-rollout/tickets/24-api-workspace-pkce-spec.md`). The owner's answers are at its top and override its defaults. The rx-backend PR the owner named (16891, rx landlord login) and the `iam-sso-client` skill are references for linking and refusal logic only: they are server-session Blade apps, while Postboy is a React app and an Electron app on Sanctum tokens, so the flow follows the spec.
 **Decided (owner, 2026-11-29):** first sign-in creates the account (an IAM Access Grant is the invite); linked users lose password and raw-token login while SSO is on; revoked IAM access also revokes the person's personal sync codes. **Decided from precedent:** confidential IAM Client with PKCE, secret only on the server (works with IAM as it is today).
-**Slices:**
+**Slices** (1 shipped 2026-12-08, `ac45da5b`; 2 and 3 are left, and SSO stays off in production until both land):
 1. **Sign in.** `users.iam_subject_id`, nullable `password`, the `/api/auth/iam/exchange` endpoint (link by `sub`, then email; create on first sign-in), the `iam_sso` block in `/api/config`, and the **Login with iSupply** button on web and desktop, reusing `oauth2Authorize.ts` and the Electron window with its own `persist:iam` partition.
 2. **Revocation.** The `iam_sessions` table and the refresh middleware (hourly refresh under a lock, 15-minute grace when IAM is down), deleting the Sanctum token and the person's personal sync codes on a refused refresh; one global 401 handler in `apiFetch` that signs the user out from any screen.
 3. **Closing the other ways in.** Password and raw-token login refused for linked users while SSO is on; `regenerateToken` keeps the IAM link; logout revokes the token; Profile hides the raw token for an SSO session; handbook sign-in page and README.

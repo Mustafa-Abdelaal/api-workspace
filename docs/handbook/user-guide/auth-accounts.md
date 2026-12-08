@@ -35,6 +35,16 @@ The dark (Duelist) sign-in screen also hides a Rinne Sharingan on a big red moon
 
 Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day. If a session does end (its token was regenerated or revoked, or it expired), the next time the app checks it you're taken back to the login screen with a **"Your session expired. Sign in again."** notice, so it's clear why.
 
+### Login with iSupply
+
+If your server has it switched on (it is off by default), the sign-in screen has a **Login with iSupply** button under the forms. It opens iSupply's own sign-in, in a popup on the web or a separate window in the desktop app. While it waits, the button reads **Waiting for iSupply…**; on the web, **Cancel iSupply sign-in** stops it.
+
+- **First time, no Postboy account:** one is created for you and you're let straight in. It isn't an admin account, it has no password, and it joins the default team and the official Postboy API project.
+- **You already have an account with the same email** (capital letters don't matter): it is linked, and your projects stay as they are. If you were invited and had never signed in, the temporary password stops working.
+- **Refused:** Postboy won't link an email that already belongs to another iSupply user, or one that differs from an account's only by an accent. The message asks you to contact your admin.
+
+A linked account that already had a password can still sign in with it, or with its access token.
+
 ---
 
 ## Your Profile
@@ -42,7 +52,7 @@ Either way, logging in gives your browser/desktop app a fresh session that stays
 Click your email in the top-right corner of the workspace header to open your **Profile**. Its header carries the same avatar account menu as the workspace (theme, Anime effects, Keyboard shortcuts and Log out are all in it; the menu's Profile item is marked as the page you are on), so you're not stuck without them just because you've navigated away from the main workspace. From here you can:
 
 - **Update your display name.**
-- **Change your password** — you'll need to type your current password plus a new one (twice, to confirm).
+- **Change your password** — you'll need to type your current password plus a new one (twice, to confirm). An account with no password (see [Login with iSupply](#login-with-isupply)) doesn't have this section.
 - **View your access token** — the Access Token section shows the exact string used by the raw-token login method described above (click the eye icon to reveal it, or the copy icon to copy it without revealing it). It stays valid — including across logging out — until you regenerate it.
 - **Regenerate your API token** — invalidates every session you currently have logged in anywhere (all devices, all browser tabs) and issues you one brand-new token. Use this if you think a token of yours may have leaked, or just want a clean slate.
 

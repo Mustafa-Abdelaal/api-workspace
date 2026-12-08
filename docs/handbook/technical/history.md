@@ -60,6 +60,12 @@ The production guard judges the address `buildRequestPreview` builds for the cho
 
 Limits worth knowing: the credential is the endpoint's saved auth (an unsaved edit in the endpoint's own tab is not used) or the one set in the tab; the address swap compares host names only; a path the selected environment's Base URL already ends with is not repeated (the usual Base URL rule), and a recorded address whose path differs from where the selected environment serves the same API is not remapped.
 
+## Older saved Examples: a one-time clean-up
+
+A plain Postman import stored Examples with their credentials in clear until mid-November 2026, readable by every project member. The migration `2026_12_08_000001_mask_credentials_in_older_saved_examples` rewrote the stored rows once with `SharedCopyRedactor::maskedExamplePayload`, the backend port of the frontend's `maskedExamplePayload` (a shared fixture keeps the two the same). It checks Examples created before 2026-11-17 and skips **From contract** ones. `{{variable}}` references stay and no Example is deleted. Its query-parameter rule is narrower than the import's: a value is masked only when the name is a credential field's (`api_key`, `access_token`, `password`) or the one the endpoint's auth injects, so `keyword`, `author` and `sort_key` survive. There is no way back: the plain values are not kept.
+
+---
+
 ## No role restriction
 
 Unlike most of the content-authoring surface (see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely)), viewing, creating, and clearing history entries has **no role check** beyond "is this user a member of the project at all." Any member — Owner, Backend, Frontend, or QA — can wipe an endpoint's entire history. This is consistent with history being a byproduct of sending requests (which itself has no role restriction) rather than authored content.

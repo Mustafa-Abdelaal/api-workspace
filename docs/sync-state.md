@@ -3,6 +3,12 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-08 (docs writer, night run 20261207-202833): NOT advanced, still a3217fd, since the older range was not
+     rechecked here. Wrote the README (Login with iSupply setup, Profile bullet), handbook (README index row; user-guide and
+     technical auth-accounts, user-guide project-management export bullet, technical history), features, feedback,
+     priorities, backlog and stale-screenshots edits for c0f10b8e (UX-legacy-example-credentials-cleanup), ac45da5b
+     (IAM-SSO-LOGIN slice 1) and ee9d43bf (UX-effects-performance). The dev database and production get the Example
+     clean-up and the two IAM column changes only when `php artisan migrate` runs there. -->
 <!-- 2026-12-07 (docs writer, night run 20261206-210643, seventh batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README (Search everywhere command list, Account menu, anime effects list, new Split view
      bullet), handbook (README index row; user-guide endpoints, auth-accounts, coming-from-postman and

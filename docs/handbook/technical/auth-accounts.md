@@ -28,6 +28,17 @@ Either path finishes the same way: any existing session under the same device na
 
 ---
 
+## Login with iSupply (ADR 040, slice 1)
+
+A third way in, separate from the endpoint above. It exists only when `IAM_SSO_ENABLED` is on and the IAM base URL, client id and client secret are all set. `GET /api/config` then carries an `iam_sso` block (`enabled`, `authorize_url`, `client_id`, never the secret); otherwise `POST /api/auth/iam/exchange` answers 404.
+
+- **Flow.** The client runs an authorization-code flow with PKCE (the same popup and desktop window as OAuth 2.0 request auth) and posts the code to the server. `IamSignInService` exchanges it as a confidential client, reads `userinfo`, and issues an ordinary session token. IAM's tokens never reach the client. The desktop window keeps IAM's cookies in their own `persist:iam` partition.
+- **Which account.** By IAM `sub` (`users.iam_subject_id`) first, then by email ignoring case onto an account with no `sub`, otherwise a new one with the default team and official project. An email already linked to another `sub`, or differing only by an accent, is refused.
+- **No password.** `users.password` is nullable. Password login treats a missing password as wrong credentials, and `has_password` on the user tells Profile to hide Change Password. Linking an invited account that never signed in removes its temporary password.
+- **Not built yet.** Access is not removed when IAM removes it, and linked accounts keep password and access-token login. The switch must stay off in production until both exist.
+
+---
+
 ## Session persistence and validation
 
 The client keeps the current token and user object in a small, persisted, purely client-side store — not part of the server-data cache layer, since it's genuinely local session state, not something fetched from an API in the usual sense. On a cold app start, a lightweight "who am I" check silently re-validates the stored token against the server once the persisted store has finished loading; a failure clears the local session (which is what actually triggers a redirect to the login screen), a success refreshes the cached user details. This check is deliberately infrequent — it's not re-run on every navigation, just periodically, to avoid hammering the server for something that rarely changes.

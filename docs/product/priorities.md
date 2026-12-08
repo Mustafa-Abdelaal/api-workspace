@@ -10,21 +10,12 @@ Last ranked: 2026-12-07. Every shipped row was dropped (shipped work is in `feat
 
 **🎨 The owner sees it first.** A row marked 🎨 changes what users see in a way the owner has not approved yet (owner preference 29). It is not built until the owner has seen a sketch or demo and said yes. No row is marked today.
 
-## Top of the queue (owner, 2026-12-08)
-
-Promoted. Built right after the work already started (Login with iSupply and the legacy Example credentials cleanup).
-
-| Order | Item | Level | Size | Why this rank |
-|--:|:--|:--|:--|:--|
-| 0 | UX-effects-performance | P1 | M | *"Animations are still really heavy even on my own brave browser, they lag a lot"*. |
-
 ## Build queue (owner interview, 2026-12-07)
 
 All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 
 | Order | Item | Level | Size | Why this rank |
 |--:|:--|:--|:--|:--|
-| 1 | UX-legacy-example-credentials-cleanup | P0 | S | Real tokens readable by every member, and coworkers now use the app. |
 | 🎨 2 | UX-tree-readability | P1 | M | The owner's daily pain; waits for a design pick. |
 | 🎨 3 | UX-response-structure-readability | P1 | M | Second complaint about reading responses; waits for a design pick. |
 | 4 | UX-compare-environments | P2 | L | Approved idea; PMS deploys each environment separately. |
@@ -43,7 +34,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 
 | # | Item | Level | Size | What is left |
 |:--|:--|:--|:--|:--|
-| ▲3 | IAM-SSO-LOGIN | P1 | L, 3 slices | **In the 2026-12-07 night run.** Login with iSupply on web and desktop, access removed when IAM removes it (ADR 040, `docs/iam-sso.md`). Live sign-in needs the IAM setup under *Waiting on the owner*. |
+| ▲3 | IAM-SSO-LOGIN | P1 | L, 3 slices | **Slice 1 of 3 shipped 2026-12-08** (`ac45da5b`: sign in on web and desktop, off by default). Left: removing access when IAM removes it, then closing password and raw-token login (ADR 040, `docs/iam-sso.md`). Keep the switch off in production until both land. Live sign-in needs the IAM setup under *Waiting on the owner*. |
 
 ## Waiting on the owner
 
