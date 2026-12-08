@@ -4,6 +4,7 @@ namespace App\Http\Requests\Concerns;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Rules\ScenarioStepBodyShape;
 use Illuminate\Validation\Rule;
 
 trait HasScenarioStepRules
@@ -21,7 +22,9 @@ trait HasScenarioStepRules
             'steps.*.headers' => ['sometimes', 'nullable', 'array'],
             'steps.*.path_params' => ['sometimes', 'nullable', 'array'],
             'steps.*.path_params.*' => ['nullable', 'string'],
-            'steps.*.body' => ['sometimes', 'nullable', 'array'],
+            'steps.*.body' => ['sometimes', 'nullable', 'array', new ScenarioStepBodyShape],
+            // How `body` is read (UX-workflow-file-upload): `multipart` parts and a `binary` file hold a file name, never a file.
+            'steps.*.body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'raw', 'multipart', 'binary'])],
             'steps.*.sort_order' => ['sometimes', 'integer', 'min:0'],
             'steps.*.thread_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
             'steps.*.delay_ms' => ['sometimes', 'nullable', 'integer', 'min:0'],

@@ -50,6 +50,11 @@ export interface StepAssertionConfig {
  * (2026-08-17 audit F-O4). Array bodies are authored in Raw mode only. */
 export type ScenarioStepBody = Record<string, unknown> | unknown[]
 
+/** How a step's `body` is read. Absent, `null`, `form` and `raw` are the JSON body above; `multipart` is a list
+ * of Form-data parts (`{key, type: 'text' | 'file', value | file_name, enabled}`) and `binary` is
+ * `{file_name}`. The server keeps a file's name only, never the file (UX-workflow-file-upload). */
+export type ScenarioStepBodyMode = 'form' | 'raw' | 'multipart' | 'binary'
+
 /** `'workflow'` (WF-06, the default for new rules) keeps the value inside its Workflow: later
  * steps read it, nothing else does, and it never reaches the Variables panel. `'env'`,
  * `'project'` and `'global'` write the value to that real variable store too — what every rule
@@ -79,6 +84,8 @@ export interface ScenarioStep {
    * step's extracted id). */
   path_params: Record<string, string> | null
   body: ScenarioStepBody | null
+  /** How `body` is read; absent on a step saved before File rows existed. */
+  body_mode?: ScenarioStepBodyMode | null
   assertions: StepAssertionConfig | null
   extract: VariableExtractionRule[] | null
   /** Overrides the suite-level `thread_count`/`delay_ms` for this step only. `null` inherits the suite value. */
@@ -134,6 +141,7 @@ export interface ScenarioStepPayload {
   headers?: Record<string, string> | null
   path_params?: Record<string, string> | null
   body?: ScenarioStepBody | null
+  body_mode?: ScenarioStepBodyMode | null
   assertions?: StepAssertionConfig | null
   extract?: VariableExtractionRule[] | null
   thread_count?: number | null

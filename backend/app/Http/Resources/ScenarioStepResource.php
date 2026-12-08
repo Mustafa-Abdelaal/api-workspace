@@ -34,6 +34,10 @@ class ScenarioStepResource extends JsonResource
             'path_params' => $this->path_params,
             /** @example quantity=2&sku=ABC-123 */
             'body' => $this->body,
+            // How `body` is read: null/form/raw is the JSON body; multipart is a list of Form-data parts and
+            // binary is {file_name}. A file is never stored, only its name (UX-workflow-file-upload).
+            /** @example multipart */
+            'body_mode' => $step->body_mode,
             /** @example [] */
             'assertions' => $this->assertions,
             /** @example [] */

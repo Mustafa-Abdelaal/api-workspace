@@ -12,6 +12,7 @@ use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ScenarioSuiteControllerTest extends TestCase
@@ -162,6 +163,164 @@ class ScenarioSuiteControllerTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.steps.0.body', [['sku' => 'A1'], ['sku' => 'B2']]);
+    }
+
+    public function test_store_and_update_keep_a_form_data_step_with_file_rows_as_names_only(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $parts = [
+            ['key' => 'note', 'type' => 'text', 'value' => 'hello', 'enabled' => true],
+            ['key' => 'avatar', 'type' => 'file', 'file_name' => 'me.png', 'enabled' => true],
+            // No file chosen yet: the empty name arrives as null (the request pipeline converts '' to null).
+            ['key' => 'draft', 'type' => 'file', 'file_name' => '', 'enabled' => false],
+        ];
+        $stored = [...$parts];
+        $stored[2]['file_name'] = null;
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Upload',
+            'steps' => [[
+                'label' => 'Upload avatar', 'method' => 'POST', 'url' => 'https://api.example.com/avatar',
+                'body_mode' => 'multipart', 'body' => $parts,
+            ]],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.body_mode', 'multipart');
+        // The JSON column may reorder an object's keys; the parts and their values are what must hold.
+        $this->assertEquals($stored, $response->json('data.steps.0.body'));
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', ['scenario_suite_id' => $suiteId, 'body_mode' => 'multipart']);
+
+        $moved = [['key' => 'avatar', 'type' => 'file', 'file_name' => 'you.png', 'enabled' => true]];
+        $updated = $this->actingAs($user)->putJson("/api/scenario-suites/{$suiteId}", [
+            'steps' => [[
+                'label' => 'Upload avatar', 'method' => 'POST', 'url' => 'https://api.example.com/avatar',
+                'body_mode' => 'multipart', 'body' => $moved,
+            ]],
+        ])->assertOk();
+        $this->assertEquals($moved, $updated->json('data.steps.0.body'));
+    }
+
+    public function test_store_accepts_a_form_data_text_row_with_an_empty_value(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        // The empty value `''` arrives as null (the request pipeline converts it before validation).
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Optional field',
+            'steps' => [[
+                'label' => 'Send', 'method' => 'POST', 'url' => 'https://api.example.com/x',
+                'body_mode' => 'multipart',
+                'body' => [['key' => 'note', 'type' => 'text', 'value' => '', 'enabled' => true]],
+            ]],
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertEquals(
+            [['key' => 'note', 'type' => 'text', 'value' => null, 'enabled' => true]],
+            $response->json('data.steps.0.body'),
+        );
+    }
+
+    public function test_store_keeps_a_binary_step_as_a_file_name_only(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Binary',
+            'steps' => [
+                ['label' => 'Put file', 'method' => 'PUT', 'url' => 'https://api.example.com/f', 'body_mode' => 'binary', 'body' => ['file_name' => 'report.pdf']],
+                ['label' => 'Nothing chosen', 'method' => 'PUT', 'url' => 'https://api.example.com/f', 'body_mode' => 'binary', 'body' => null],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.body_mode', 'binary')
+            ->assertJsonPath('data.steps.0.body', ['file_name' => 'report.pdf'])
+            ->assertJsonPath('data.steps.1.body', null);
+    }
+
+    public function test_a_step_without_a_body_mode_keeps_its_json_body_and_reads_null(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Plain',
+            'steps' => [
+                ['label' => 'Raw', 'method' => 'POST', 'url' => 'https://api.example.com/x', 'body' => ['key' => 5, 'type' => ['a' => 1]]],
+                ['label' => 'Form', 'method' => 'POST', 'url' => 'https://api.example.com/x', 'body_mode' => 'form', 'body' => ['file_name' => 'x', 'value' => 'y']],
+            ],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.steps.0.body_mode', null)
+            ->assertJsonPath('data.steps.0.body', ['key' => 5, 'type' => ['a' => 1]])
+            ->assertJsonPath('data.steps.1.body_mode', 'form');
+    }
+
+    /** @return array<string, array{0: string, 1: mixed}> */
+    public static function badStepFileBodies(): array
+    {
+        $part = ['key' => 'f', 'type' => 'file', 'file_name' => 'a.png', 'enabled' => true];
+
+        return [
+            'unknown mode' => ['gzip', null],
+            'multipart as an object' => ['multipart', ['key' => 'f']],
+            'multipart part not an object' => ['multipart', ['text']],
+            'multipart part without a key' => ['multipart', [['type' => 'text', 'value' => 'v']]],
+            'multipart part of an unknown type' => ['multipart', [['key' => 'f', 'type' => 'blob']]],
+            'multipart file with content' => ['multipart', [[...$part, 'value' => 'AAAA']]],
+            'multipart file with a path field' => ['multipart', [[...$part, 'path' => '/etc/passwd']]],
+            'multipart file name not text' => ['multipart', [[...$part, 'file_name' => ['a']]]],
+            'multipart file name too long' => ['multipart', [[...$part, 'file_name' => str_repeat('a', 256)]]],
+            'multipart text with a file name' => ['multipart', [['key' => 'f', 'type' => 'text', 'value' => 'v', 'file_name' => 'a.png']]],
+            'multipart enabled not a boolean' => ['multipart', [[...$part, 'enabled' => 'yes']]],
+            'binary with content' => ['binary', ['file_name' => 'a.bin', 'content' => 'AAAA']],
+            'binary as a list' => ['binary', [['file_name' => 'a.bin']]],
+            'binary file name not text' => ['binary', ['file_name' => 5]],
+        ];
+    }
+
+    #[DataProvider('badStepFileBodies')]
+    public function test_store_and_update_reject_a_step_body_that_does_not_fit_its_mode(string $mode, mixed $body): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $step = ['label' => 'Upload', 'method' => 'POST', 'url' => 'https://api.example.com/u', 'body_mode' => $mode, 'body' => $body];
+        $field = $mode === 'gzip' ? 'steps.0.body_mode' : 'steps.0.body';
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", ['name' => 'Bad', 'steps' => [$step]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([$field]);
+
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['steps' => [$step]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([$field]);
+        $this->assertDatabaseCount('scenario_steps', 0);
+    }
+
+    public function test_duplicate_copies_a_steps_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->create([
+            'scenario_suite_id' => $suite->id,
+            'body_mode' => 'multipart',
+            'body' => [['key' => 'avatar', 'type' => 'file', 'file_name' => 'me.png', 'enabled' => true]],
+        ]);
+
+        $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/duplicate")
+            ->assertStatus(201)
+            ->assertJsonPath('data.steps.0.body_mode', 'multipart')
+            ->assertJsonPath('data.steps.0.body.0.file_name', 'me.png');
     }
 
     public function test_step_bodies_keep_empty_and_nested_json_objects_as_objects(): void

@@ -27,6 +27,7 @@ class ScenarioStep extends BaseULIDModel
         'headers',
         'path_params',
         'body',
+        'body_mode',
         'assertions',
         'extract',
         'thread_count',
