@@ -17,12 +17,13 @@ const EMPTY_OVERRIDES: VariableOverride[] = []
  * project's governing environment: its own overrides beat the all-environments ones, and
  * other environments' overrides don't apply (VAR-01). `overrideRows` holds the applicable
  * rows in that priority order — read the first one with a value per key. Pass the same
- * project id the caller resolves env/project variables against.
+ * project id the caller resolves env/project variables against. A caller resolving against another
+ * environment than the selected one names it in `targetEnvironmentId`.
  */
-export function usePersonalVariableScopes(projectId: string | null) {
+export function usePersonalVariableScopes(projectId: string | null, targetEnvironmentId?: string | null) {
   const { data: globalRows = EMPTY_GLOBALS } = useGlobalVariableList()
   const { data: allOverrideRows = EMPTY_OVERRIDES } = useVariableOverrideList(projectId)
-  const { environmentId } = useGoverningEnvironment(projectId)
+  const { environmentId } = useGoverningEnvironment(projectId, targetEnvironmentId)
 
   const globalScope = useMemo(
     () => buildVariableMap(globalRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),

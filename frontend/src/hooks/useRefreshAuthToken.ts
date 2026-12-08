@@ -12,6 +12,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { targetEnvironmentScopes } from '@/lib/targetEnvironment'
 import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
 import type { AuthLogin } from '@/types/authArea'
 
@@ -29,6 +30,8 @@ interface UseRefreshAuthTokenOptions {
   projectBaseUrl?: string
   /** The login `refresh()` logs in with; `refreshWithResult(login)` can name another one. */
   authConfig: LoginAutomationConfig | null | undefined
+  /** Set when `environmentId` is not the selected environment: these names resolve only from its own values. */
+  isTokenKey?: (key: string) => boolean
 }
 
 /**
@@ -59,13 +62,15 @@ export function useRefreshAuthToken({
   environmentId,
   projectBaseUrl = '',
   authConfig,
+  isTokenKey,
 }: UseRefreshAuthTokenOptions) {
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const queryClient = useQueryClient()
-  const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
+  // The overrides of the environment being logged in to, which is not always the selected one.
+  const { globalScope, overrideScope, overrideRows } = usePersonalVariableScopes(projectId, environmentId)
 
   const { data: endpoints } = useEndpointList(projectId ?? '')
 
@@ -100,7 +105,9 @@ export function useRefreshAuthToken({
     try {
       const envScope = buildEnvironmentScope(envVarRows, projectVarRows)
       const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-      const scopes = [sessionOverrides, overrideScope, envScope, projectScope, globalScope]
+      const scopes = isTokenKey && environmentId
+        ? targetEnvironmentScopes({ session: sessionOverrides, overrideRows, environmentId, environment: envScope, project: projectScope, global: globalScope }, isTokenKey)
+        : [sessionOverrides, overrideScope, envScope, projectScope, globalScope]
 
       const method = loginEndpoint.method
       const rawUrl = interpolate(loginEndpoint.path, scopes)
@@ -167,6 +174,8 @@ export function useRefreshAuthToken({
     projectDefaultHeaders,
     globalScope,
     overrideScope,
+    overrideRows,
+    isTokenKey,
     sessionOverrides,
     projectBaseUrl,
     projectId,

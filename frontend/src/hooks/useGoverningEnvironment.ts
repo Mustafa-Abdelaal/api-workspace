@@ -19,9 +19,13 @@ interface GoverningEnvironment {
  *
  * `projectId` may be `null` (e.g. a scratchpad tab with no fixed project) — `useEnvironmentList`
  * already disables its query in that case, so this simply resolves to no governing environment.
+ *
+ * `targetEnvironmentId` asks for another environment of the project instead of the selected one,
+ * without changing the selection (`null`: none). Left out, the selected one governs.
  */
-export function useGoverningEnvironment(projectId: string | null): GoverningEnvironment {
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+export function useGoverningEnvironment(projectId: string | null, targetEnvironmentId?: string | null): GoverningEnvironment {
+  const selectedEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const activeEnvironmentId = targetEnvironmentId === undefined ? selectedEnvironmentId : targetEnvironmentId
   const { data: environments = [] } = useEnvironmentList(projectId)
   const environment =
     activeEnvironmentId == null ? null : (environments.find((e) => e.id === activeEnvironmentId) ?? null)

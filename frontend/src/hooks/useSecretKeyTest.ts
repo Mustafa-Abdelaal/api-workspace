@@ -22,8 +22,8 @@ const lists = (results: Array<{ data: EnvironmentVariable[] | undefined }>) => r
  * another copy was switched off. While the lists load it is the old name guess, so nothing is
  * shown that was hidden.
  */
-export function useSecretKeyTest(projectId: string | null, extraRows?: ReadonlyArray<SecretFlagRow>): SecretKeyTest {
-  const { environmentId } = useGoverningEnvironment(projectId)
+export function useSecretKeyTest(projectId: string | null, extraRows?: ReadonlyArray<SecretFlagRow>, targetEnvironmentId?: string | null): SecretKeyTest {
+  const { environmentId } = useGoverningEnvironment(projectId, targetEnvironmentId)
   const { data: environments } = useEnvironmentList(projectId)
   const { data: projectRows } = useProjectVariableList(projectId)
   const { data: globalRows } = useGlobalVariableList()

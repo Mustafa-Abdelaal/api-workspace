@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { formRowsToObject } from '@/lib/serializeBody'
-import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap, effectiveBaseUrlTemplate, unwrapVariableKey } from '@/lib/interpolation'
+import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap, effectiveBaseUrlTemplate, resolveEffectiveBaseUrl, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -20,7 +20,11 @@ import { fillQuerySamples } from '@/lib/querySamples'
 import type { AddressNote, HistoryAuthMode } from '@/lib/historySettings'
 import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
-import { useExecutionStore } from '@/stores/executionStore'
+import { compareExecutionKey, useExecutionStore } from '@/stores/executionStore'
+import { addressFollowsEnvironment, buildTokenKeyTest, targetEnvironmentScopes } from '@/lib/targetEnvironment'
+import { authAreasQueryKey, useAuthAreas } from '@/features/projects/queries/useAuthAreas'
+import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useJournalStore } from '@/stores/journalStore'
 import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequestHistory'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -29,7 +33,7 @@ import {
   useUpsertEnvironmentVariable,
   environmentVariableQueryKey,
 } from '@/features/variables/queries/useEnvironments'
-import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { globalVariableQueryKey, useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
@@ -96,6 +100,8 @@ export type BuiltForSend = BuiltExecutionRequest & {
    *  overrides) is not one of the project's environments by scheme, host and port: the request was built with no
    *  auth instead. */
   loginHeldBack: boolean
+  /** A send to a second environment whose address does not change with the environment: it is refused. */
+  addressElsewhere: boolean
 }
 
 interface UseExecuteRequestOptions {
@@ -115,6 +121,11 @@ interface UseExecuteRequestOptions {
   querySamples?: ReadonlyMap<string, string>
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
   projectId?: string | null
+  /** Sends the tab's request to this environment instead of the selected one, which stays selected: its
+   * variables, your overrides for it, its login and its Base URL. A token resolves only from its own values,
+   * the answer goes to `compareExecutionKey(tabId)`, History records it like any Send, and no extraction rule
+   * runs. Endpoint tabs only. */
+  targetEnvironmentId?: string
   /** A History tab's Send: the request goes out as the tab holds it, saved to `endpointId`'s History. By
    * default no Base URL is applied and no project default headers are added. `authType`/`authConfig` here are
    * the endpoint's own. Which credential it carries is `auth`: `login` sends the endpoint's own auth with the
@@ -152,7 +163,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     querySamples,
     projectId,
     recorded,
+    targetEnvironmentId,
   } = options
+  const isTargeted = targetEnvironmentId !== undefined
+  // The execution state this hook writes; the draft is always the tab's own.
+  const runKey = isTargeted ? compareExecutionKey(tabId) : tabId
   // As recorded, the address is used exactly as typed: the Base URL switch is off for good. With the current
   // environment the tab sends like its endpoint: the selected environment's address and the project's default
   // headers, the Base URL on unless switched off. The credential is chosen apart from that (`recorded.auth`).
@@ -184,17 +199,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // Resolved against this tab's own project, not the raw global `activeEnvironmentId` —
   // otherwise a tab left open across a project switch could dispatch against another
   // project's environment (F-V3, mirrors the fix already applied in useRunScenarioSuite.ts).
-  const { environmentId: activeEnvironmentId, environment: governingEnvironment } = useGoverningEnvironment(selectedProjectId)
+  const { environmentId: activeEnvironmentId, environment: governingEnvironment } = useGoverningEnvironment(selectedProjectId, targetEnvironmentId)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 
   // Server state — TanStack Query is the source of truth for project and env vars
-  const { data: projectVarRows = [] } = useProjectVariableList(selectedProjectId)
-  const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
-  const { data: allProjectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
+  const { data: projectVarRows = [], isSuccess: projectVarsLoaded } = useProjectVariableList(selectedProjectId)
+  const { data: envVarRows = [], isSuccess: envVarsLoaded } = useEnvironmentVariableList(activeEnvironmentId)
+  const { data: allProjectDefaultHeaders = [], isSuccess: defaultHeadersLoaded } = useProjectDefaultHeaders(selectedProjectId ?? '')
   // As recorded, the project's default headers are not added: the recorded headers already hold what they added.
   const projectDefaultHeaders = useMemo(() => (isReplay && !useCurrent ? NO_DEFAULT_HEADERS : allProjectDefaultHeaders), [isReplay, useCurrent, allProjectDefaultHeaders])
-  const { globalScope, overrideScope } = usePersonalVariableScopes(selectedProjectId)
-  const isSecretKey = useSecretKeyTest(selectedProjectId)
+  const { globalScope, overrideScope, overrideRows } = usePersonalVariableScopes(selectedProjectId, targetEnvironmentId)
+  const isSecretKey = useSecretKeyTest(selectedProjectId, undefined, targetEnvironmentId)
 
   // Chain-rule upsert mutations (write back to the API)
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
@@ -207,6 +222,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const inherited = useInheritedAuth(selectedProjectId, endpointId)
   const projectDefaultAuthType = inherited.authType
   const projectDefaultAuthConfig = inherited.authConfig
+  // Which names a send to a second environment may only resolve from that environment's own values.
+  const { data: authAreas } = useAuthAreas(selectedProjectId ?? '')
+  const isTokenKey = useMemo(() => {
+    if (!isTargeted) return undefined
+    const logins = (authAreas ?? []).flatMap((area) => area.logins)
+    return buildTokenKeyTest({
+      authConfigs: [authConfig, projectDefaultAuthConfig, ...logins.map((login) => login.auth_config as AuthConfig | null)],
+      loginTokenKeys: logins.map((login) => login.token_variable_key),
+      headers: [...(draft?.headers ?? []), ...projectDefaultHeaders],
+      url: draft?.url ?? '',
+      queryParams: queryParams ?? [],
+    })
+  }, [isTargeted, authAreas, authConfig, projectDefaultAuthConfig, draft, projectDefaultHeaders, queryParams])
   // That login's Login Token Automation, reused here (not just its own manual "Refresh" button in
   // Project Settings) to auto-refresh a token that's empty before the first send, and
   // to retry exactly once after a 401 — client-side only, matching Phase 6 Guardrail 2
@@ -221,6 +249,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     environmentId: activeEnvironmentId,
     projectBaseUrl,
     authConfig: automationLogin,
+    isTokenKey,
   })
 
   // OAuth2 (ADR 026 §3): get a token before Send when none is stored — Client Credentials
@@ -230,6 +259,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const { fetchToken: fetchOAuth2Token, isPending: isFetchingOAuth2Token } = useOAuth2Token({
     projectId: selectedProjectId,
     endpointId: endpointId ?? null,
+    targetEnvironmentId,
+    isTokenKey,
   })
   const oauth2Config = useMemo(() => {
     if (authOff) return null
@@ -244,7 +275,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setAppliedRules = useExecutionStore((s) => s.setAppliedRules)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const setHistorySave = useExecutionStore((s) => s.setHistorySave)
-  const tabExecution = useExecutionStore((s) => s.tabs[tabId])
+  const tabExecution = useExecutionStore((s) => s.tabs[runKey])
 
   const addEntry = useJournalStore((s) => s.addEntry)
   const createHistoryEntry = useCreateRequestHistoryEntry(endpointId ?? null)
@@ -276,7 +307,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const status = tabExecution?.status ?? 'idle'
 
   // Aborts the Send in flight (the Stop button), including an OAuth2 token fetch it's waiting on.
-  const cancel = useCallback(() => sendControllers.get(tabId)?.abort(), [tabId])
+  const cancel = useCallback(() => sendControllers.get(runKey)?.abort(), [runKey])
 
   // How this tab sends (the Base URL and auth, the default headers, whether the current environment is swapped in
   // for a History tab's recording), and how the same tab would send as recorded, to compare the two.
@@ -312,6 +343,21 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [draft, replacedByCurrentSettings],
   )
 
+  // Scope resolution order: Session → Your overrides → Active Environment → Project → Global.
+  // `fresh` lets execute()'s auto-refresh-and-retry rebuild the request with a
+  // just-refreshed token read straight from the query cache (it lands in the env
+  // variable, or in the user's own override when that key is overridden), without
+  // waiting for this hook's own rows to reflect it on next render.
+  const resolutionScopes = useCallback((fresh?: FreshVariableRows) => {
+    const envScope = buildEnvironmentScope(fresh?.envVarRows ?? envVarRows, projectVarRows)
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const rows = fresh?.overrideRows ?? overrideRows
+    const chain = isTokenKey && activeEnvironmentId
+      ? targetEnvironmentScopes({ session: sessionOverrides, overrideRows: rows, environmentId: activeEnvironmentId, environment: envScope, project: projectScope, global: globalScope }, isTokenKey)
+      : [sessionOverrides, fresh?.overrideRows ? buildOverrideMap(rows, activeEnvironmentId) : overrideScope, envScope, projectScope, globalScope]
+    return { scopes: [...(fresh?.probe ? [fresh.probe] : []), ...chain], envScope, overrideRows: rows }
+  }, [envVarRows, projectVarRows, overrideRows, isTokenKey, activeEnvironmentId, sessionOverrides, globalScope, overrideScope])
+
   // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
   // it — extracted so "Copy/Preview/Edit as cURL" (`RequestPanel.tsx`'s pre-Send fallback)
   // can reuse the real scope-resolution/auth/header/base-URL logic instead of a separate,
@@ -321,16 +367,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const buildOnce = useCallback((settings: SendSettings, fresh?: FreshVariableRows): Omit<BuiltForSend, 'loginHeldBack'> | null => {
     if (!draft) return null
 
-    // Scope resolution order: Session → Your overrides → Active Environment → Project → Global.
-    // `fresh` lets execute()'s auto-refresh-and-retry rebuild the request with a
-    // just-refreshed token read straight from the query cache (it lands in the env
-    // variable, or in the user's own override when that key is overridden), without
-    // waiting for this hook's own rows to reflect it on next render.
-    const sessionScope = sessionOverrides
-    const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows, activeEnvironmentId) : overrideScope
-    const envScope = buildEnvironmentScope(fresh?.envVarRows ?? envVarRows, projectVarRows)
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const scopes = [...(fresh?.probe ? [fresh.probe] : []), sessionScope, userOverrideScope, envScope, projectScope, globalScope]
+    const { scopes, envScope, overrideRows: scopedOverrides } = resolutionScopes(fresh)
 
     // Determine effective body string: form/urlencoded rows take precedence over raw draft body
     const rawBody: string | null = (() => {
@@ -425,9 +462,16 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // Their variable values are kept by name too, so one switched to Secret after this Send is masked then.
     const paramTemplates = enabledParams.flatMap((p) => [p.key, p.value])
     const lookupParamVariable = (key: string) => resolveFromScopes(key, scopes) || null
+    const addressElsewhere = isTargeted && !!activeEnvironmentId && !addressFollowsEnvironment(
+      url,
+      built.request.url,
+      settings.baseUrlDisabled ? '' : resolveEffectiveBaseUrl(projectBaseUrl, scopes),
+      { environment: envScope, overrideRows: scopedOverrides, environmentId: activeEnvironmentId },
+    )
     const withParamSecrets = {
       ...built,
       addressNote,
+      addressElsewhere,
       urlSecretValues: [...built.urlSecretValues, ...secretVariableValues(paramTemplates, lookupParamVariable, isSecretKey)],
       urlVariableValues: { ...built.urlVariableValues, ...referencedVariableValues(paramTemplates, lookupParamVariable) },
     }
@@ -442,12 +486,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     formRows,
     urlencodedRows,
     multipartRows,
-    sessionOverrides,
-    overrideScope,
+    resolutionScopes,
+    isTargeted,
     activeEnvironmentId,
-    envVarRows,
-    projectVarRows,
-    globalScope,
     disabledProjectHeaders,
     projectDefaultAuthType,
     projectDefaultAuthConfig,
@@ -514,12 +555,31 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const execute = useCallback(async () => {
     if (isLoading) return
     const controller = new AbortController()
-    sendControllers.set(tabId, controller)
+    sendControllers.set(runKey, controller)
     // What the tab showed before this Send — a Stop puts it back instead of reporting a failure.
-    const previous = useExecutionStore.getState().tabs[tabId]
+    const previous = useExecutionStore.getState().tabs[runKey]
     setDispatchedEmptyKeys([])
     let built = buildRequest()
     if (!built) return
+
+    // Nothing is sent to a second environment before all it resolves from has arrived (a missing list would
+    // fall back to shared values, another environment's), nor to an address that ignores the environment.
+    // Both stop ahead of the login and OAuth2 requests, which POST too.
+    const environmentName = governingEnvironment?.name ?? ''
+    const elsewhere = `Not sent to ${environmentName}: this address stays the same whichever environment is asked.`
+    if (isTargeted) {
+      const cached = selectedProjectId
+        ? [variableOverrideQueryKey(selectedProjectId), globalVariableQueryKey, authAreasQueryKey(selectedProjectId), folderListQueryKey(selectedProjectId), endpointListQueryKey(selectedProjectId)]
+        : []
+      if (!governingEnvironment || !envVarsLoaded || !projectVarsLoaded || !defaultHeadersLoaded || cached.length === 0 || cached.some((key) => queryClient.getQueryData(key) === undefined)) {
+        setError(runKey, 'Not sent: the other environment is not loaded yet. Try again.')
+        return
+      }
+      if (built.addressElsewhere) {
+        setError(runKey, elsewhere)
+        return
+      }
+    }
 
     // An explicit Authorization header wins over the configured auth (buildExecutionRequest),
     // so there's no token to fetch for it.
@@ -527,21 +587,20 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       (h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization',
     )
     if (usesOAuth2 && oauth2Config) {
-      const currentScopes = [
-        sessionOverrides,
-        overrideScope,
-        buildEnvironmentScope(envVarRows, projectVarRows),
-        buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-        globalScope,
-      ]
+      const currentScopes = resolutionScopes().scopes
       if (!resolveFromScopes(oauth2TokenVariable(oauth2Config), currentScopes).trim()) {
+        // No sign-in window opens for an environment the user is not on.
+        if (isTargeted && isAuthorizationCode(oauth2Config)) {
+          setError(runKey, `Not sent to ${environmentName}: you have no token there. Select it and choose Get new token.`)
+          return
+        }
         const fetched = await fetchOAuth2Token(oauth2Config, controller.signal)
         if (controller.signal.aborted) {
-          setStopped(tabId, previous)
+          setStopped(runKey, previous)
           return
         }
         if (!fetched.ok) {
-          setError(tabId, `OAuth2 token: ${fetched.error}`)
+          setError(runKey, `OAuth2 token: ${fetched.error}`)
           return
         }
         const rebuilt = buildRequest(readFreshVariableRows())
@@ -567,13 +626,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       : null
     if (loginForSend) {
       const tokenKey = unwrapVariableKey(loginForSend.token_variable_key)
-      const currentScopes = [
-        sessionOverrides,
-        overrideScope,
-        buildEnvironmentScope(envVarRows, projectVarRows),
-        buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-        globalScope,
-      ]
+      const currentScopes = resolutionScopes().scopes
       if (!resolveFromScopes(tokenKey, currentScopes).trim()) {
         const refreshed = await logInWithAutomation()
         if (refreshed.ok) {
@@ -582,7 +635,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         } else {
           // The login is named once the project has more than one, as a Workflow run names it.
           const automation = inherited.label ? `Login Token Automation of "${loginForSend.name}"` : 'Login Token Automation'
-          setError(tabId, `${automation} couldn't get a token for {{${tokenKey}}}: ${refreshed.error}`)
+          setError(runKey, `${automation} couldn't get a token for {{${tokenKey}}}: ${refreshed.error}`)
           return
         }
       }
@@ -607,7 +660,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // instead of firing a request that would just 401/404 on the literal template text.
     // `RequestPanel.tsx` renders the "Run blocked" banner off this same `unresolvedVariables`
     // value, so the two can never disagree about why nothing was sent.
-    if (unresolvedKeys.length > 0) return
+    if (unresolvedKeys.length > 0) {
+      // No banner watches a second environment's variables, so its answer says why.
+      if (isTargeted) {
+        const names = unresolvedKeys.map((key) => (/^[:{]/.test(key) ? key : `{{${key}}}`)).join(', ')
+        setError(runKey, `Not sent to ${environmentName}: ${names} has no value there.`)
+      }
+      return
+    }
+    // Again on the request about to go out: a login or token fetch has rebuilt it since.
+    if (built.addressElsewhere) {
+      setError(runKey, elsewhere)
+      return
+    }
 
     // Still block on a malformed final URL — `buildExecutionRequest` never runs
     // `collectUnresolvedKeys` against `effectiveBase` itself (only the raw path before it's
@@ -619,7 +684,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // typed): it would otherwise fail as "Could not resolve host: <first path segment>".
     const unresolvedMessage = describeUnresolvedUrl(request.url) ?? describeMissingHost(request.url)
     if (unresolvedMessage) {
-      setError(tabId, unresolvedMessage)
+      setError(runKey, unresolvedMessage)
       return
     }
 
@@ -627,15 +692,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // teammate's copy) stops here with what to choose, instead of sending the request without its file.
     const missingFile = missingFileMessage(request)
     if (missingFile) {
-      setError(tabId, missingFile)
+      setError(runKey, missingFile)
       return
     }
 
     useUIStore.getState().pinTab(tabId)
-    setLoading(tabId)
+    setLoading(runKey)
     setDispatchedEmptyKeys(built.emptyKeys)
 
-    setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+    setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
     let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
@@ -653,7 +718,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
-          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -667,7 +732,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
-          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
+          setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -676,14 +741,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // A request the user stopped is not a result: nothing goes to History or the chain rules,
     // and the tab goes back to what it showed before (also when Stop lands during a 401 retry).
     if (controller.signal.aborted) {
-      setStopped(tabId, previous)
+      setStopped(runKey, previous)
       return
     }
 
     if (result.response.status === 0) {
-      setError(tabId, result.response.statusText, true)
+      setError(runKey, result.response.statusText, true)
     } else {
-      setSuccess(tabId, result.response, governingEnvironment ? { id: governingEnvironment.id, name: governingEnvironment.name } : null)
+      setSuccess(runKey, result.response, governingEnvironment ? { id: governingEnvironment.id, name: governingEnvironment.name } : null)
     }
 
     // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's
@@ -718,10 +783,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const settings = useCurrent ? 'current' : 'recorded'
       // The credential this Send really carried (Log in again is offered for the login only).
       const auth: HistoryAuthMode = authOff || built.loginHeldBack ? 'none' : replayAuth
-      setHistorySave(tabId, { request, saved: 'pending', noResponse, settings, auth })
+      setHistorySave(runKey, { request, saved: 'pending', noResponse, settings, auth })
       // A save that finishes after its tab closed records nothing: `clearTab` already dropped the tab's entry.
       const saveSettled = (saved: 'saved' | 'failed') => {
-        if (useUIStore.getState().openTabs.some((t) => t.id === tabId)) setHistorySave(tabId, { request, saved, noResponse, settings, auth })
+        if (useUIStore.getState().openTabs.some((t) => t.id === tabId)) setHistorySave(runKey,{ request, saved, noResponse, settings, auth })
       }
       createHistoryEntry.mutateAsync({
         method: request.method,
@@ -780,7 +845,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     // Apply post-request chain rules: extract JSON path values into variables
-    if (chainRules.length > 0 && result.response.body) {
+    if (!isTargeted && chainRules.length > 0 && result.response.body) {
       let parsed: unknown = null
       try {
         parsed = JSON.parse(result.response.body)
@@ -816,7 +881,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         }
         const outcomes = await Promise.allSettled(dispatched.map((d) => d.saved))
         setAppliedRules(
-          tabId,
+          runKey,
           dispatched.filter((_, i) => outcomes[i].status === 'fulfilled').map((d) => d.rule),
         )
       }
@@ -825,6 +890,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     buildRequest,
     isLoading,
     tabId,
+    runKey,
+    isTargeted,
+    resolutionScopes,
+    envVarsLoaded,
+    projectVarsLoaded,
+    defaultHeadersLoaded,
+    queryClient,
     selectedProjectId,
     activeEnvironmentId,
     governingEnvironment,
@@ -854,11 +926,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     automationTokenKey,
     logInWithAutomation,
     refreshAuthToken,
-    sessionOverrides,
-    overrideScope,
-    envVarRows,
-    projectVarRows,
-    globalScope,
     readFreshVariableRows,
     oauth2Config,
     fetchOAuth2Token,

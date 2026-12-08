@@ -91,6 +91,9 @@ interface ExecutionState {
  */
 export const announcedEmptyTabs = new Set<string>()
 
+/** Where a tab's send to a second environment keeps its own answer, beside the tab's. */
+export const compareExecutionKey = (tabId: string) => `${tabId}:compare`
+
 export const useExecutionStore = create<ExecutionState>((set) => ({
   tabs: {},
   recordedEntries: {},
@@ -186,13 +189,17 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
     // A closed tab forgets where its response was scrolled and which nodes were folded.
     useResponseViewState.getState().clearTab(tabId)
     announcedEmptyTabs.delete(tabId)
+    const compare = compareExecutionKey(tabId)
+    useResponseViewState.getState().clearTab(compare)
     set((s) => {
       const next = { ...s.tabs }
       delete next[tabId]
+      delete next[compare]
       const recorded = { ...s.recordedEntries }
       delete recorded[tabId]
       const saves = { ...s.historySaves }
       delete saves[tabId]
+      delete saves[compare]
       return { tabs: next, recordedEntries: recorded, historySaves: saves }
     })
   },

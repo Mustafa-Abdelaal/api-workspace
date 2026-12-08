@@ -25,6 +25,7 @@ import {
 } from '@/features/variables/queries/usePersonalVariables'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { targetEnvironmentScopes } from '@/lib/targetEnvironment'
 import { useJournalStore } from '@/stores/journalStore'
 import { useOAuth2SignInStore } from '@/stores/oauth2SignInStore'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
@@ -37,6 +38,9 @@ interface UseOAuth2TokenOptions {
   /** The endpoint whose History records the token request; `null` records it in the
    *  client-only journal instead (Default Auth, scratchpad) — ADR 026 §7. */
   endpointId: string | null
+  /** An environment other than the selected one to get the token for, with the names that resolve only from its own values. */
+  targetEnvironmentId?: string
+  isTokenKey?: (key: string) => boolean
 }
 
 /**
@@ -48,16 +52,16 @@ interface UseOAuth2TokenOptions {
  * in the client-only journal when there's no endpoint. Aborting `signal` (Send's Stop) ends the
  * fetch without a token, an error or a History entry.
  */
-export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions) {
+export function useOAuth2Token({ projectId, endpointId, targetEnvironmentId, isTokenKey }: UseOAuth2TokenOptions) {
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const queryClient = useQueryClient()
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-  const { environmentId } = useGoverningEnvironment(projectId)
+  const { environmentId } = useGoverningEnvironment(projectId, targetEnvironmentId)
   const { data: envVarRows = [] } = useEnvironmentVariableList(environmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
-  const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
+  const { globalScope, overrideScope, overrideRows } = usePersonalVariableScopes(projectId, targetEnvironmentId)
   const addJournalEntry = useJournalStore((s) => s.addEntry)
   const startSignIn = useOAuth2SignInStore((s) => s.startSignIn)
   const endSignIn = useOAuth2SignInStore((s) => s.endSignIn)
@@ -107,13 +111,11 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
     const stopped = (): OAuth2FetchResult => ({ ok: false, error: DISPATCH_CANCELLED_MESSAGE })
     if (!projectId) return fail('Open a project first — the token is stored in your override for it')
 
-    const scopes = [
-      sessionOverrides,
-      overrideScope,
-      buildEnvironmentScope(envVarRows, projectVarRows),
-      buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-      globalScope,
-    ]
+    const envScope = buildEnvironmentScope(envVarRows, projectVarRows)
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const scopes = isTokenKey && environmentId
+      ? targetEnvironmentScopes({ session: sessionOverrides, overrideRows, environmentId, environment: envScope, project: projectScope, global: globalScope }, isTokenKey)
+      : [sessionOverrides, overrideScope, envScope, projectScope, globalScope]
 
     setIsPending(true)
     setError(null)
@@ -162,7 +164,7 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
       signal?.removeEventListener('abort', onAbort)
       setIsPending(false)
     }
-  }, [projectId, environmentId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])
+  }, [projectId, environmentId, sessionOverrides, overrideScope, overrideRows, isTokenKey, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])
 
   /** Deletes the stored token (the user's override) so the next Send fetches a new one: this
    *  environment's own row and the all-environments one. A token stored for all environments
