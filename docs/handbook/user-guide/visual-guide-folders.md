@@ -67,9 +67,11 @@ Hover a folder row to reveal its action cluster — **Rename**, **New Subfolder*
 ![Close-up of the Shipments folder row on hover, showing four icon buttons: pencil (rename), folder-plus (new subfolder), folder-arrow (move to), and trash (delete)](images/folders/06-hover-actions-closeup.png)
 
 The same four actions are also reachable by right-clicking the row for a context menu — useful if
-the sidebar is narrow enough that the hover cluster wouldn't fit anyway:
+the sidebar is narrow enough that the hover cluster wouldn't fit anyway. The menu also has
+**New workflow from folder** when the folder holds endpoints, and **Check folder** when it holds a
+GET endpoint (see [Folders](folders.md)):
 
-![A right-click context menu on the Shipments folder row with four items: Rename, New Subfolder, Move to…, and Delete](images/folders/07-context-menu.png)
+![A right-click context menu on the Shipments folder row with Rename, New Subfolder, Move to…, and Delete](images/folders/07-context-menu.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -77,9 +79,9 @@ the sidebar is narrow enough that the hover cluster wouldn't fit anyway:
 The four-icon hover cluster only renders once the row's container is at least 257px wide; below
 that it collapses to a single compact **⋯ More actions** dropdown trigger instead — the icons
 wouldn't fit next to the folder name at that width without crowding it out. The right-click
-context menu is unaffected by width and always shows all four actions. All four actions here (and
-the context menu) only appear at all if you have edit rights on the project (**Owner** and
-**Backend** by default; the owner can grant or revoke them per member) — see
+context menu is unaffected by width. The four actions only appear if you have edit rights on the
+project (**Owner** and **Backend** by default; the owner can grant or revoke them per member).
+**Check folder** and **New workflow from folder** need no edit rights — see
 [§13](#13-what-a-member-without-edit-rights-sees) below.
 </details>
 
@@ -261,8 +263,10 @@ Folders are visible to every project member, but only a member with edit rights 
 **Backend** by default; the owner can grant or revoke them per member) can reorganize them. Signed in as a
 **QA** member without edit rights on the same project, the sidebar shows the identical
 tree — but with no New Folder/New Endpoint buttons in the header, no drag handles, and no
-rename/move/delete actions on any row. The only thing a hover reveals is the personal **favorites**
-star on an endpoint row:
+rename/move/delete actions on any row. A folder that holds endpoints still has a right-click menu
+(and a **⋯** button in a narrow sidebar) with **New workflow from folder**, plus **Check folder**
+when it holds a GET endpoint. Hovering an endpoint row reveals only the personal **favorites**
+star:
 
 ![The same Endpoints tree seen by a QA-role member: folders and endpoints are all visible and clickable, but there are no drag handles and no folder-plus/new-endpoint buttons in the header — hovering List Warehouses shows only the favorites star](images/folders/21-qa-readonly.png)
 

@@ -10,6 +10,7 @@ Not promoted.
 
 - `IAM-SSO-revoke-idle` (P2, S): a daily scheduled job tries one refresh for each person who has personal sync codes but no live iSupply session. Today the check only runs when that person uses Postboy, so the codes of someone who left and never opens it again keep working.
 - `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste.
+- `UX-folder-check-send-body` (P3, S): **Check folder** sends a GET's saved body instead of skipping the endpoint as "has a body". Today even an empty `{}`, which the endpoint tab would not send, is skipped.
 
 ## ⚑ DECIDED 2026-12-08: animations lag
 
@@ -45,6 +46,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Done when:** tests prove the second request uses the second environment's values and login, a write asks first, and shape-only and values modes mark what is described.
 
 #### ⚑ UX-folder-check (P2, M)
+**Status:** ✅ shipped 2026-12-08 (`fa24b632`). A GET with a saved body is skipped as "has a body".
 **Story:** after a deploy, right-click a folder, **Check folder**, and see what broke.
 **Decided (owner):** results in their own tab: problems on top, passes folded, a row opens that endpoint.
 **Decided from precedent:** every GET in the folder and subfolders, one at a time, with Stop; a non-2xx reply is a failure; no value for a path parameter means skipped with the reason; no contract means "not checked"; no confirmation (GET only); results are not stored; no extraction rules; no edit permission needed.

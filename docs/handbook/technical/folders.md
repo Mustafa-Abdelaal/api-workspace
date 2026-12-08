@@ -15,6 +15,10 @@ Deleting a Folder is not a simple row delete with consequences left to chance �
 - Any **endpoint** that was inside the deleted folder has its folder reference cleared, not deleted — it reappears at the project's root level, fully intact.
 - Any **sub-folder** inside the deleted folder is deleted along with it (a cascading delete, since a sub-folder's existence is entirely dependent on its parent).
 
+## Check folder
+
+**Check folder** is client-side only: the browser or desktop app sends each GET itself, one at a time, and no backend route is involved beyond the ordinary reads. `lib/folderCheck.ts` picks the targets (the folder and every sub-folder, in sidebar order), builds each request through the same `buildExecutionRequest` an endpoint tab uses, and decides the outcome: a reply outside 2xx (or none at all) is **failed**; a 2xx reply is checked against the endpoint's response contract; with no contract, a contract that can't be loaded, or a body that isn't JSON it is **not checked**, never passed. An endpoint with a non-blank saved body is skipped, because the request is built without a body. The run lives in an in-memory store (`stores/folderCheckStore.ts`), so switching tabs doesn't stop it, while closing the tab or signing out aborts it and drops the results. A result holds a status code and field or variable names, never a response body or a sent header.
+
 ## Permissions
 
 Creating, renaming, reordering, and deleting a Folder all require the acting member to have edit rights on the project (Owner and Backend by default; the owner can grant or revoke them per member) — the same server-side check used consistently across the rest of the content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments — see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full picture). Members without edit rights can see and navigate folders but any attempt to modify one is rejected server-side, not just hidden in the interface.

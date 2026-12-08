@@ -6,6 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/folders/07-context-menu.png` and any other shot of an open folder right-click or **⋯** menu | `visual-guide-folders.md` (prose and alt text already corrected) | the menu now also lists **Check folder** (and **New workflow from folder**) between New Subfolder and Move to… | `fa24b632` |
 | any shot of the Response panel's toolbar after a Send, or of a History tab's response | `visual-guide-endpoints-and-contract.md`, `visual-guide-history.md` | a new **Copy bug report** icon button sits beside **Copy response body** | `6d8b9618` |
 | any shot with an open dialog or the narrow-window sidebar drawer | any visual guide | the page behind is dimmed a bit more and no longer blurred (a small difference) | `ee9d43bf` |
 | any shot of the Profile page's **Anime effects** section showing **Volume**, or of its open **Tune it** panel | `visual-guide-getting-started.md`, `visual-guide-endpoints-and-contract.md`, `visual-guide-admin.md` (any guide with a Profile shot) | the Volume and per-effect strength controls are now the shared themed slider (brand accent, focus ring on the thumb) instead of the browser's default range input | `1bec024c` |

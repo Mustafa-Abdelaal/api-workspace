@@ -19,7 +19,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | 🎨 2 | UX-tree-readability | P1 | M | The owner's daily pain; waits for a design pick. |
 | 🎨 3 | UX-response-structure-readability | P1 | M | Second complaint about reading responses; waits for a design pick. |
 | 4 | UX-compare-environments | P2 | L | Approved idea; PMS deploys each environment separately. |
-| 5 | UX-folder-check | P2 | M | Approved idea; the check after a deploy. |
+| 5 | UX-folder-check | P2 | M | ✅ Shipped 2026-12-08 (`fa24b632`). |
 | 6 | UX-copy-bug-report | P2 | S | ✅ Shipped 2026-12-08 (`6d8b9618`). |
 | 7 | UX-workflow-file-upload | P2 | M–L | Approved idea; finishes file support. |
 | 8 | DYNAMIC-VARIABLES | P2 | M | A Postman habit that is missing. |

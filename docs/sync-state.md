@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-08 (docs writer, night run 20261207-202833, third batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README, handbook (user-guide folders and visual-guide-folders; technical folders),
+     features, feedback, priorities, backlog (one Proposed entry) and stale-screenshots edits for fa24b632
+     (UX-folder-check). It adds a Zustand store (folderCheckStore); no ADR was written, since ADRs are outside this
+     writer's files. -->
 <!-- 2026-12-08 (docs writer, night run 20261207-202833, second batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README, handbook (user-guide auth-accounts, endpoints, history; technical
      auth-accounts, endpoints, project-management), features, feedback, priorities, backlog and stale-screenshots edits for
