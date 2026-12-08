@@ -4,6 +4,19 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-12-08: animations lag
+
+### ⚑ UX-effects-performance Animations are heavy and laggy in Brave too (P1, M)
+**Status:** ⚑ promoted 2026-12-08 by the owner's direct request, at the top of the backlog. It is built right after the work already started.
+**Owner's words:** *"Animations are still really heavy even on my own brave browser, they lag a lot so this needs to be fixed"*
+**Problem:** the app's animations stutter in the owner's own Brave browser, which is built on Chromium. The earlier fix (`UX-firefox-effects-performance`, `893ba196`) gave only Firefox a lighter path and kept Chromium's look unchanged, and no frame times were measured before or after. Which animations and which anime effect level the owner means is not recorded.
+**Recommended shape:** measure first, then fix what costs the most, in every browser: the anime effects at each level, the sign-in stage and the RGB theme. Move animation to transform and opacity, and drop or flatten animated blur, `backdrop-filter`, blend modes, SVG filters and animated `box-shadow`. Smoothness wins over keeping a costly detail of the look.
+**Brief.** Start from `893ba196`: its Firefox-only `@supports` block in `frontend/src/index.css` and the marker classes it added show the layers already known to be costly, and much of it can likely apply to every browser. Other files it touched: `frontend/src/components/auth/` (`AuthLayout`, `DuelistBackdrop`, `DuelistScenery`, `SharinganEye`), `components/ui/dialog.tsx`, `lib/funMode.ts`, `lib/sakuga/engine.ts`, and the motion budget in `DESIGN.md` (update it with the new rule).
+**Traps:** a browser in a container has no graphics card, so its frame times don't match the owner's machine; compare before and after on the same setup (CPU throttled) and say so. A browser with hardware acceleration off draws everything on the CPU, so the fix must hold up there too. Effects must still show: the owner asked for obvious ones (owner preference 33).
+**Done when:** the commit lists before and after frame times for the sign-in stage, the RGB theme and the heaviest effect level in Chromium, each clearly better, and no animated layer breaks the motion budget.
+
+---
+
 ## ⚑ DECIDED 2026-12-07: the backlog rebuild interview
 
 The owner answered a full interview and asked to *"promote anything ready to be promoted"*. Everything under *Build* is promoted. *Tasks* are audits and checks the owner calls by name; they never go into a night queue. Line numbers in the Briefs are approximate: confirm them in the code.

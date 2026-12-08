@@ -942,6 +942,32 @@ class AddItems(unittest.TestCase):
         self.assertEqual([n.items[i]['state'] for i in 'ABC'], ['landed'] * 3)
         self.assertEqual((n.items['B']['keep'], n.items['C']['after']), (True, ['B']))
 
+    def test_before_puts_the_new_items_ahead_in_the_queue(self):
+        d = make([{'id': 'A'}, {'id': 'B'}])
+        with self.assertRaisesRegex(SystemExit, 'is not in run'):
+            self.add(d, 'C', '--before', 'Z')
+        self.assertEqual(night.load(d / 'run.json')['items'], ['A', 'B'])
+        (d / 'STOP').write_text('1')
+        self.assertIn('not started', self.add(d, 'C', 'D', '--before', 'B', '--no-start'))
+        self.assertEqual(night.load(d / 'run.json')['items'], ['A', 'C', 'D', 'B'])
+        self.assertTrue((d / 'STOP').exists())
+
+    def test_lanes_changes_a_stopped_open_run_only(self):
+        d = make([{'id': 'A'}])
+
+        def lanes(count):
+            with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), contextlib.redirect_stdout(io.StringIO()):
+                night.main(['lanes', count, '--run', d.name])
+            return night.load(d / 'run.json')['settings']['lanes']
+
+        self.assertEqual((lanes('2'), lanes('0'), lanes('99')), (2, 1, night.MAX_LANES))
+        with mock.patch.object(night, 'loop_alive', return_value=True):
+            with self.assertRaisesRegex(SystemExit, 'is running'):
+                lanes('2')
+        run_until(d)
+        with self.assertRaisesRegex(SystemExit, 'is closed'):
+            lanes('2')
+
     def test_refused_while_the_loop_runs_with_uncommitted_files_or_after_a_parked_item(self):
         d = make([{'id': 'A'}])
         with mock.patch.object(night, 'loop_alive', return_value=True):

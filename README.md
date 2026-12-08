@@ -567,6 +567,8 @@ scripts/night.py status                      # a short snapshot: counts, each it
 scripts/night.py watch                       # the same view redrawn live until the run closes (Ctrl-C only stops watching)
 scripts/night.py status --report             # the morning report as a readable summary (--raw: REPORT.md as written)
 scripts/night.py stop                        # pause: running steps end, nothing new starts
+scripts/night.py add queue.txt --before ID   # after stop: queue more items, ahead of ID (default: at the end)
+scripts/night.py lanes 2                     # after stop: change the most lanes of this run, then resume
 scripts/night.py resume                      # continue after stop, a crash or a shutdown (safe if already running)
 scripts/night.py finish                      # morning: finish what's started, full checks, commit, PUSH to origin/main
 scripts/night.py finish --no-push            # the same without the push

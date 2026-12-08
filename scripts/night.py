@@ -2,8 +2,10 @@
 """Overnight scheduler: runs a queue of items through lanes with no long-lived Claude coordinator.
 
   scripts/night.py start <queue file | item ids...> [--lanes N]   preflight, then the loop in the background
-  scripts/night.py add <queue file | item ids...> [--run ID]      queue more items at the end of a stopped, open
-                                                                  run, then start its loop again
+  scripts/night.py add <queue file | item ids...> [--before ID]   queue more items into a stopped, open run (at
+      [--no-start] [--run ID]                                     the end, or ahead of ID), then start its loop
+                                                                  again unless --no-start
+  scripts/night.py lanes <1-6> [--run ID]                         change the lane ceiling of a stopped, open run
   scripts/night.py status [--run ID] [--json]                     a short snapshot: counts, each item's step (x of y)
                                                                   and ETA, usage-limit pause, memory, spend, events
   scripts/night.py watch [--interval S] [--run ID]                the same view redrawn in place until the run closes
@@ -3626,7 +3628,8 @@ def items_to_add(d, run, args_items):
 
 
 def cmd_add(args):
-    """Queue more items at the end of a stopped, still open run, then start its loop again."""
+    """Queue more items into a stopped, still open run (at the end, or ahead of --before), then start its loop again.
+    Queue order is start order, so --before is how an urgent item jumps the queue."""
     d = run_dir(args)
     if loop_alive(d):
         raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
@@ -3634,18 +3637,38 @@ def cmd_add(args):
     run = load(d / 'run.json')
     try:
         items = items_to_add(d, run, args.items)
+        if args.before and args.before not in run['items']:
+            raise SystemExit(f'night: --before {args.before} is not in run {d.name}')
     except SystemExit as e:
         raise SystemExit(f'{e}\nnight: nothing was added. If you stopped the run for this, scripts/night.py resume '
                          f'continues it.')
     for i in items:
         write_item(d, i)
-    run['items'] += [i['id'] for i in items]
+    at = run['items'].index(args.before) if args.before else len(run['items'])
+    run['items'][at:at] = [i['id'] for i in items]
     save(d / 'run.json', run)
+    if args.no_start:
+        print(f'night: added {len(items)} item(s) to run {d.name} ({len(run["items"])} in all); the loop is not started.')
+        return
     try:
         restart_loop(d)
     except SystemExit as e:
         raise SystemExit(f'{e}\nnight: the items ARE queued; fix that, then scripts/night.py resume.')
     print(f'night: added {len(items)} item(s) to run {d.name} ({len(run["items"])} in all); the loop is running again.')
+
+
+def cmd_lanes(args):
+    """Change the most lanes of a stopped, still open run. It does not start the loop."""
+    d = run_dir(args)
+    if loop_alive(d):
+        raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
+                         f'the loop is not running, then set the lanes')
+    run = load(d / 'run.json')
+    if run.get('phase') == 'closed':
+        raise SystemExit(f'night: run {d.name} is closed; start --lanes sets the lanes of a new run')
+    run['settings']['lanes'] = max(1, min(MAX_LANES, args.count))
+    save(d / 'run.json', run)
+    print(f'night: run {d.name} now uses up to {run["settings"]["lanes"]} lane(s); resume, add or salvage starts it.')
 
 
 def cmd_status(args):
@@ -3990,7 +4013,12 @@ def main(argv=None):
     s.add_argument('--lanes', type=int, default=4, help='most lanes at once (default 4, at most 6)')
     ad = sub.add_parser('add', help='queue more items into a stopped, still open run')
     ad.add_argument('items', nargs='+', help='a queue file, or item ids')
+    ad.add_argument('--before', metavar='ID', help='queue ahead of this item of the run (default: at the end)')
     ad.add_argument('--run', help='run id (default: the latest)')
+    ad.add_argument('--no-start', action='store_true', help='only queue; leave the loop stopped (for a salvage next)')
+    ln = sub.add_parser('lanes', help='change the most lanes of a stopped, still open run')
+    ln.add_argument('count', type=int, help='1 to 6')
+    ln.add_argument('--run', help='run id (default: the latest)')
     sv = sub.add_parser('salvage', help='re-queue parked items whose lane is kept')
     sv.add_argument('items', nargs='*', help='ids of the parked items')
     sv.add_argument('--all', action='store_true', help='every parked item (those that cannot be salvaged are listed)')
@@ -4017,9 +4045,9 @@ def main(argv=None):
     au = sub.add_parser('autoresume', help='resume an interrupted run at login (systemd user unit)')
     au.add_argument('action', choices=('install', 'remove', 'status'))
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'add', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'add', 'lanes', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
         raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status (watch never ends)')
-    {'start': cmd_start, 'add': cmd_add, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
+    {'start': cmd_start, 'add': cmd_add, 'lanes': cmd_lanes, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
      'finish': cmd_finish, 'salvage': cmd_salvage, 'autoresume': cmd_autoresume}[args.cmd](args)
 
 

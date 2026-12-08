@@ -10,6 +10,14 @@ Last ranked: 2026-12-07. Every shipped row was dropped (shipped work is in `feat
 
 **🎨 The owner sees it first.** A row marked 🎨 changes what users see in a way the owner has not approved yet (owner preference 29). It is not built until the owner has seen a sketch or demo and said yes. No row is marked today.
 
+## Top of the queue (owner, 2026-12-08)
+
+Promoted. Built right after the work already started (Login with iSupply and the legacy Example credentials cleanup).
+
+| Order | Item | Level | Size | Why this rank |
+|--:|:--|:--|:--|:--|
+| 0 | UX-effects-performance | P1 | M | *"Animations are still really heavy even on my own brave browser, they lag a lot"*. |
+
 ## Build queue (owner interview, 2026-12-07)
 
 All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
