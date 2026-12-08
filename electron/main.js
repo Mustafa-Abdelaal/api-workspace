@@ -207,6 +207,9 @@ ipcMain.on('accept-certificate', (_event, fingerprint) => {
 // made. The window has its own persistent partition (the provider's sign-in cookies survive
 // between flows but never mix with the app's session), no preload and no Node integration.
 const OAUTH2_PARTITION = 'persist:oauth2'
+// Login with iSupply (ADR 040 §9): Postboy's own sign-in cookies stay apart from the
+// cookies of the target APIs' OAuth2 providers.
+const IAM_PARTITION = 'persist:iam'
 const OAUTH2_REDIRECT_URI = 'http://127.0.0.1/oauth2/callback'
 let activeOAuth2Window = null
 
@@ -214,9 +217,11 @@ let activeOAuth2Window = null
 // permission request by default, so the partition refuses them all: a sign-in page has no
 // use for the camera, microphone, geolocation, notifications or the clipboard.
 function lockDownOAuth2Session() {
-  const oauth2Session = session.fromPartition(OAUTH2_PARTITION)
-  oauth2Session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
-  oauth2Session.setPermissionCheckHandler(() => false)
+  for (const partition of [OAUTH2_PARTITION, IAM_PARTITION]) {
+    const signInSession = session.fromPartition(partition)
+    signInSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
+    signInSession.setPermissionCheckHandler(() => false)
+  }
 }
 
 function isRedirectTo(url, redirectUri) {
@@ -229,7 +234,7 @@ function isRedirectTo(url, redirectUri) {
   }
 }
 
-ipcMain.handle('oauth2:authorize', (event, authUrl, redirectUri) => {
+ipcMain.handle('oauth2:authorize', (event, authUrl, redirectUri, purpose) => {
   let parsed
   try {
     parsed = new URL(authUrl)
@@ -257,7 +262,8 @@ ipcMain.handle('oauth2:authorize', (event, authUrl, redirectUri) => {
       title: 'Sign in',
       autoHideMenuBar: true,
       webPreferences: {
-        partition: OAUTH2_PARTITION,
+        // The renderer names a purpose, never a partition.
+        partition: purpose === 'iam' ? IAM_PARTITION : OAUTH2_PARTITION,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,

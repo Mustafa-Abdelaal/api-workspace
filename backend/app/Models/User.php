@@ -18,6 +18,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'iam_subject_id',
         'password',
         'is_admin',
         'must_change_password',
@@ -27,6 +28,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'temp_password_encrypted',
+        'iam_subject_id',
     ];
 
     protected function casts(): array

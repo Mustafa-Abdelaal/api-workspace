@@ -20,6 +20,8 @@ class UserResource extends JsonResource
             'is_admin' => (bool) $this->is_admin,
             /** @example true */
             'must_change_password' => (bool) $this->must_change_password,
+            /** @example true */
+            'has_password' => $this->resource->password !== null,
             /** @example 2026-11-24T09:30:00.000000Z */
             'created_at' => $this->created_at,
         ];

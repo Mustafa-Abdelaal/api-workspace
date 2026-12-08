@@ -67,9 +67,9 @@ export function cancelAuthorization(): void {
 /**
  * Opens the provider's sign-in at `authorizationUrl` and resolves with the `code` of the
  * callback whose `state` matches — any other callback is ignored. One flow at a time: a
- * new one cancels a flow still waiting.
+ * new one cancels a flow still waiting. `purpose` picks the desktop window's cookie partition.
  */
-export function authorize(authorizationUrl: string, state: string): Promise<AuthorizationResult> {
+export function authorize(authorizationUrl: string, state: string, purpose?: 'iam'): Promise<AuthorizationResult> {
   cancelActive?.()
   // Defense in depth: the popup starts in the app's origin, so only a web URL may load there.
   if (!/^https?:\/\//i.test(authorizationUrl)) {
@@ -91,7 +91,9 @@ export function authorize(authorizationUrl: string, state: string): Promise<Auth
 
     const electronAPI = window.electronAPI
     if (electronAPI) {
-      void electronAPI.oauth2Authorize(authorizationUrl, DESKTOP_REDIRECT_URI).then((message) => {
+      const args = [authorizationUrl, DESKTOP_REDIRECT_URI] as const
+      const opened = purpose ? electronAPI.oauth2Authorize(...args, purpose) : electronAPI.oauth2Authorize(...args)
+      void opened.then((message) => {
         if ('cancelled' in message) return finish({ ok: false, error: 'Sign-in was cancelled' })
         // The main process refuses a request it won't open (no state of ours to match).
         if (message.state === null && message.error) return finish({ ok: false, error: describeError(message.error, message.error_description) })

@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { AuthLayout, type AuthStageHandle } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { getSanctumDeviceName } from '@/lib/constants'
-import { useLogin } from '@/features/auth/queries/useAuthMutations'
+import { useIamLogin, useLogin } from '@/features/auth/queries/useAuthMutations'
+import { IamSignIn } from '@/features/auth/components/IamSignIn'
+import { cancelAuthorization } from '@/lib/oauth2Authorize'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { playEffect } from '@/lib/sakuga'
 import { isFirstSignInOfSession } from '@/lib/sakuga/playChrome'
@@ -24,14 +26,17 @@ export function LoginPage() {
   // Plays the stage's success light before the session is set and the route changes, then the
   // sign-in anime effect on the card (after the light, not over it); its particles live on the
   // page-wide canvas, so they carry on over the workspace the route changes to.
-  const login = useLogin({
-    onBeforeEnter: async () => {
-      // Asked once per sign-in so the first of the browser session is told apart from the rest.
-      const first = isFirstSignInOfSession()
-      await stageRef.current?.enter()
-      void playEffect(stageRef.current?.card() ?? null, 'sign-in', { first })
-    },
-  })
+  async function playSignInSuccess() {
+    // Asked once per sign-in so the first of the browser session is told apart from the rest.
+    const first = isFirstSignInOfSession()
+    await stageRef.current?.enter()
+    void playEffect(stageRef.current?.card() ?? null, 'sign-in', { first })
+  }
+  const login = useLogin({ onBeforeEnter: playSignInSuccess })
+  const iamLogin = useIamLogin({ onBeforeEnter: playSignInSuccess })
+  // Leaving the page (a password sign-in got there first) ends a waiting iSupply window, so it
+  // can't replace the session later.
+  useEffect(() => cancelAuthorization, [])
   // Each failed attempt shakes the card and dims the disc (ADR-023 §3.7).
   const [failedAttempts, setFailedAttempts] = useState(0)
   const { data: config, isLoading: configLoading } = useAppConfig()
@@ -102,7 +107,7 @@ export function LoginPage() {
       : null
 
   return (
-    <AuthLayout ref={stageRef} signingIn={login.isPending} failedAttempts={failedAttempts}>
+    <AuthLayout ref={stageRef} signingIn={login.isPending || iamLogin.isPending} failedAttempts={failedAttempts}>
       <>
         {/* Header */}
         <div className="mb-4">
@@ -251,6 +256,17 @@ export function LoginPage() {
               {tokenPending ? 'Validating…' : 'Sign in'}
             </Button>
           </form>
+        )}
+
+        {config?.iam_sso?.enabled && (
+          <IamSignIn
+            pending={iamLogin.isPending}
+            disabled={login.isPending}
+            error={iamLogin.error}
+            onSignIn={() => {
+              if (config.iam_sso) iamLogin.mutate(config.iam_sso, { onError: () => setFailedAttempts((n) => n + 1) })
+            }}
+          />
         )}
 
         <p className="text-xs text-muted-foreground text-center mt-3">

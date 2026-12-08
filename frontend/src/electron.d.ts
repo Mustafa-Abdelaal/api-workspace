@@ -19,6 +19,8 @@ declare global {
       oauth2Authorize: (
         authUrl: string,
         redirectUri: string,
+        /** `'iam'` signs in to Postboy itself, in its own cookie partition (ADR 040 §9). */
+        purpose?: 'iam',
       ) => Promise<{ cancelled: true } | { state: string | null; code: string | null; error: string | null; error_description: string | null }>
     }
   }

@@ -142,6 +142,14 @@ function randomToken(): string {
   return base64Url(crypto.getRandomValues(new Uint8Array(32)))
 }
 
+/** A fresh PKCE `code_verifier`, its S256 `code_challenge` and a random `state` (RFC 7636). */
+export async function createPkceSecrets(): Promise<{ codeVerifier: string; codeChallenge: string; state: string }> {
+  const codeVerifier = randomToken()
+  const state = randomToken()
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
+  return { codeVerifier, codeChallenge: base64Url(new Uint8Array(digest)), state }
+}
+
 /**
  * Starts an Authorization Code + PKCE flow for `config` (ADR 026 §5): a 32-byte random
  * `code_verifier` with its S256 `code_challenge`, and a random `state`. The verifier lives
@@ -168,16 +176,14 @@ export async function beginAuthorizationCodeFlow(
     return { ok: false, error: 'Auth URL must start with http:// or https://' }
   }
 
-  const codeVerifier = randomToken()
-  const state = randomToken()
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
+  const { codeVerifier, codeChallenge, state } = await createPkceSecrets()
 
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', client.clientId)
   url.searchParams.set('redirect_uri', redirectUri)
   if (client.scope) url.searchParams.set('scope', client.scope)
   url.searchParams.set('state', state)
-  url.searchParams.set('code_challenge', base64Url(new Uint8Array(digest)))
+  url.searchParams.set('code_challenge', codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
 
   return {

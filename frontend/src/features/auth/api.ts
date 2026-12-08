@@ -26,6 +26,20 @@ export function login(payload: LoginPayload): Promise<AuthResponse> {
   })
 }
 
+export interface IamExchangePayload {
+  code: string
+  code_verifier: string
+  redirect_uri: string
+  device_name: string
+}
+
+export function iamExchange(payload: IamExchangePayload): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>('/auth/iam/exchange', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
 export function logout(): Promise<void> {
   return apiFetch<void>('/auth/logout', { method: 'POST' })
 }

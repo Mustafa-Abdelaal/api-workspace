@@ -90,6 +90,13 @@ describe('ProfilePage', () => {
 
   // ── Change Password section ───────────────────────────────────────────────
 
+  it('offers no password change to an account with no password', () => {
+    useAuthStore.setState({ user: { ...mockUser, has_password: false } })
+    renderProfilePage()
+    expect(screen.queryByRole('button', { name: 'Change Password' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Current Password')).not.toBeVisible()
+  })
+
   it('shows "Password changed successfully." after a successful password change', async () => {
     const user = userEvent.setup()
     renderProfilePage()

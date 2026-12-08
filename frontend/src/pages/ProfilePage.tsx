@@ -152,8 +152,8 @@ export function ProfilePage() {
             </form>
           </section>
 
-          {/* Change Password */}
-          <section className="rounded-lg border border-border bg-muted/10 p-4">
+          {/* Change Password — an iSupply-only account has none to change (ADR 040 §9). */}
+          <section hidden={user?.has_password === false} className="rounded-lg border border-border bg-muted/10 p-4">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Change Password
             </h2>

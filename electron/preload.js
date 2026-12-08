@@ -16,5 +16,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   acceptCertificate: (fingerprint) => ipcRenderer.send('accept-certificate', fingerprint),
   // OAuth2 Authorization Code (ADR 026 §5): main opens the provider's sign-in in its own
   // window and resolves with the loopback redirect's query parameters.
-  oauth2Authorize: (authUrl, redirectUri) => ipcRenderer.invoke('oauth2:authorize', authUrl, redirectUri),
+  oauth2Authorize: (authUrl, redirectUri, purpose) => ipcRenderer.invoke('oauth2:authorize', authUrl, redirectUri, purpose),
 })

@@ -30,6 +30,23 @@ class AuthService extends BaseService
         /** @var User $user */
         $user = $this->getQuery()->create($dto->toArray());
 
+        $this->joinDefaults($user);
+
+        return $this->issueToken($user, 'api');
+    }
+
+    public function login(LoginDTO $dto): array
+    {
+        $user = $dto->token
+            ? $this->resolveUserFromToken($dto->token)
+            : $this->resolveUserFromCredentials($dto->email, $dto->password);
+
+        return $this->replaceDeviceToken($user, $dto->deviceName);
+    }
+
+    /** What every new account gets: the default team and the official project. */
+    public function joinDefaults(User $user): void
+    {
         $defaultTeam = $this->teamService->getDefault();
 
         if ($defaultTeam) {
@@ -37,8 +54,26 @@ class AuthService extends BaseService
         }
 
         $this->officialProjectService->addAccount($user);
+    }
 
-        $newToken = $user->createToken('api', ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+    /**
+     * Signs `$user` in on a device: a new token replaces the earlier one of the same name.
+     *
+     * @return array{user: User, token: string, access_token: string}
+     */
+    public function replaceDeviceToken(User $user, string $deviceName): array
+    {
+        $user->tokens()->where('name', $deviceName)->delete();
+
+        return $this->issueToken($user, $deviceName);
+    }
+
+    /**
+     * @return array{user: User, token: string, access_token: string}
+     */
+    private function issueToken(User $user, string $deviceName): array
+    {
+        $newToken = $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
 
         return [
             'user' => $user,
@@ -49,29 +84,12 @@ class AuthService extends BaseService
         ];
     }
 
-    public function login(LoginDTO $dto): array
-    {
-        $user = $dto->token
-            ? $this->resolveUserFromToken($dto->token)
-            : $this->resolveUserFromCredentials($dto->email, $dto->password);
-
-        $user->tokens()->where('name', $dto->deviceName)->delete();
-
-        $newToken = $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
-
-        return [
-            'user' => $user,
-            'token' => $newToken->plainTextToken,
-            'access_token' => $newToken->accessToken->token,
-        ];
-    }
-
     private function resolveUserFromCredentials(?string $email, ?string $password): User
     {
         /** @var User|null $user */
         $user = $this->getQuery()->where('email', $email)->first();
 
-        if (! $user || ! Hash::check($password, $user->password)) {
+        if (! $user || $user->password === null || ! Hash::check($password, $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
@@ -105,6 +123,12 @@ class AuthService extends BaseService
 
     public function changePassword(User $user, ChangePasswordDTO $dto): void
     {
+        if ($user->password === null) {
+            throw ValidationException::withMessages([
+                'current_password' => ['This account signs in with iSupply and has no password.'],
+            ]);
+        }
+
         if (! Hash::check($dto->currentPassword, $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => ['The provided password does not match your current password.'],

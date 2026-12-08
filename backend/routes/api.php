@@ -15,6 +15,7 @@ use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\GlobalVariableController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IamExchangeController;
 use App\Http\Controllers\IntegrationContractController;
 use App\Http\Controllers\IntegrationSyncController;
 use App\Http\Controllers\IntegrationUserTokenController;
@@ -44,6 +45,7 @@ Route::get('config', ConfigController::class);
 Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
+    Route::post('iam/exchange', IamExchangeController::class);
 });
 
 // The Source Sync push (ADR 027 §5, ADR 028): no Sanctum user — it authenticates as the
