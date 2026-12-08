@@ -20,7 +20,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | 🎨 3 | UX-response-structure-readability | P1 | M | Second complaint about reading responses; waits for a design pick. |
 | 4 | UX-compare-environments | P2 | L | Approved idea; PMS deploys each environment separately. |
 | 5 | UX-folder-check | P2 | M | Approved idea; the check after a deploy. |
-| 6 | UX-copy-bug-report | P2 | S | Approved idea. |
+| 6 | UX-copy-bug-report | P2 | S | ✅ Shipped 2026-12-08 (`6d8b9618`). |
 | 7 | UX-workflow-file-upload | P2 | M–L | Approved idea; finishes file support. |
 | 8 | DYNAMIC-VARIABLES | P2 | M | A Postman habit that is missing. |
 | 9 | REQUEST-WAIT-TIME | P2 | M | Slow exports time out. |
@@ -34,7 +34,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 
 | # | Item | Level | Size | What is left |
 |:--|:--|:--|:--|:--|
-| ▲3 | IAM-SSO-LOGIN | P1 | L, 3 slices | **Slice 1 of 3 shipped 2026-12-08** (`ac45da5b`: sign in on web and desktop, off by default). Left: removing access when IAM removes it, then closing password and raw-token login (ADR 040, `docs/iam-sso.md`). Keep the switch off in production until both land. Live sign-in needs the IAM setup under *Waiting on the owner*. |
+| ▲3 | IAM-SSO-LOGIN | P1 | L, 3 slices | ✅ **All 3 slices shipped 2026-12-08** (`ac45da5b` sign-in, `cc2463ac` revocation, `91d44d5f` other ways in closed), off by default. Left: the IAM setup under *Waiting on the owner* (including IAM's `/oauth/logout`, isupply-iam PR 16961), then a live check, among them whether desktop Log out leaves a "Sign in" window open. |
 
 ## Waiting on the owner
 

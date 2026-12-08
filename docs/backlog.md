@@ -4,6 +4,13 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## Proposed 2026-12-08: from the night run reviews
+
+Not promoted.
+
+- `IAM-SSO-revoke-idle` (P2, S): a daily scheduled job tries one refresh for each person who has personal sync codes but no live iSupply session. Today the check only runs when that person uses Postboy, so the codes of someone who left and never opens it again keep working.
+- `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste.
+
 ## ⚑ DECIDED 2026-12-08: animations lag
 
 ### ⚑ UX-effects-performance Animations are heavy and laggy in Brave too (P1, M)
@@ -46,6 +53,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Traps:** don't call `useRunScenarioSuite` as is (it blocks the whole run on one unresolved key and saves the run); load the full Resource tree (`useResourceFieldTree`); apply query samples as the endpoint tab does (`fillQuerySamples`); never keep unmasked bodies.
 
 #### ⚑ UX-copy-bug-report (P2, S)
+**Status:** ✅ shipped 2026-12-08 (`6d8b9618`).
 **Decided (owner):** one click copies a full report: method and path, status, environment, time, URL, request, response and a cURL command, secrets hidden.
 **Decided from precedent:** Markdown; bodies cut after 200 lines with a note; hides credentials as History does (not personal data in bodies); offered wherever a sent response shows (endpoint, quick request, History tab).
 **Brief:** a pure formatter in `frontend/src/lib/`; the button sits by "Copy response body" in `ResponseViewer.tsx`, which already picks the sent request and masks the URL; reuse the maskers in `lib/headerDedupe.ts` and `lib/scenarioRunRedaction.ts`.
@@ -2203,7 +2211,7 @@ Not promoted: each waits for the owner.
 **Problem:** every Postboy account is created and removed by hand. When someone leaves iSupply or changes team, their Postboy access, tokens and sync codes stay until an admin remembers to remove them. Every other iSupply back office (WMS, masterfile, hris, cloud-ops, rx landlord, field-force, marketplace) is moving to one sign-in through iSupply IAM.
 **Spec:** `docs/iam-sso.md`, written for Postboy by the iSupply IAM rollout (team docs PR 16894; rollout ticket `isupply-thoth:docs/wayfinder/iam-sso-rollout/tickets/24-api-workspace-pkce-spec.md`). The owner's answers are at its top and override its defaults. The rx-backend PR the owner named (16891, rx landlord login) and the `iam-sso-client` skill are references for linking and refusal logic only: they are server-session Blade apps, while Postboy is a React app and an Electron app on Sanctum tokens, so the flow follows the spec.
 **Decided (owner, 2026-11-29):** first sign-in creates the account (an IAM Access Grant is the invite); linked users lose password and raw-token login while SSO is on; revoked IAM access also revokes the person's personal sync codes. **Decided from precedent:** confidential IAM Client with PKCE, secret only on the server (works with IAM as it is today).
-**Slices** (1 shipped 2026-12-08, `ac45da5b`; 2 and 3 are left, and SSO stays off in production until both land):
+**Slices** (✅ all shipped 2026-12-08: 1 `ac45da5b`, 2 `cc2463ac`, 3 `91d44d5f`; off by default, not yet tried against a live IAM):
 1. **Sign in.** `users.iam_subject_id`, nullable `password`, the `/api/auth/iam/exchange` endpoint (link by `sub`, then email; create on first sign-in), the `iam_sso` block in `/api/config`, and the **Login with iSupply** button on web and desktop, reusing `oauth2Authorize.ts` and the Electron window with its own `persist:iam` partition.
 2. **Revocation.** The `iam_sessions` table and the refresh middleware (hourly refresh under a lock, 15-minute grace when IAM is down), deleting the Sanctum token and the person's personal sync codes on a refused refresh; one global 401 handler in `apiFetch` that signs the user out from any screen.
 3. **Closing the other ways in.** Password and raw-token login refused for linked users while SSO is on; `regenerateToken` keeps the IAM link; logout revokes the token; Profile hides the raw token for an SSO session; handbook sign-in page and README.

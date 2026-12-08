@@ -6,6 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| any shot of the Response panel's toolbar after a Send, or of a History tab's response | `visual-guide-endpoints-and-contract.md`, `visual-guide-history.md` | a new **Copy bug report** icon button sits beside **Copy response body** | `6d8b9618` |
 | any shot with an open dialog or the narrow-window sidebar drawer | any visual guide | the page behind is dimmed a bit more and no longer blurred (a small difference) | `ee9d43bf` |
 | any shot of the Profile page's **Anime effects** section showing **Volume**, or of its open **Tune it** panel | `visual-guide-getting-started.md`, `visual-guide-endpoints-and-contract.md`, `visual-guide-admin.md` (any guide with a Profile shot) | the Volume and per-effect strength controls are now the shared themed slider (brand accent, focus ring on the thumb) instead of the browser's default range input | `1bec024c` |
 | any shot of an endpoint's **Body** tab mode switch | `visual-guide-endpoints-and-contract.md` and any other guide showing the Body tab | the switch has two new modes, **Form-data** and **Binary**, between **Urlencoded** and **Raw** (five tabs) | `20fe04b8`, `7775fd42` |

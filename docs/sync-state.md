@@ -3,6 +3,12 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-08 (docs writer, night run 20261207-202833, second batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README, handbook (user-guide auth-accounts, endpoints, history; technical
+     auth-accounts, endpoints, project-management), features, feedback, priorities, backlog and stale-screenshots edits for
+     cc2463ac and 91d44d5f (IAM-SSO-LOGIN slices 2 and 3) and 6d8b9618 (UX-copy-bug-report). 4ef5f2d9 (send to a second
+     environment) was not part of this batch. docs/iam-sso.md is outside this writer's files and still says "Nothing here
+     is built"; its decision 3 also needs the 30-day expiry rule. Slice 2 adds one migration (`iam_sessions`). -->
 <!-- 2026-12-08 (docs writer, night run 20261207-202833): NOT advanced, still a3217fd, since the older range was not
      rechecked here. Wrote the README (Login with iSupply setup, Profile bullet), handbook (README index row; user-guide and
      technical auth-accounts, user-guide project-management export bullet, technical history), features, feedback,
