@@ -47,6 +47,51 @@ class IamSessionService extends BaseService
         return $this->iamSession;
     }
 
+    /** The Login with iSupply switch (ADR 040 §5): on, and every setting it needs is there. */
+    public function isEnabled(): bool
+    {
+        return config('services.iam.sso_enabled')
+            && config('services.iam.base_url')
+            && config('services.iam.client_id')
+            && config('services.iam.client_secret');
+    }
+
+    /** Whether `$token` is a Login with iSupply session. */
+    public function has(PersonalAccessToken $token): bool
+    {
+        return $this->findForToken($token) !== null;
+    }
+
+    /** Keeps a session linked to IAM when its Sanctum token is replaced; no row, nothing to do. */
+    public function move(PersonalAccessToken $from, PersonalAccessToken $to): void
+    {
+        $session = $this->findForToken($from);
+
+        if (! $session) {
+            return;
+        }
+
+        // `updated_at` says how old the refresh token is, and moving the row does not renew it.
+        $session->timestamps = false;
+        $session->update(['personal_access_token_id' => $to->getKey()]);
+    }
+
+    /**
+     * Where the person's browser ends its IAM session, still without `post_logout_redirect_uri`:
+     * only the client knows where it can be sent back to. Null once IAM is no longer configured.
+     */
+    public function logoutUrl(): ?string
+    {
+        $baseUrl = (string) config('services.iam.base_url');
+        $clientId = (string) config('services.iam.client_id');
+
+        if ($baseUrl === '' || $clientId === '') {
+            return null;
+        }
+
+        return rtrim($baseUrl, '/').'/oauth/logout?'.http_build_query(['client_id' => $clientId]);
+    }
+
     /** Ties the refresh token to the Sanctum token that `$accessToken` (its stored value) names. */
     public function start(string $accessToken, string $refreshToken): void
     {

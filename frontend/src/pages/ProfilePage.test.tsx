@@ -88,6 +88,27 @@ describe('ProfilePage', () => {
     )
   })
 
+  // ── iSupply session ───────────────────────────────────────────────────────
+
+  it('never shows the access token of an iSupply session, and keeps it one after signing out other devices', async () => {
+    useAuthStore.setState({ isIamSession: true })
+    const user = userEvent.setup()
+    renderProfilePage()
+
+    expect(screen.queryByRole('button', { name: 'Show token' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy token' })).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(mockAccessToken.slice(0, 8))
+
+    const signOut = screen.getByRole('button', { name: 'Sign out other devices' })
+    expect(signOut).toHaveAccessibleDescription(
+      'Signed in with iSupply: no access token to copy. Signs out every other device.',
+    )
+    await user.click(signOut)
+
+    expect(await screen.findByText('Your other devices are signed out.')).toBeInTheDocument()
+    expect(useAuthStore.getState().isIamSession).toBe(true)
+  })
+
   // ── Change Password section ───────────────────────────────────────────────
 
   it('offers no password change to an account with no password', () => {

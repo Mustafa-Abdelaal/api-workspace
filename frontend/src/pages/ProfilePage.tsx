@@ -15,10 +15,14 @@ import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { AnimeEffectsSettings } from '@/components/AnimeEffectsSettings'
 import { AccountMenu } from '@/components/AccountMenu'
 import { copyToClipboard } from '@/lib/clipboard'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+const DEVICES_HINT = 'Signed in with iSupply: no access token to copy. Signs out every other device.'
 
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
   const accessToken = useAuthStore((s) => s.accessToken)
+  const isIamSession = useAuthStore((s) => s.isIamSession)
   const { data: projects = [] } = useProjectList()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const accountTriggerRef = useRef<HTMLButtonElement>(null)
@@ -41,6 +45,21 @@ export function ProfilePage() {
   const [showToken, setShowToken] = useState(false)
   const [copied, setCopied] = useState(false)
   const maskedToken = accessToken ? `${accessToken.slice(0, 8)}${'•'.repeat(24)}` : '—'
+
+  const regenerateButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-7 px-3 text-xs gap-1.5"
+      onClick={() => regenerateToken.mutate()}
+      disabled={regenerateToken.isPending}
+    >
+      <RefreshCw size={12} />
+      {isIamSession
+        ? regenerateToken.isPending ? 'Signing out…' : 'Sign out other devices'
+        : regenerateToken.isPending ? 'Regenerating…' : 'Regenerate Token'}
+    </Button>
+  )
 
   function handleProfileSubmit(e: FormEvent) {
     e.preventDefault()
@@ -258,12 +277,13 @@ export function ProfilePage() {
           {/* Anime effects */}
           <AnimeEffectsSettings />
 
-          {/* Access Token */}
+          {/* Access Token — an iSupply session never shows it (ADR 040 §9): it is a sign-in credential. */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
-              Access Token
+              {isIamSession ? 'Devices' : 'Access Token'}
             </h2>
             <div className="space-y-3">
+              {!isIamSession && (
               <div className="flex items-center gap-2">
                 <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
                   {showToken ? accessToken : maskedToken}
@@ -293,28 +313,33 @@ export function ProfilePage() {
                   {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
                 </Button>
               </div>
+              )}
               {regenerateToken.isSuccess && (
                 <p className="text-xs text-green-700 dark:text-green-400">
-                  Token regenerated. Any sessions using the old token are now invalid.
+                  {isIamSession
+                    ? 'Your other devices are signed out.'
+                    : 'Token regenerated. Any sessions using the old token are now invalid.'}
                 </p>
               )}
               {regenerateToken.isError && (
                 <p className="text-xs text-destructive">
                   {regenerateToken.error instanceof ApiError
                     ? regenerateToken.error.payload.message
-                    : 'Failed to regenerate token.'}
+                    : isIamSession ? 'Failed to sign out the other devices.' : 'Failed to regenerate token.'}
                 </p>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-3 text-xs gap-1.5"
-                onClick={() => regenerateToken.mutate()}
-                disabled={regenerateToken.isPending}
-              >
-                <RefreshCw size={12} />
-                {regenerateToken.isPending ? 'Regenerating…' : 'Regenerate Token'}
-              </Button>
+              {isIamSession ? (
+                <div>
+                  <Tooltip>
+                    <TooltipTrigger render={regenerateButton} aria-describedby="devices-hint" />
+                    <TooltipContent side="bottom" align="start">{DEVICES_HINT}</TooltipContent>
+                  </Tooltip>
+                  {/* The tooltip popup isn't linked to its trigger for assistive tech; this copy is. */}
+                  <span id="devices-hint" className="sr-only">{DEVICES_HINT}</span>
+                </div>
+              ) : (
+                regenerateButton
+              )}
             </div>
           </section>
         </div>

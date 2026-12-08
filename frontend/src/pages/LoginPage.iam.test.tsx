@@ -79,6 +79,7 @@ describe('LoginPage — Login with iSupply', () => {
 
     await screen.findByText('Workspace')
     expect(useAuthStore.getState().token).toBe(mockToken)
+    expect(useAuthStore.getState().isIamSession).toBe(true)
 
     const [authUrl, redirectUri, purpose] = open.mock.calls[0]
     const params = new URL(authUrl).searchParams

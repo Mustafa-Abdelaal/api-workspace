@@ -42,8 +42,9 @@ class AuthController extends BaseController
      * Sign in.
      *
      * Signs in with an email and password, or with a stored access token, and returns the user and
-     * a bearer token for the Authorization header. Wrong credentials answer 422. A new login on
-     * the same device name replaces the earlier token. No token is needed.
+     * a bearer token for the Authorization header. Wrong credentials answer 422, as does either
+     * way in for an account linked to iSupply while Login with iSupply is on. A new login on the
+     * same device name replaces the earlier token. No token is needed.
      */
     public function login(LoginRequest $request): JsonResponse
     {
@@ -59,15 +60,18 @@ class AuthController extends BaseController
     /**
      * Sign out.
      *
-     * Revokes the bearer token that made the call, so it stops working at once. Answers 204 with
-     * no body.
+     * A Login with iSupply session is revoked and answers 200 with `iam_logout_url`: open it in
+     * the browser that signed in, adding `post_logout_redirect_uri`, to end the iSupply session
+     * too. Any other sign-in answers 204 with no body and its token stays valid, since it can
+     * also be used to sign in again.
      */
-    public function logout(): Response
+    public function logout(Request $request): JsonResponse|Response
     {
-        // Intentionally does not revoke the token: it's a reusable login credential
-        // (AuthService::resolveUserFromToken()), not a session — logging out here
-        // only ends this client's local session, not the token's validity.
-        return response()->noContent();
+        $iamLogoutUrl = $this->authService->logout($request->user());
+
+        return $iamLogoutUrl === null
+            ? response()->noContent()
+            : response()->json(['iam_logout_url' => $iamLogoutUrl]);
     }
 
     /**

@@ -50,7 +50,7 @@ class ProfileController extends BaseController
      * Regenerate your access token.
      *
      * Creates a new personal access token for signing in by token and returns it once; the old
-     * token stops working.
+     * token stops working. A Login with iSupply session stays one on the new token.
      */
     public function regenerateToken(Request $request): JsonResponse
     {

@@ -42,10 +42,7 @@ class IamSignInService extends BaseService
 
     public function isEnabled(): bool
     {
-        return config('services.iam.sso_enabled')
-            && config('services.iam.base_url')
-            && config('services.iam.client_id')
-            && config('services.iam.client_secret');
+        return $this->iamSessionService->isEnabled();
     }
 
     /**

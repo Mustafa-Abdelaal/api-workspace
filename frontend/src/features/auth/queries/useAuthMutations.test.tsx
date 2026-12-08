@@ -88,6 +88,51 @@ describe('useLogout', () => {
     useAuthStore.getState().clearAuth()
   })
 
+  const iamLogoutUrl = 'https://iam.test/oauth/logout?client_id=postboy-client'
+
+  async function logOutOfIamSession() {
+    server.use(http.post(`${API}/auth/logout`, () => HttpResponse.json({ iam_logout_url: iamLogoutUrl })))
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser, true)
+    const { result } = renderUseLogout()
+    await act(async () => {
+      result.current.mutate()
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(useAuthStore.getState().token).toBeNull()
+    expect(useAuthStore.getState().isIamSession).toBe(false)
+  }
+
+  it('sends the browser to IAM to end that session too, returning to the login page', async () => {
+    delete window.electronAPI
+    const assign = vi.fn()
+    vi.stubGlobal('location', { origin: window.location.origin, href: window.location.href, assign })
+
+    try {
+      await logOutOfIamSession()
+
+      const url = new URL(assign.mock.calls[0][0] as string)
+      expect(url.origin + url.pathname).toBe('https://iam.test/oauth/logout')
+      expect(url.searchParams.get('client_id')).toBe('postboy-client')
+      expect(url.searchParams.get('post_logout_redirect_uri')).toBe(`${window.location.origin}/login`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('on desktop ends the IAM session in the sign-in window that holds its cookies', async () => {
+    const oauth2Authorize = vi.fn(async () => ({ cancelled: true as const }))
+    window.electronAPI = { ...window.electronAPI!, oauth2Authorize }
+
+    await logOutOfIamSession()
+
+    const redirect = 'http://127.0.0.1/oauth2/callback'
+    expect(oauth2Authorize).toHaveBeenCalledWith(
+      `${iamLogoutUrl}&post_logout_redirect_uri=${encodeURIComponent(redirect)}`,
+      redirect,
+      'iam',
+    )
+  })
+
   it('clears open tabs, active environment, and the request journal on settle', async () => {
     seedSession()
     expect(useUIStore.getState().openTabs).toHaveLength(1)

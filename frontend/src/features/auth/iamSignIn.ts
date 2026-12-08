@@ -6,6 +6,24 @@ import type { AuthResponse } from '@/types/auth'
 import { iamExchange } from './api'
 
 /**
+ * Ends the IAM session too (ADR 040 §8), so the next Login with iSupply asks for credentials
+ * again. IAM sends the person back to a URL sharing an origin with the registered redirect URI:
+ * in the browser that is the login page, and on desktop the loopback URI, which the sign-in
+ * window (in the partition holding IAM's cookies) catches and closes on.
+ */
+export function endIamSession(logoutUrl: string): void {
+  const electronAPI = window.electronAPI
+  const url = new URL(logoutUrl)
+  url.searchParams.set('post_logout_redirect_uri', electronAPI ? oauth2RedirectUri() : `${window.location.origin}/login`)
+
+  if (electronAPI) {
+    void electronAPI.oauth2Authorize(url.toString(), oauth2RedirectUri(), 'iam')
+    return
+  }
+  window.location.assign(url.toString())
+}
+
+/**
  * Login with iSupply (ADR 040): gets an authorization code from IAM with PKCE, then has the
  * server exchange it. The client never holds an IAM token.
  */

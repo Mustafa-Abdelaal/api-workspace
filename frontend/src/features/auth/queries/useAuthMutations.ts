@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { login, logout, me, register } from '../api'
-import { signInWithIam } from '../iamSignIn'
+import { endIamSession, signInWithIam } from '../iamSignIn'
 import type { AuthResponse } from '@/types/auth'
 import { onSessionEnd } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
@@ -23,13 +23,13 @@ interface UseLoginOptions {
 }
 
 /** What a sign-in does with the server's answer, whichever way the person signed in. */
-function useEnterSession({ onBeforeEnter }: UseLoginOptions) {
+function useEnterSession({ onBeforeEnter }: UseLoginOptions, isIamSession = false) {
   const setAuth = useAuthStore((s) => s.setAuth)
   const navigate = useNavigate()
 
   return async (data: AuthResponse) => {
     await onBeforeEnter?.().catch(() => undefined)
-    setAuth(data.token, data.access_token, data.user)
+    setAuth(data.token, data.access_token, data.user, isIamSession)
     // Restore this user's own tabs/active-tab (2026-08-20 UX audit P1-1) — if this
     // machine still has a leftover session from a *different* account, this replaces
     // it in memory rather than leaving it visible under the newly-logged-in user.
@@ -46,7 +46,7 @@ export function useLogin(options: UseLoginOptions = {}) {
 
 /** Login with iSupply (ADR 040): the sign-in window, then the server-side code exchange. */
 export function useIamLogin(options: UseLoginOptions = {}) {
-  const enterSession = useEnterSession(options)
+  const enterSession = useEnterSession(options, true)
 
   return useMutation({ mutationFn: signInWithIam, onSuccess: enterSession })
 }
@@ -96,11 +96,13 @@ export function useLogout() {
 
   return useMutation({
     mutationFn: logout,
-    onSettled: () => {
+    onSettled: (data) => {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
       clearSession()
       navigate('/login')
+      // Only after the session is gone here: in the browser this leaves the app.
+      if (data?.iam_logout_url) endIamSession(data.iam_logout_url)
     },
   })
 }

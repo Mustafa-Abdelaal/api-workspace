@@ -40,8 +40,9 @@ export function iamExchange(payload: IamExchangePayload): Promise<AuthResponse> 
   })
 }
 
-export function logout(): Promise<void> {
-  return apiFetch<void>('/auth/logout', { method: 'POST' })
+/** A Login with iSupply session answers where to end the IAM session; any other answers nothing. */
+export function logout(): Promise<{ iam_logout_url: string } | undefined> {
+  return apiFetch<{ iam_logout_url: string } | undefined>('/auth/logout', { method: 'POST' })
 }
 
 export function me(): Promise<MeResponse> {

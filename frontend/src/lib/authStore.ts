@@ -15,7 +15,9 @@ export interface AuthState {
   // sent on every request's Authorization header.
   accessToken: string | null
   user: User | null
-  setAuth: (token: string, accessToken: string, user: User) => void
+  /** Signed in through Login with iSupply (ADR 040): `accessToken` is then never shown. */
+  isIamSession: boolean
+  setAuth: (token: string, accessToken: string, user: User, isIamSession?: boolean) => void
   setUser: (user: User) => void
   clearAuth: () => void
 }
@@ -26,9 +28,10 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       accessToken: null,
       user: null,
-      setAuth: (token, accessToken, user) => set({ token, accessToken, user }),
+      isIamSession: false,
+      setAuth: (token, accessToken, user, isIamSession = false) => set({ token, accessToken, user, isIamSession }),
       setUser: (user) => set({ user }),
-      clearAuth: () => set({ token: null, accessToken: null, user: null }),
+      clearAuth: () => set({ token: null, accessToken: null, user: null, isIamSession: false }),
     }),
     {
       name: AUTH_STORAGE_KEY,

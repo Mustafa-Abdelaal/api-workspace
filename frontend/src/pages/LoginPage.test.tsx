@@ -83,6 +83,8 @@ describe('LoginPage', () => {
   })
 
   it('stores the token and user in authStore after successful login', async () => {
+    // Left over from an earlier iSupply session: a password sign-in must not stay marked as one.
+    useAuthStore.setState({ isIamSession: true })
     const user = userEvent.setup()
     renderLoginPage()
     await user.type(screen.getByLabelText('Email'), 'test@example.com')
@@ -92,6 +94,7 @@ describe('LoginPage', () => {
       expect(useAuthStore.getState().token).toBe(mockToken)
       expect(useAuthStore.getState().user?.email).toBe(mockUser.email)
     })
+    expect(useAuthStore.getState().isIamSession).toBe(false)
   })
 
   it('sends the device_name field in the login request payload', async () => {

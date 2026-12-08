@@ -8,16 +8,21 @@ use App\DataTransferObjects\RegisterDTO;
 use App\DataTransferObjects\UpdateProfileDTO;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthService extends BaseService
 {
+    private const USE_ISUPPLY = 'This account signs in with iSupply. Use Login with iSupply.';
+
     public function __construct(
         private readonly User $user,
         private readonly TeamService $teamService,
         private readonly OfficialProjectService $officialProjectService,
+        private readonly IamSessionService $iamSessionService,
     ) {}
 
     public function getModel(): Model
@@ -40,6 +45,15 @@ class AuthService extends BaseService
         $user = $dto->token
             ? $this->resolveUserFromToken($dto->token)
             : $this->resolveUserFromCredentials($dto->email, $dto->password);
+
+        // After the password or token check, so a wrong guess learns nothing about the account.
+        // IAM decides who may come in for a linked account (ADR 040 §6); switch it off and these
+        // ways in come back.
+        if ($user->iam_subject_id !== null && $this->iamSessionService->isEnabled()) {
+            throw ValidationException::withMessages([
+                $dto->token ? 'token' : 'email' => [self::USE_ISUPPLY],
+            ]);
+        }
 
         return $this->replaceDeviceToken($user, $dto->deviceName);
     }
@@ -142,18 +156,49 @@ class AuthService extends BaseService
         ]);
     }
 
+    /** Replaces every token of the account with one new one for the calling device. */
     public function regenerateToken(User $user): array
     {
+        /** @var PersonalAccessToken $currentToken */
         $currentToken = $user->currentAccessToken();
-        $deviceName = $currentToken->name;
 
-        $user->tokens()->delete();
+        return DB::transaction(function () use ($user, $currentToken) {
+            // Locked: a refused IAM refresh may be revoking this session right now, and then there
+            // is no link left to carry over, so no unlinked token may be made in its place.
+            if (! $user->tokens()->whereKey($currentToken->getKey())->lockForUpdate()->first()) {
+                throw new AuthenticationException;
+            }
 
-        $newToken = $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+            $newToken = $user->createToken($currentToken->name, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+            /** @var PersonalAccessToken $replacement */
+            $replacement = $newToken->accessToken;
 
-        return [
-            'token' => $newToken->plainTextToken,
-            'access_token' => $newToken->accessToken->token,
-        ];
+            // Before the delete, which would take the IAM session with the old token.
+            $this->iamSessionService->move($currentToken, $replacement);
+            $user->tokens()->whereKeyNot($replacement->getKey())->delete();
+
+            return [
+                'token' => $newToken->plainTextToken,
+                'access_token' => $replacement->token,
+            ];
+        });
+    }
+
+    /**
+     * Ends a Login with iSupply session: the token is revoked (its IAM row cascades) and the
+     * answer says where to end the IAM session. Any other token is left valid, because it also
+     * serves as a sign-in credential (see resolveUserFromToken()).
+     */
+    public function logout(User $user): ?string
+    {
+        $token = $user->currentAccessToken();
+
+        if (! $token instanceof PersonalAccessToken || ! $this->iamSessionService->has($token)) {
+            return null;
+        }
+
+        $token->delete();
+
+        return $this->iamSessionService->logoutUrl();
     }
 }
