@@ -5,6 +5,21 @@ export const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined
 export interface ApiErrorPayload {
   message: string
   errors?: Record<string, string[]>
+  /** Set on the 401 that ends a Login with iSupply session; `message` then says why. */
+  reason?: string
+}
+
+type SessionEndListener = (payload: ApiErrorPayload) => void
+
+let sessionEndListener: SessionEndListener | null = null
+
+/** The one place a rejected session is acted on, whichever screen made the call. */
+export function onSessionEnd(listener: SessionEndListener): () => void {
+  sessionEndListener = listener
+
+  return () => {
+    if (sessionEndListener === listener) sessionEndListener = null
+  }
 }
 
 export class ApiError extends Error {
@@ -60,6 +75,14 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       errorPayload = (await response.json()) as ApiErrorPayload
     } catch {
       // Non-JSON error body — keep default message
+    }
+    // A log out the user chose needs no "session expired"; an iSupply reason is still worth saying.
+    const chosenSignOut = path === '/auth/logout' && !errorPayload.reason
+    if (response.status === 401 && !chosenSignOut) {
+      // A late answer for a token that has since been replaced must not end the new session. Once
+      // signed out, a later answer may still be the one that carries the reason.
+      const current = getToken()
+      if (current === token || (current === null && errorPayload.reason)) sessionEndListener?.(errorPayload)
     }
     throw new ApiError(response.status, errorPayload)
   }

@@ -9,7 +9,8 @@ import { useUIStore, resetUIStore, loadUIStoreForUser } from '@/lib/store'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
-import { useLogout, useMe } from './useAuthMutations'
+import { apiFetch } from '@/lib/api'
+import { useLogout, useMe, useSessionEndHandler } from './useAuthMutations'
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -21,13 +22,29 @@ function renderUseMe() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   })
-  return renderHook(() => useMe(), {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>{children}</MemoryRouter>
-      </QueryClientProvider>
-    ),
+  // Both are mounted at the app root: the handler is what acts on useMe's 401.
+  return renderHook(
+    () => {
+      useSessionEndHandler()
+      return useMe()
+    },
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      ),
+    },
+  )
+}
+
+function renderSessionEndHandler() {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(['projects'], ['cached'])
+  renderHook(() => useSessionEndHandler(), {
+    wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   })
+  return queryClient
 }
 
 function renderUseLogout() {
@@ -186,6 +203,67 @@ describe('useMe', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(useAuthStore.getState().token).toBe(mockToken)
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSessionEndHandler', () => {
+  const ENDED = { message: 'Signed out: iSupply access ended', reason: 'iam_session_ended' }
+
+  beforeEach(() => {
+    vi.mocked(toast.info).mockClear()
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
+  })
+
+  it('signs out from any call, drops the cached data and shows the iSupply reason', async () => {
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json(ENDED, { status: 401 })))
+    const queryClient = renderSessionEndHandler()
+
+    await expect(apiFetch('/projects')).rejects.toMatchObject({ status: 401 })
+
+    expect(useAuthStore.getState().token).toBeNull()
+    expect(queryClient.getQueryData(['projects'])).toBeUndefined()
+    expect(toast.info).toHaveBeenCalledWith(ENDED.message, { id: 'session-expired' })
+  })
+
+  it('says nothing about expiry when the rejected call is the log out the user chose', async () => {
+    server.use(http.post(`${API}/auth/logout`, () => HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })))
+    renderSessionEndHandler()
+
+    await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined)
+
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('shows the reason even when a plain 401 signed the user out first', async () => {
+    server.use(
+      http.get(`${API}/teams`, () => HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })),
+      http.get(`${API}/projects`, () => HttpResponse.json(ENDED, { status: 401 })),
+    )
+    renderSessionEndHandler()
+
+    await apiFetch('/teams').catch(() => undefined)
+    await apiFetch('/teams').catch(() => undefined)
+    await apiFetch('/projects').catch(() => undefined)
+
+    expect(vi.mocked(toast.info).mock.calls.map(([text]) => text)).toEqual([
+      'Your session expired. Sign in again.',
+      ENDED.message,
+    ])
+  })
+
+  it('leaves a newer session alone when an old token’s answer arrives late', async () => {
+    server.use(
+      http.get(`${API}/projects`, () => {
+        useAuthStore.getState().setAuth('newer-token', mockAccessToken, mockUser)
+        return HttpResponse.json(ENDED, { status: 401 })
+      }),
+    )
+    renderSessionEndHandler()
+
+    await apiFetch('/projects').catch(() => undefined)
+
+    expect(useAuthStore.getState().token).toBe('newer-token')
     expect(toast.info).not.toHaveBeenCalled()
   })
 })

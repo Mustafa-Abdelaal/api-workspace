@@ -114,6 +114,12 @@ class IntegrationUserTokenService extends BaseService
         $userToken->delete();
     }
 
+    /** Every personal code the member holds, in any project: IAM refused their access (ADR 040 §7). */
+    public function revokeAllFor(User $user): void
+    {
+        $this->getQuery()->where('user_id', $user->id)->delete();
+    }
+
     /** The push credential check for a personal code: like the project code, an unknown key and a
      *  wrong code are indistinguishable to the caller. A match records when the code was used. */
     public function authenticate(string $key, string $token): ?IntegrationUserToken

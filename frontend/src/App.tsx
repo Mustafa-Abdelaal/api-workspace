@@ -4,7 +4,7 @@ import { useUIStore } from '@/lib/store'
 import { GuestGuard } from '@/components/auth/GuestGuard'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { ToastEffects } from '@/components/ToastEffects'
-import { useMe } from '@/features/auth/queries/useAuthMutations'
+import { useMe, useSessionEndHandler } from '@/features/auth/queries/useAuthMutations'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
@@ -14,6 +14,7 @@ import { AdminProjectsPage } from '@/pages/AdminProjectsPage'
 import { ActivatePasswordPage } from '@/pages/ActivatePasswordPage'
 
 function AppRoutes() {
+  useSessionEndHandler()
   useMe()
 
   return (

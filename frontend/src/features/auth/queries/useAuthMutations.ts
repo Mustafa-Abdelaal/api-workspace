@@ -1,11 +1,11 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { login, logout, me, register } from '../api'
 import { signInWithIam } from '../iamSignIn'
 import type { AuthResponse } from '@/types/auth'
-import { ApiError } from '@/lib/api'
+import { onSessionEnd } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
 import { useHasHydrated } from '@/hooks/useHasHydrated'
 import { loadUIStoreForUser, clearSessionOnLogout } from '@/lib/store'
@@ -66,34 +66,63 @@ export function useRegister() {
   })
 }
 
-export function useLogout() {
+/** Everything leaving a session does, however it ends. */
+function useClearSession() {
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const clearJournal = useJournalStore((s) => s.clearJournal)
-  const navigate = useNavigate()
   // Use useQueryClient() — the contextual client injected by QueryClientProvider —
   // NOT the global singleton from queryClient.ts. In tests, renderWithProviders creates
   // a fresh QueryClient per test; the singleton is a different instance and calling
   // singleton.clear() in tests would clear the wrong cache.
   const qc = useQueryClient()
 
+  return useCallback(() => {
+    // clearSessionOnLogout() clears this browser's in-memory working set and
+    // account-scoped data (active environment, legacy browser-only globals) for multi-user
+    // hygiene, but — unlike the old resetUIStore() call — leaves this user's own
+    // tabs and device preferences (theme, panel widths) alone, so logging back in
+    // restores them instead of dropping a returning user onto a first-run empty
+    // state (2026-08-20 UX audit P1-1).
+    clearAuth()
+    clearSessionOnLogout()
+    clearJournal()
+    qc.clear()
+  }, [clearAuth, clearJournal, qc])
+}
+
+export function useLogout() {
+  const clearSession = useClearSession()
+  const navigate = useNavigate()
+
   return useMutation({
     mutationFn: logout,
     onSettled: () => {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
-      // clearSessionOnLogout() clears this browser's in-memory working set and
-      // account-scoped data (active environment, legacy browser-only globals) for multi-user
-      // hygiene, but — unlike the old resetUIStore() call — leaves this user's own
-      // tabs and device preferences (theme, panel widths) alone, so logging back in
-      // restores them instead of dropping a returning user onto a first-run empty
-      // state (2026-08-20 UX audit P1-1).
-      clearAuth()
-      clearSessionOnLogout()
-      clearJournal()
-      qc.clear()
+      clearSession()
       navigate('/login')
     },
   })
+}
+
+/**
+ * Signs the user out when any API call answers 401, and says why — otherwise the Login screen
+ * just appears. ProtectedRoute does the redirect once the token is gone. Mount once at the app
+ * root. The fixed toast id keeps a second 401 from stacking another toast.
+ */
+export function useSessionEndHandler() {
+  const clearSession = useClearSession()
+
+  useEffect(
+    () =>
+      onSessionEnd(({ message, reason }) => {
+        const signedIn = useAuthStore.getState().token !== null
+        if (!signedIn && !reason) return
+        if (signedIn) clearSession()
+        toast.info(reason ? message : 'Your session expired. Sign in again.', { id: 'session-expired' })
+      }),
+    [clearSession],
+  )
 }
 
 // ─── Session Query ────────────────────────────────────────────────────────────
@@ -101,14 +130,12 @@ export function useLogout() {
 /**
  * Validates the stored token on cold start.
  * Mount this once at the app root (inside <BrowserRouter> and <QueryClientProvider>).
- * On 401 it calls clearAuth() so the ProtectedRoute redirects to /login, and shows a
- * "session expired" toast so the redirect isn't silent.
+ * A rejected token is handled by useSessionEndHandler(), like any other call's 401.
  * On success it refreshes the stored user object with the latest server data.
  */
 export function useMe() {
   const token = useAuthStore((s) => s.token)
   const setUser = useAuthStore((s) => s.setUser)
-  const clearAuth = useAuthStore((s) => s.clearAuth)
   const hasHydrated = useHasHydrated()
 
   const query = useQuery({
@@ -126,15 +153,6 @@ export function useMe() {
       setUser(query.data.user)
     }
   }, [query.data, setUser])
-
-  // Clear auth on 401 so ProtectedRoute can redirect to /login, and say why — otherwise the
-  // Login screen just appears. The fixed id keeps a second 401 from stacking another toast.
-  useEffect(() => {
-    if (query.isError && query.error instanceof ApiError && query.error.status === 401) {
-      clearAuth()
-      toast.info('Your session expired. Sign in again.', { id: 'session-expired' })
-    }
-  }, [query.isError, query.error, clearAuth])
 
   return query
 }

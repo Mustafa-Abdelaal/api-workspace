@@ -37,6 +37,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\VariableOverrideController;
 use App\Http\Middleware\AuthenticateIntegration;
 use App\Http\Middleware\LimitSyncPayload;
+use App\Http\Middleware\RefreshIamSession;
 use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
@@ -54,7 +55,7 @@ Route::prefix('auth')->group(function () {
 Route::put('integrations/{key}/sync', IntegrationSyncController::class)
     ->middleware(['throttle:integration-sync', LimitSyncPayload::class, AuthenticateIntegration::class]);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RefreshIamSession::class])->group(function () {
     Route::prefix('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);

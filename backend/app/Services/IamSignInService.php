@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Login with iSupply (ADR 040): exchanges an authorization code with IAM and signs the matching
- * account in. IAM tokens never leave this class.
+ * account in. IAM tokens never reach the client; the refresh token is kept encrypted.
  */
 class IamSignInService extends BaseService
 {
@@ -32,6 +32,7 @@ class IamSignInService extends BaseService
     public function __construct(
         private readonly User $user,
         private readonly AuthService $authService,
+        private readonly IamSessionService $iamSessionService,
     ) {}
 
     public function getModel(): Model
@@ -68,7 +69,8 @@ class IamSignInService extends BaseService
      */
     public function exchange(IamExchangeDTO $dto): array
     {
-        $profile = $this->fetchProfile($this->fetchAccessToken($dto));
+        $tokens = $this->fetchTokens($dto);
+        $profile = $this->fetchProfile($tokens['access']);
 
         try {
             $user = $this->resolveUser($profile);
@@ -77,10 +79,19 @@ class IamSignInService extends BaseService
             $user = $this->resolveUser($profile);
         }
 
-        return $this->authService->replaceDeviceToken($user, $dto->deviceName);
+        // One transaction: a Sanctum token without its IAM session could never be revoked.
+        return DB::transaction(function () use ($user, $dto, $tokens) {
+            $signedIn = $this->authService->replaceDeviceToken($user, $dto->deviceName);
+            $this->iamSessionService->start($signedIn['access_token'], $tokens['refresh']);
+
+            return $signedIn;
+        });
     }
 
-    private function fetchAccessToken(IamExchangeDTO $dto): string
+    /**
+     * @return array{access: string, refresh: string}
+     */
+    private function fetchTokens(IamExchangeDTO $dto): array
     {
         $response = $this->call('token', fn (PendingRequest $http) => $http->asForm()->post($this->url('internal_base_url', '/oauth/token'), [
             'grant_type' => 'authorization_code',
@@ -92,12 +103,17 @@ class IamSignInService extends BaseService
         ]));
 
         $accessToken = $response->json('access_token');
+        $refreshToken = $response->json('refresh_token');
 
         if (! is_string($accessToken) || $accessToken === '') {
             $this->fail('IAM token answer has no access token.');
         }
 
-        return $accessToken;
+        if (! is_string($refreshToken) || $refreshToken === '') {
+            $this->fail('IAM token answer has no refresh token.');
+        }
+
+        return ['access' => $accessToken, 'refresh' => $refreshToken];
     }
 
     /**
