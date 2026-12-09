@@ -1,7 +1,7 @@
-import { fileBaseName, serializeMultipartRows } from '@/lib/multipartBody'
+import { fileBaseName, newBinaryRow, serializeBinaryBody, serializeMultipartRows } from '@/lib/multipartBody'
 import type { MultipartRow } from '@/types/request'
 
-export type ParsedCurlBodyMode = 'raw' | 'form' | 'multipart'
+export type ParsedCurlBodyMode = 'raw' | 'form' | 'multipart' | 'binary'
 export type ParsedCurlAuthType = 'none' | 'bearer' | 'basic'
 
 export interface ParsedCurlParam {
@@ -31,6 +31,9 @@ export interface ParsedCurl {
   /** The rows of a Form-data body (`bodyMode: 'multipart'`), a File row naming its file; `body` is
    *  then their saved form. `null` for any other body. */
   multipart: MultipartRow[] | null
+  /** The Binary row of `--data-binary @file` (`bodyMode: 'binary'`), naming the file; `body` is then its
+   *  saved form. `null` for any other body. */
+  binary: MultipartRow | null
   /** Parts whose text is read from a file (`-F name=<path`, `--data-urlencode name@path`) — dropped
    *  from the body; the field names are kept so the preview can name what was skipped. */
   skippedFiles: string[]
@@ -48,6 +51,7 @@ export function parseCurl(input: string): ParsedCurl {
   let url = ''
   const headers: Record<string, string> = {}
   let body: string | null = null
+  let binaryFileName: string | null = null
   let hasExplicitMethod = false
   let basicCredentials: string | null = null
   const urlEncodedParts: string[] = []
@@ -80,6 +84,10 @@ export function parseCurl(input: string): ParsedCurl {
       tok === '--data-binary'
     ) {
       body = tokens[++i] ?? null
+      // Only `--data-binary @file` names a file (`@-` is stdin, so it stays text); `-d @file` stays text.
+      const fileName = tok === '--data-binary' && body?.startsWith('@') && body !== '@-' ? fileBaseName(body.slice(1)) : ''
+      binaryFileName = fileName || null
+      if (binaryFileName !== null) body = null
     } else if (tok === '--form' || tok === '-F' || tok === '--form-string') {
       formParts.push({ part: tokens[++i] ?? '', literal: tok === '--form-string' })
     } else if (tok === '--url') {
@@ -153,6 +161,10 @@ export function parseCurl(input: string): ParsedCurl {
   if (dataUrlencodedBody) body = body ? `${body}&${dataUrlencodedBody}` : dataUrlencodedBody
   // curl refuses data flags beside form parts, so a Form-data body is the parts alone.
   if (isMultipart) body = serializeMultipartRows(multipartRows)
+
+  // curl refuses a file body beside form parts; a later data flag replaced it (cleared above).
+  const binary = binaryFileName !== null && body === null && !isMultipart ? newBinaryRow(binaryFileName) : null
+  if (binary) body = serializeBinaryBody([binary])
 
   const sentFormBody = formParts.length > 0 || (!hasGet && urlEncodedParts.length > 0)
   if ((sentFormBody || body) && !hasExplicitMethod) {
@@ -240,7 +252,7 @@ export function parseCurl(input: string): ParsedCurl {
 
   // ── Infer bodyMode: --form flags / a urlencoded --data-urlencode body take precedence over Content-Type ──
   const contentType = (headers['Content-Type'] ?? headers['content-type'] ?? '').toLowerCase()
-  const bodyMode: ParsedCurlBodyMode = isMultipart ? 'multipart'
+  const bodyMode: ParsedCurlBodyMode = binary ? 'binary' : isMultipart ? 'multipart'
     : sentFormBody || contentType.includes('application/x-www-form-urlencoded') ? 'form' : 'raw'
 
   return {
@@ -254,6 +266,7 @@ export function parseCurl(input: string): ParsedCurl {
     authType,
     authConfig,
     multipart: isMultipart ? multipartRows : null,
+    binary,
     skippedFiles,
   }
 }

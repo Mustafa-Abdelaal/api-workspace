@@ -379,6 +379,47 @@ describe('parseCurl', () => {
     expect(r.headers).toEqual({})
   })
 
+  it('imports --data-binary @file as a Binary body naming the file', () => {
+    const r = parseCurl("curl 'https://api.example.com/upload' --data-binary @books.csv")
+    expect(r.bodyMode).toBe('binary')
+    expect(r.method).toBe('POST')
+    expect(r.binary).toMatchObject({ kind: 'binary', fileName: 'books.csv' })
+    expect(r.body).toBe('{"file_name":"books.csv"}')
+    expect(r.multipart).toBeNull()
+  })
+
+  it('names a --data-binary path by its base name, quoted or not', () => {
+    expect(parseCurl("curl 'https://api.example.com/u' --data-binary @/path/to/file.csv").binary?.fileName).toBe('file.csv')
+    expect(parseCurl("curl 'https://api.example.com/u' --data-binary '@/my docs/read me.csv'").binary?.fileName).toBe('read me.csv')
+  })
+
+  it('keeps --data-binary text, stdin, -d @file and --data-raw @x as a Raw body', () => {
+    const text = parseCurl("curl 'https://api.example.com/u' --data-binary 'hello'")
+    expect(text).toMatchObject({ bodyMode: 'raw', body: 'hello', binary: null })
+    expect(parseCurl("curl 'https://api.example.com/u' --data-binary @-")).toMatchObject({ bodyMode: 'raw', body: '@-', binary: null })
+    expect(parseCurl("curl 'https://api.example.com/u' -d @books.csv")).toMatchObject({ bodyMode: 'raw', body: '@books.csv', binary: null })
+    expect(parseCurl("curl 'https://api.example.com/u' --data-raw @x")).toMatchObject({ bodyMode: 'raw', body: '@x', binary: null })
+  })
+
+  it('keeps a pasted Content-Type as a header and an explicit method beside a Binary body', () => {
+    const r = parseCurl("curl -X PUT 'https://api.example.com/u' -H 'Content-Type: text/csv' --data-binary @a.csv")
+    expect(r.method).toBe('PUT')
+    expect(r.headers).toEqual({ 'Content-Type': 'text/csv' })
+    expect(r.bodyMode).toBe('binary')
+  })
+
+  it('gets the same Binary file back from Copy as cURL', () => {
+    const r = parseCurl(buildCurl({
+      method: 'POST',
+      url: 'https://api.example.com/upload',
+      headers: {},
+      body: null,
+      binary: { fileId: 'f1', fileName: 'books.csv', size: 3 },
+    }))
+    expect(r.binary).toMatchObject({ kind: 'binary', fileName: 'books.csv' })
+    expect(r.bodyMode).toBe('binary')
+  })
+
   it('encodes -F values with reserved characters and round-trips through parseFormBody', () => {
     const r = parseCurl("curl -X POST 'https://api.example.com' -F 'q=a&b=c'")
     expect(r.body).toBe('q=a%26b%3Dc')

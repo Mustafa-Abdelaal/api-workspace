@@ -30,6 +30,7 @@ export function draftFromParsedCurl(parsed: ParsedCurl): RequestDraft {
     headers,
     body: parsed.body ?? '',
     ...(parsed.multipart && { multipart: parsed.multipart }),
+    ...(parsed.binary && { binary: parsed.binary }),
   }
 }
 

@@ -2316,10 +2316,22 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  replaceDraft: (tabId, { multipart, ...replacement }) => {
+  replaceDraft: (tabId, { multipart, binary, ...replacement }) => {
     const { requestDrafts, bodyModes, formRows, urlencodedRows, multipartRows } = get()
     // A cURL command says nothing about the Settings tab's wait, so the tab keeps the one it has.
     const draft = { waitSeconds: requestDrafts[tabId]?.waitSeconds, ...replacement }
+
+    if (binary) {
+      // The Form-data rows stay beside the Binary row, as when the user switches the body to Binary.
+      set((s) => ({
+        requestDrafts: { ...s.requestDrafts, [tabId]: draft },
+        bodyModes: { ...bodyModes, [tabId]: 'binary' },
+        multipartRows: { ...multipartRows, [tabId]: [...(multipartRows[tabId] ?? []).filter((r) => r.kind !== 'binary'), binary] },
+        formRows: { ...formRows, [tabId]: [] },
+        urlencodedRows: { ...urlencodedRows, [tabId]: [] },
+      }))
+      return
+    }
 
     if (multipart) {
       set((s) => ({

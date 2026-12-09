@@ -38,7 +38,8 @@ import { methodColorClass } from '@/components/journal/journalUtils'
  * rest of the app already writes DTOs from (see `CreateDTOFromBodyDialog.tsx`).
  */
 function inferDTOFieldsFromCurlBody(parsed: ParsedCurl): CreateFieldPayload[] {
-  if (!parsed.body) return []
+  // A Binary body's text is the saved file name, not JSON fields.
+  if (!parsed.body || parsed.binary) return []
 
   // A file isn't a field of the schema: only a Form-data body's Text rows are.
   if (parsed.multipart) {
@@ -190,12 +191,13 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       headers: draftHeaders,
       body: parsed.body ?? '',
       ...(parsed.multipart && { multipart: parsed.multipart }),
+      ...(parsed.binary && { binary: parsed.binary }),
     })
     // Seed formRows[tabId] under the Form-mode default — same mechanism
     // handleCreateEndpoint already uses for endpoint tabs (loadExampleIntoDraft
-    // parses the JSON body into rows when bodyMode is 'form'). A Form-data body's rows
+    // parses the JSON body into rows when bodyMode is 'form'). A Form-data or Binary body's rows
     // are already in place.
-    if (!parsed.multipart) loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
+    if (!parsed.multipart && !parsed.binary) loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
 
     // Form-data goes out from the tab's rows, so a file already picked on a matching row is sent;
     // without one, `dispatch` refuses with "Choose the file again".
@@ -207,8 +209,10 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       method: parsed.method,
       url: parsed.url,
       headers: sentHeaders,
-      body: parsed.multipart ? null : parsed.body,
+      body: parsed.multipart || parsed.binary ? null : parsed.body,
       ...(parsed.multipart && { multipart: multipartParts(useUIStore.getState().multipartRows[tabId] ?? []) }),
+      // No file is picked yet, so `dispatch` refuses to send until the user chooses it on the tab.
+      ...(parsed.binary && { binary: { fileId: parsed.binary.id, fileName: parsed.binary.fileName ?? '', size: 0 } }),
     }
     setIsRunning(true)
     setLastExecutedRequest(tabId, request)
@@ -267,6 +271,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
         auth_config: endpointAuthConfig,
         // A Form-data body is saved with the endpoint: its rows and the files' names, never the files.
         ...(parsed.multipart && { body: parsed.body, body_mode: 'multipart' as const }),
+        // A Binary body is saved as the file's name only.
+        ...(parsed.binary && { body: parsed.body, body_mode: 'binary' as const }),
       },
       {
         onSuccess: (endpoint) => {
@@ -295,8 +301,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           // initDraft must run synchronously here, before loadExampleIntoDraft — RequestPanel's
           // own initDraft (mount effect) fires too late, after this handler already returns, so
           // loadExampleIntoDraft would otherwise no-op against a draft that doesn't exist yet.
-          if (parsed.multipart) {
-            initDraft(endpoint.id, { method, url: path, headers: draftHeaders, body: parsed.body ?? '', bodyMode: 'multipart' })
+          if (parsed.multipart || parsed.binary) {
+            initDraft(endpoint.id, { method, url: path, headers: draftHeaders, body: parsed.body ?? '', bodyMode: parsed.binary ? 'binary' : 'multipart' })
           } else {
             initDraft(endpoint.id, { method, url: path, headers: draftHeaders })
             loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')
@@ -413,6 +419,11 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                         ))}
                       </tbody>
                     </table>
+                  ) : parsed.binary ? (
+                    // A Binary body is the file's name, not text to read as JSON.
+                    <span className="text-xs font-mono min-w-0">
+                      <FilePartValue fileName={parsed.binary.fileName || 'File'} />
+                    </span>
                   ) : (
                     // Readable first, exact JSON one switch away (Rules 13/14); non-JSON renders verbatim.
                     <JsonBlock text={parsed.body} label="Request body" />

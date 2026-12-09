@@ -35,6 +35,8 @@ export interface RequestDraft {
   multipart?: MultipartRow[]
   /** The Settings tab's "Wait up to N seconds": absent follows the saved endpoint, null is the default. */
   waitSeconds?: number | null
+  /** The Binary body's row (names the file, never holds it); the tab opens in Binary. */
+  binary?: MultipartRow
 }
 
 // ── Form Body Row ─────────────────────────────────────────────────────────────

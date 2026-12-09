@@ -481,6 +481,30 @@ describe('useUIStore.replaceDraft', () => {
     useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/form', headers: [], body: '[]', multipart: [] })
     expect(useUIStore.getState().requestDrafts['tab-1']).toMatchObject({ url: '/form', waitSeconds: 90 })
   })
+
+  it('opens a Binary body in Binary, keeping the Form-data rows beside it and clearing Fields rows', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().addFormRow('tab-1')
+    const text = { id: 'row-1', key: 'caption', value: 'Dune', enabled: true, kind: 'text' as const }
+    const stale = { id: 'bin-0', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'old.csv' }
+    useUIStore.setState({ multipartRows: { 'tab-1': [text, stale] } })
+    const binary = { id: 'bin-1', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'books.csv' }
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/upload',
+      headers: [],
+      body: '{"file_name":"books.csv"}',
+      binary,
+    })
+
+    const state = useUIStore.getState()
+    expect(state.bodyModes['tab-1']).toBe('binary')
+    expect(state.multipartRows['tab-1']).toEqual([text, binary])
+    expect(state.formRows['tab-1']).toHaveLength(0)
+    expect(state.urlencodedRows['tab-1']).toHaveLength(0)
+    expect(state.requestDrafts['tab-1']).not.toHaveProperty('binary')
+  })
 })
 
 describe('useUIStore.syncDraftFromServer', () => {

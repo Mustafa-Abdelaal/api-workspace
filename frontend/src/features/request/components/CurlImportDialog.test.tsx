@@ -390,6 +390,47 @@ describe('CurlImportDialog', () => {
     ])
   })
 
+  it('creates a Binary endpoint from --data-binary @file: saves the file name, opens in Binary, no schema field', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    let saved: { body?: string; body_mode?: string } | undefined
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, async ({ request }) => {
+        // No response: the request falls through to the default handler, which creates the endpoint.
+        saved = (await request.clone().json()) as typeof saved
+      }),
+    )
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/upload' --data-binary '@books.csv'" },
+    })
+    expect(await screen.findByRole('button', { name: 'books.csv, File: choose it before Send' })).toBeInTheDocument()
+    expect(screen.queryByText(/file_name/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Request Schema/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(saved?.body_mode).toBe('binary'))
+    expect(JSON.parse(saved!.body!)).toEqual({ file_name: 'books.csv' })
+    await waitFor(() => expect(useUIStore.getState().bodyModes[mockCreatedEndpointId]).toBe('binary'))
+    expect(useUIStore.getState().multipartRows[mockCreatedEndpointId]).toMatchObject([{ kind: 'binary', fileName: 'books.csv' }])
+  })
+
+  it('Run Only opens a --data-binary @file command in the Scratchpad as Binary and asks for the file', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/upload' --data-binary @books.csv" },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs.scratchpad?.status).toBe('error'))
+    expect(useExecutionStore.getState().tabs.scratchpad?.error).toBe('Choose the file again before sending: books.csv')
+    expect(useUIStore.getState().bodyModes.scratchpad).toBe('binary')
+    expect(useUIStore.getState().multipartRows.scratchpad).toMatchObject([{ kind: 'binary', fileName: 'books.csv' }])
+  })
+
   it('previews -F parts as key/value rows with a File marker, not as the saved JSON list', async () => {
     const user = userEvent.setup()
     renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
