@@ -30,11 +30,21 @@ interface GapCountProps {
   projectId: string
 }
 
-/** One gap's count; hover or click lists its endpoints, and choosing one opens it. */
+/** One gap's count; hover or click lists its endpoints, and choosing one opens it. A click also
+ *  narrows the sidebar tree to the endpoints this count lists (SYNC-READINESS-FILTER-TREE). */
 function GapCount({ gap, label, heading, projectId }: GapCountProps) {
   const [open, setOpen] = useState(false)
   const openTab = useUIStore((s) => s.openTab)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const setSidebarReadinessFilter = useUIStore((s) => s.setSidebarReadinessFilter)
+
+  function filterSidebar() {
+    setSelectedProject(projectId)
+    const ids = gap.endpoints.flatMap((e) => (e.id ? [e.id] : []))
+    // Nothing the app has a row for: there is nothing to narrow the tree to.
+    if (ids.length === 0) return
+    setSidebarReadinessFilter(projectId, { label, ids, capped: gap.endpoints.length >= LIST_CAP })
+  }
 
   function openEndpoint(id: string) {
     setSelectedProject(projectId)
@@ -47,6 +57,7 @@ function GapCount({ gap, label, heading, projectId }: GapCountProps) {
       <PopoverTrigger
         openOnHover
         delay={200}
+        onClick={filterSidebar}
         className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400 hover:underline rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <TriangleAlert size={12} className="shrink-0" aria-hidden />

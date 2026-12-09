@@ -52,7 +52,8 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { SidebarFilterInput } from './SidebarFilterInput'
-import { matchesEndpointQuery } from '@/lib/endpointSearch'
+import { SidebarReadinessChip } from './SidebarReadinessChip'
+import { matchesSidebarFilter } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
 
@@ -126,6 +127,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     [projectId, setSidebarFilterQuery],
   )
   useEffect(() => () => setFilterQuery(''), [setFilterQuery])
+  // The readiness count the Integrations tab applied to this project (SYNC-READINESS-FILTER-TREE):
+  // a second, id-based narrowing that combines with the typed filter.
+  const readinessFilter = useUIStore((s) => s.sidebarReadinessFilters[projectId])
+  const setSidebarReadinessFilter = useUIStore((s) => s.setSidebarReadinessFilter)
+  const readinessIds = readinessFilter?.ids
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
@@ -228,7 +234,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     [folders, endpoints, projectSynced],
   )
 
-  const isFiltering = filterQuery.trim().length > 0
+  const isFiltering = filterQuery.trim().length > 0 || readinessFilter !== undefined
 
   const endpointsByFolder = useMemo(() => {
     const map = new Map<string, Endpoint[]>()
@@ -245,14 +251,14 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     (folderId: string) => {
       const all = endpointsByFolder.get(folderId) ?? []
       if (!isFiltering) return all
-      return all.filter((e) => matchesEndpointQuery(e, filterQuery))
+      return all.filter((e) => matchesSidebarFilter(e, filterQuery, readinessIds))
     },
-    [endpointsByFolder, isFiltering, filterQuery],
+    [endpointsByFolder, isFiltering, filterQuery, readinessIds],
   )
 
   const ungroupedEndpoints = [...(endpoints ?? [])]
     .filter((e) => e.folder_id === null)
-    .filter((e) => !isFiltering || matchesEndpointQuery(e, filterQuery))
+    .filter((e) => !isFiltering || matchesSidebarFilter(e, filterQuery, readinessIds))
     .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
 
   // Folders actually rendered — same predicate the render loop below applies, shared here
@@ -732,6 +738,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           onEnter={openFirstResult}
         />
 
+        <SidebarReadinessChip projectId={projectId} />
+
         <div
           ref={treeRef}
           role="tree"
@@ -831,10 +839,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               {visibleRootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
                 isFiltering ? (
                   <p className="px-2 py-1 text-xs text-muted-foreground">
-                    No endpoints match &ldquo;{filterQuery}&rdquo;.{' '}
+                    No endpoints match &ldquo;{filterQuery || readinessFilter?.label}&rdquo;.{' '}
                     <button
                       className="text-primary underline underline-offset-2 hover:no-underline"
-                      onClick={() => setFilterQuery('')}
+                      onClick={() => {
+                        setFilterQuery('')
+                        setSidebarReadinessFilter(projectId, null)
+                      }}
                     >
                       Clear filter
                     </button>

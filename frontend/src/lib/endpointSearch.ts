@@ -22,6 +22,18 @@ export function matchesEndpointQuery(endpoint: { name: string | null; path: stri
   return fuzzyMatch(endpoint.name ?? '', query) || fuzzyMatch(endpoint.path, query)
 }
 
+/** `FolderTreePanel`'s per-project filter with the readiness-gap ids layered on (SYNC-READINESS-FILTER-TREE):
+ *  when `readinessIds` is given an endpoint must be one of them, and the typed query still has to match.
+ *  Gaps over the server's 50-endpoint list cap filter to the ids that were listed. */
+export function matchesSidebarFilter(
+  endpoint: { id: string; name: string | null; path: string },
+  query: string,
+  readinessIds?: string[],
+): boolean {
+  if (readinessIds && !readinessIds.includes(endpoint.id)) return false
+  return matchesEndpointQuery(endpoint, query)
+}
+
 /** How well `endpoint` matches `query`, the same ranking Search everywhere uses: the best
  * `fuzzyScore` over the endpoint name (when it has one), its path, and `"<METHOD> <path>"` —
  * so typing a method still narrows the list the way the old picker did. `null` when nothing

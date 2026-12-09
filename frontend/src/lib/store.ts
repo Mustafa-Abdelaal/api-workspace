@@ -545,6 +545,14 @@ function _projectIdForTab(tabs: WorkspaceTab[], id: string | null): string | nul
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
+/** One readiness count narrowing a project's endpoint tree: the ids the Integrations tab's gap
+ *  lists, that count's own label, and whether the server's list cap cut the gap short. */
+export interface SidebarReadinessFilter {
+  label: string
+  ids: string[]
+  capped: boolean
+}
+
 interface UIState {
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -615,6 +623,13 @@ interface UIState {
    *  endpoint tree and the Resources list. */
   sidebarFilterQueries: Record<string, string>
   setSidebarFilterQuery: (projectId: string, query: string) => void
+
+  /** The readiness count filtering a project's endpoint tree, per project (SYNC-READINESS-FILTER-TREE):
+   *  set by the Integrations tab's count, dropped with that project's `FolderTreePanel` like the typed
+   *  filter, and combined with it. Only the endpoint tree reads it — `ResourcePanel` ignores it. */
+  sidebarReadinessFilters: Record<string, SidebarReadinessFilter>
+  /** `null` drops the project's filter; an unchanged filter returns the state as it was. */
+  setSidebarReadinessFilter: (projectId: string, filter: SidebarReadinessFilter | null) => void
 
   /** Bumped each time Ctrl+Shift+K is pressed — `TopBar` watches this to open the
    *  cross-project/cross-entity Command Palette overlay (`CommandPalette.tsx`). */
@@ -1395,6 +1410,28 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       if (query === '') delete sidebarFilterQueries[projectId]
       else sidebarFilterQueries[projectId] = query
       return { sidebarFilterQueries }
+    }),
+
+  sidebarReadinessFilters: {},
+  setSidebarReadinessFilter: (projectId, filter) =>
+    set((s) => {
+      const current = s.sidebarReadinessFilters[projectId]
+      if (filter === null) {
+        if (!current) return s
+        const sidebarReadinessFilters = { ...s.sidebarReadinessFilters }
+        delete sidebarReadinessFilters[projectId]
+        return { sidebarReadinessFilters }
+      }
+      if (
+        current &&
+        current.label === filter.label &&
+        current.capped === filter.capped &&
+        current.ids.length === filter.ids.length &&
+        current.ids.every((id, i) => id === filter.ids[i])
+      ) {
+        return s
+      }
+      return { sidebarReadinessFilters: { ...s.sidebarReadinessFilters, [projectId]: filter } }
     }),
 
   commandPaletteTrigger: 0,
@@ -2984,6 +3021,7 @@ export function resetUIStore() {
     pendingOverrideToFocus: null,
     sidebarSearchTrigger: 0,
     sidebarFilterQueries: {},
+    sidebarReadinessFilters: {},
     commandPaletteTrigger: 0,
     sendActiveRequestTrigger: 0,
     sendActiveRequestTabId: null,

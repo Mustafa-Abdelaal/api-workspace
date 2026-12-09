@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesEndpointQuery, endpointQueryScore } from './endpointSearch'
+import { matchesEndpointQuery, endpointQueryScore, matchesSidebarFilter } from './endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 
 function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
@@ -58,6 +58,31 @@ describe('matchesEndpointQuery', () => {
 
   it('matches a non-contiguous fuzzy subsequence against the path', () => {
     expect(matchesEndpointQuery(endpoint({ name: null, path: '/tasks' }), 'tks')).toBe(true)
+  })
+})
+
+describe('matchesSidebarFilter', () => {
+  it('behaves as matchesEndpointQuery when no readiness ids are given', () => {
+    const users = endpoint({ id: 'ep-1', name: 'List users', path: '/users' })
+    const orders = endpoint({ id: 'ep-2', name: null, path: '/orders' })
+
+    expect(matchesSidebarFilter(users, 'users')).toBe(matchesEndpointQuery(users, 'users'))
+    expect(matchesSidebarFilter(users, 'users')).toBe(true)
+    expect(matchesSidebarFilter(orders, 'users')).toBe(matchesEndpointQuery(orders, 'users'))
+    expect(matchesSidebarFilter(orders, 'users')).toBe(false)
+  })
+
+  it('excludes an endpoint the readiness gap does not list even when the text matches', () => {
+    expect(matchesSidebarFilter(endpoint({ id: 'ep-2', path: '/users' }), 'users', ['ep-1'])).toBe(false)
+  })
+
+  it('excludes a listed endpoint whose text does not match', () => {
+    expect(matchesSidebarFilter(endpoint({ id: 'ep-1', path: '/users' }), 'zzznomatch', ['ep-1'])).toBe(false)
+  })
+
+  it('keeps only the listed endpoints under an empty query', () => {
+    expect(matchesSidebarFilter(endpoint({ id: 'ep-1', path: '/users' }), '', ['ep-1'])).toBe(true)
+    expect(matchesSidebarFilter(endpoint({ id: 'ep-2', path: '/orders' }), '', ['ep-1'])).toBe(false)
   })
 })
 

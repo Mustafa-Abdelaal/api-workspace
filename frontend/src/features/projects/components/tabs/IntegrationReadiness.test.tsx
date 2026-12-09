@@ -61,6 +61,7 @@ function serve(body: Readiness | null, status = 200) {
 describe('IntegrationReadiness', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: mockToken, user: mockUser })
+    useUIStore.setState({ sidebarReadinessFilters: {}, selectedProjectId: null })
     vi.mocked(playEffect).mockClear()
   })
 
@@ -109,6 +110,58 @@ describe('IntegrationReadiness', () => {
       expect(useUIStore.getState().openTabs.some((tab) => tab.id === '01JRTEST0000000ENDPOINT001')).toBe(true),
     )
     expect(useUIStore.getState().selectedProjectId).toBe(PROJECT_ID)
+  })
+
+  it("a count's click filters the project's sidebar to its listed endpoints", async () => {
+    const user = userEvent.setup()
+    serve(readiness)
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    await user.click(await screen.findByRole('button', { name: '2 no description' }))
+
+    // The endpoint with no row in the app has a null id and is left out of the filter.
+    expect(useUIStore.getState().sidebarReadinessFilters[PROJECT_ID]).toEqual({
+      label: '2 no description',
+      ids: ['01JRTEST0000000ENDPOINT001'],
+      capped: false,
+    })
+    expect(useUIStore.getState().selectedProjectId).toBe(PROJECT_ID)
+  })
+
+  it('a gap whose endpoints all lack an app row sets no filter', async () => {
+    const user = userEvent.setup()
+    serve({
+      ...readiness,
+      no_description: {
+        count: 2,
+        endpoints: [
+          { id: null, method: 'DELETE', path: '/v1/orders/{order}' },
+          { id: null, method: 'PUT', path: '/v1/orders/{order}' },
+        ],
+      },
+    })
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    await user.click(await screen.findByRole('button', { name: '2 no description' }))
+
+    expect(useUIStore.getState().sidebarReadinessFilters[PROJECT_ID]).toBeUndefined()
+  })
+
+  it('a list of 50 endpoints sets capped', async () => {
+    const user = userEvent.setup()
+    const endpoints = Array.from({ length: 50 }, (_, i) => ({
+      id: `01JRTEST0000000ENDPOINT${String(i).padStart(3, '0')}`,
+      method: 'GET' as const,
+      path: `/v1/items/${i}`,
+    }))
+    serve({ ...readiness, no_description: { count: 50, endpoints } })
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    await user.click(await screen.findByRole('button', { name: '50 no description' }))
+
+    const filter = useUIStore.getState().sidebarReadinessFilters[PROJECT_ID]
+    expect(filter).toMatchObject({ label: '50 no description', capped: true })
+    expect(filter?.ids).toHaveLength(50)
   })
 
   it('shows nothing when every count is zero', async () => {
