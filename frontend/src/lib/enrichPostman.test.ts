@@ -192,6 +192,28 @@ describe('mergeBody', () => {
       .toEqual({ body: 'a=1&b=3&c=4', body_mode: 'urlencoded' })
   })
 
+  it('switches an Urlencoded endpoint to Form-data when the request has file fields', () => {
+    const text = (key: string, value: string) => ({ key, type: 'text', value, enabled: true })
+    const file = (key: string, file_name: string) => ({ key, type: 'file', file_name, enabled: true })
+    const merged = mergeBody(
+      { body: 'a=1&title=old', body_mode: 'urlencoded' },
+      { body: JSON.stringify([text('title', 'new'), file('avatar', 'a.png')]), bodyMode: 'multipart' },
+    )
+
+    expect(merged).toMatchObject({ body_mode: 'multipart' })
+    expect(JSON.parse((merged as { body: string }).body)).toEqual([text('a', '1'), text('title', 'new'), file('avatar', 'a.png')])
+  })
+
+  it('switches only a saved Urlencoded body, keeping a Form or Raw body as saved', () => {
+    const text = (key: string, value: string) => ({ key, type: 'text', value, enabled: true })
+    const file = (key: string, file_name: string) => ({ key, type: 'file', file_name, enabled: true })
+    const planned = { body: JSON.stringify([text('title', 'new'), file('avatar', 'a.png')]), bodyMode: 'multipart' as const }
+
+    expect(mergeBody({ body: '{"a":"1"}', body_mode: 'form' }, planned)).toBe('kept')
+    expect(mergeBody({ body: '{"a":"1"}', body_mode: 'raw' }, planned)).toBe('kept')
+    expect(mergeBody({ body: 'a=1', body_mode: 'urlencoded' }, planned)).toMatchObject({ body_mode: 'multipart' })
+  })
+
   it('keeps a saved body it cannot merge without changing what it sends', () => {
     expect(mergeBody({ body: 'plain text', body_mode: 'raw' }, { body: '{"a":"1"}', bodyMode: 'form' })).toBe('kept')
   })
@@ -432,6 +454,38 @@ describe('executeEnrich', () => {
 
     expect(result.failed).toEqual([{ name: 'Create', message: 'Nope' }])
     expect(result.keptBodyNames).toEqual(['Create'])
+    expect(result.enrichedCount).toBe(1)
+  })
+
+  it('turns an Urlencoded endpoint into Form-data from a file request', async () => {
+    vi.mocked(listEndpoints).mockResolvedValue([
+      synced('e-create', 'POST', '/{}/api/v1/items', { body: 'a=1', body_mode: 'urlencoded' }),
+    ])
+    const plan = planWith({
+      name: 'Create',
+      request: {
+        method: 'POST',
+        url: { raw: '{{url}}/api/v1/items' },
+        body: {
+          mode: 'formdata',
+          formdata: [
+            { key: 'title', value: 'new', type: 'text' },
+            { key: 'avatar', type: 'file', src: '/tmp/a.png' },
+          ],
+        },
+      },
+    })
+
+    const result = await executeEnrich(plan, [{ planId: plan.endpoints[0]._id, endpointId: 'e-create' }], 'p1')
+
+    const payload = vi.mocked(updateEndpoint).mock.calls[0][1]
+    expect(payload.body_mode).toBe('multipart')
+    expect(JSON.parse(payload.body as string)).toEqual([
+      { key: 'a', type: 'text', value: '1', enabled: true },
+      { key: 'title', type: 'text', value: 'new', enabled: true },
+      { key: 'avatar', type: 'file', file_name: 'a.png', enabled: true },
+    ])
+    expect(result.keptBodyNames).toEqual([])
     expect(result.enrichedCount).toBe(1)
   })
 

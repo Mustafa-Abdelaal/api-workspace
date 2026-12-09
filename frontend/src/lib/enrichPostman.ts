@@ -5,6 +5,7 @@ import { looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { maskImportedExample, parseObject } from '@/lib/maskImportedExample'
 import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { MultipartRow } from '@/types/request'
 import { defaultBodyMode } from '@/lib/serializeBody'
 import { parseMultipartRows, serializeMultipartRows } from '@/lib/multipartBody'
 import type { ImportPlan, ImportPlanEndpoint } from '@/lib/importPostman'
@@ -239,8 +240,8 @@ function parseUrlencoded(body: string): Array<[string, string]> {
 
 /**
  * The saved body with the Postman request's fields written over it, field by field (a re-import's
- * latest value wins). A body that can't be merged without changing what it sends (text, a list, or one
- * mode against another) is kept as saved: `'kept'`.
+ * latest value wins). A body that can't be merged without changing what it sends (text, a list, or a
+ * mode pairing other than Urlencoded into Form-data) is kept as saved: `'kept'`.
  */
 export function mergeBody(
   saved: { body: string | null; body_mode: EndpointBodyMode | null },
@@ -256,13 +257,25 @@ export function mergeBody(
     return { body, body_mode: 'urlencoded' }
   }
 
+  // Form-data rows by key; a key can hold several rows (one per file), which are replaced together.
+  const rowsByKey = (rows: MultipartRow[]) => new Map(rows.map((r) => [r.key, rows.filter((other) => other.key === r.key)]))
+
   if (planned.bodyMode === 'multipart' && saved.body_mode === 'multipart') {
-    // By key, as above; a key can hold several rows (one per file), which are replaced together.
-    const byKey = (body: string) => {
-      const rows = parseMultipartRows(body) ?? []
-      return new Map(rows.map((r) => [r.key, rows.filter((other) => other.key === r.key)]))
-    }
-    const fields = new Map([...byKey(saved.body), ...byKey(planned.body)])
+    // By key, as above.
+    const fields = new Map([
+      ...rowsByKey(parseMultipartRows(saved.body) ?? []),
+      ...rowsByKey(parseMultipartRows(planned.body) ?? []),
+    ])
+    return { body: serializeMultipartRows([...fields.values()].flat()), body_mode: 'multipart' }
+  }
+
+  // A request with file fields turns an Urlencoded body into Form-data: its saved pairs become Text
+  // rows in their saved order, and the Postman fields merge over them by key (its value wins).
+  if (planned.bodyMode === 'multipart' && saved.body_mode === 'urlencoded') {
+    const savedRows: MultipartRow[] = parseUrlencoded(saved.body).map(([key, value]) => ({
+      id: crypto.randomUUID(), key, value, enabled: true, kind: 'text',
+    }))
+    const fields = new Map([...rowsByKey(savedRows), ...rowsByKey(parseMultipartRows(planned.body) ?? [])])
     return { body: serializeMultipartRows([...fields.values()].flat()), body_mode: 'multipart' }
   }
 
