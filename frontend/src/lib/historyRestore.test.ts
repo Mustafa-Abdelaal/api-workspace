@@ -269,6 +269,35 @@ describe('buildHistoryRestore — body', () => {
     expect(restore.urlencodedRows.map((r) => [r.key, r.value])).toEqual([['email', 'a@b.com'], ['note', '']])
   })
 
+  it('gives two recorded fields with one name two separate rows', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'tags=red&tags=blue' }) }, {
+      bodyMode: 'urlencoded',
+      urlencodedRows: [
+        { id: 'A', key: 'tags', value: 'red', enabled: true },
+        { id: 'B', key: 'tags', value: 'blue', enabled: true },
+      ],
+    }))
+    expect(restore.urlencodedRows.map((r) => r.id)).toEqual(['A', 'B'])
+    expect(restore.urlencodedRows.map((r) => [r.key, r.value])).toEqual([['tags', 'red'], ['tags', 'blue']])
+  })
+
+  it('keeps each own row for a masked repeated field', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ body: 'token=[redacted]&token=[redacted]' }),
+    }, {
+      bodyMode: 'urlencoded',
+      urlencodedRows: [
+        { id: 'A', key: 'token', value: '{{t1}}', enabled: true },
+        { id: 'B', key: 'token', value: '{{t2}}', enabled: true },
+      ],
+    }))
+    expect(restore.urlencodedRows.map((r) => r.id)).toEqual(['A', 'B'])
+    expect(restore.kept).toEqual([
+      { location: 'body', name: 'token', keptBy: 'own-value' },
+      { location: 'body', name: 'token', keptBy: 'own-value' },
+    ])
+  })
+
   it("keeps a Raw body's {{template}} when it still resolves to the recorded body", () => {
     const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"t":"s3cret"}' }) }, { body: '{"t":"{{token}}"}' }))
     expect(restore.body).toBe('{"t":"{{token}}"}')

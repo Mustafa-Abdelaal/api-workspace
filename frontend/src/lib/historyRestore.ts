@@ -321,9 +321,12 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     } else if (bodyMode === 'urlencoded') {
       const looksUrlencoded = !/^\s*[[{]/.test(recordedBody) && recordedBody.includes('=')
       if (looksUrlencoded) {
+        const spare = current.urlencodedRows.filter((r) => r.enabled)
+        // Each own row is used for one recorded field at most, so two fields of one name keep two ids.
         urlencodedRows = [
           ...parseFormBody(recordedBody).filter((p) => p.key).map((p) => {
-            const existing = current.urlencodedRows.find((r) => r.enabled && r.key === p.key)
+            const at = spare.findIndex((r) => r.key === p.key)
+            const existing = at === -1 ? undefined : spare.splice(at, 1)[0]
             if (existing && holdsMaskedValue(p.value)) {
               kept.push({ location: 'body', name: p.key, keptBy: 'own-value' })
               return existing
