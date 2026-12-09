@@ -111,7 +111,7 @@ class OfficialProjectWorkflowService extends BaseService
         return [
             [
                 'name' => 'Connect a backend',
-                'description' => 'Creates a demo project, connects it and pushes a one-endpoint spec. Runs with your own login.',
+                'description' => 'Creates a demo project, connects it, pushes a one-endpoint spec, then deletes it. Runs with your own login.',
                 'steps' => [
                     [
                         'endpoint' => HttpMethod::POST->value.' /projects',
@@ -186,6 +186,18 @@ class OfficialProjectWorkflowService extends BaseService
                         'assertions' => ['perThread' => [
                             ['type' => 'status', 'operator' => 'eq', 'expected' => 200],
                             ['type' => 'arrayLength', 'path' => 'data', 'operator' => 'eq', 'expected' => 1],
+                        ]],
+                        'blocking' => true,
+                    ],
+                    [
+                        'endpoint' => HttpMethod::DELETE->value.' /projects/:project',
+                        'label' => 'Delete the demo project',
+                        'method' => HttpMethod::DELETE->value,
+                        'url' => '/projects/:project',
+                        'path_params' => ['project' => '{{newProjectId}}'],
+                        'auth_type' => AuthType::Inherit->value,
+                        'assertions' => ['perThread' => [
+                            ['type' => 'status', 'operator' => 'eq', 'expected' => 204],
                         ]],
                         'blocking' => true,
                     ],

@@ -33,6 +33,7 @@ class OfficialProjectWorkflowsTest extends TestCase
             ['POST', '/projects/:project/integrations'],
             ['PUT', '/integrations/:key/sync'],
             ['GET', '/projects/:project/endpoints'],
+            ['DELETE', '/projects/:project'],
         ] as [$method, $path]) {
             $endpoints[$method.' '.$path] = Endpoint::factory()->create([
                 'project_id' => $project->id,
@@ -84,13 +85,14 @@ class OfficialProjectWorkflowsTest extends TestCase
         $this->assertNotNull($check);
 
         $this->assertSame($admin->id, $connect->created_by);
-        $this->assertSame('Creates a demo project, connects it and pushes a one-endpoint spec. Runs with your own login.', $connect->description);
+        $this->assertSame('Creates a demo project, connects it, pushes a one-endpoint spec, then deletes it. Runs with your own login.', $connect->description);
         $this->assertSame([
             ['Create a project', 'POST', '/projects'],
             ['Add an integration', 'POST', '/projects/:project/integrations'],
             ['Dry-run push', 'PUT', '/integrations/:key/sync'],
             ['Push', 'PUT', '/integrations/:key/sync'],
             ['List the endpoints', 'GET', '/projects/:project/endpoints'],
+            ['Delete the demo project', 'DELETE', '/projects/:project'],
         ], $connect->steps->map(fn ($step) => [$step->label, $step->method->value, $step->url])->all());
 
         $boundTo = [
@@ -99,6 +101,7 @@ class OfficialProjectWorkflowsTest extends TestCase
             'PUT /integrations/:key/sync',
             'PUT /integrations/:key/sync',
             'GET /projects/:project/endpoints',
+            'DELETE /projects/:project',
         ];
         foreach ($connect->steps as $index => $step) {
             $this->assertSame($endpoints[$boundTo[$index]]->id, $step->endpoint_id);
@@ -133,6 +136,11 @@ class OfficialProjectWorkflowsTest extends TestCase
         $this->assertEquals([
             'type' => 'arrayLength', 'path' => 'data', 'operator' => 'eq', 'expected' => 1,
         ], $connect->steps[4]->assertions['perThread'][1]);
+        $this->assertSame(['project' => '{{newProjectId}}'], $connect->steps[5]->path_params);
+        $this->assertSame(AuthType::Inherit, $connect->steps[5]->auth_type);
+        $this->assertEquals([
+            ['type' => 'status', 'operator' => 'eq', 'expected' => 204],
+        ], $connect->steps[5]->assertions['perThread']);
 
         $this->assertSame($admin->id, $check->created_by);
         $this->assertSame('Dry run only: replace the spec in the step body with yours. Fill integrationKey and syncCode first.', $check->description);
@@ -171,7 +179,7 @@ class OfficialProjectWorkflowsTest extends TestCase
 
         $this->assertSame(2, $project->scenarioSuites()->count());
         $this->assertSame('Member renamed the step', $step->refresh()->label);
-        $this->assertSame(5, $suite->refresh()->steps()->count());
+        $this->assertSame(6, $suite->refresh()->steps()->count());
     }
 
     public function test_a_push_keeps_the_workflows(): void
@@ -203,7 +211,7 @@ class OfficialProjectWorkflowsTest extends TestCase
 
         $suites = $project->scenarioSuites()->with('steps')->get()->keyBy('name');
         $this->assertCount(2, $suites);
-        $this->assertCount(5, $suites->get('Connect a backend')->steps);
+        $this->assertCount(6, $suites->get('Connect a backend')->steps);
         $this->assertCount(1, $suites->get('Check a spec before pushing')->steps);
         $this->assertSame('Create a project', $suites->get('Connect a backend')->steps->first()->label);
         $this->assertSame('Dry-run push', $suites->get('Check a spec before pushing')->steps->first()->label);
@@ -227,5 +235,18 @@ class OfficialProjectWorkflowsTest extends TestCase
             ->json('data'))->pluck('name')->all();
 
         $this->assertEqualsCanonicalizing(['Connect a backend', 'Check a spec before pushing'], $names);
+    }
+
+    public function test_a_workflow_is_not_seeded_while_the_delete_endpoint_is_missing(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = $this->createOfficialProject($admin);
+        $endpoints = $this->syncEndpoints($project);
+        $endpoints['DELETE /projects/:project']->delete();
+
+        $this->createOfficialProject($admin);
+
+        $this->assertSame(1, $project->scenarioSuites()->count());
+        $this->assertSame('Check a spec before pushing', $project->scenarioSuites()->sole()->name);
     }
 }
