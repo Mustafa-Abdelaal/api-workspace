@@ -24,7 +24,7 @@
 # end of a feature.
 #
 # The frontend checks (ESLint, tsc, Vitest, the e2e type-check) run in the `frontend-check` container
-# (Node 22, memory-capped), so nothing needs installing on the host but Docker. Vitest runs with
+# (Node 26, memory-capped), so nothing needs installing on the host but Docker. Vitest runs with
 # VITEST_NO_STACK=1: no JS stack frames in failures (React's dev build captures one per element, about
 # 40% of a page test's time). To debug a failing file, run it without that:
 #   docker compose run --rm --no-deps -T frontend-check npx vitest run <file>

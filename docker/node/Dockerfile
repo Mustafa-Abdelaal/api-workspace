@@ -1,11 +1,11 @@
 # Node toolchain for the frontend and the Playwright suites, pinned so every developer runs the same
-# versions as CI (cicd/azure/pipeline-templates/node-setup.yml uses Node 22). Built from this folder
+# versions as CI (cicd/azure/pipeline-templates/node-setup.yml uses Node 26). Built from this folder
 # only (context: ./docker/node), so the repository's node_modules never reach the build.
 #
 #   dev  → Vite dev server, vitest, ESLint, tsc (the `frontend` service)
 #   e2e  → dev + Playwright's Chromium and Firefox with their system libraries (the `e2e` service)
 
-FROM node:22-bookworm-slim AS dev
+FROM node:26-bookworm-slim AS dev
 
 ENV NODE_ENV=development \
     NPM_CONFIG_UPDATE_NOTIFIER=false

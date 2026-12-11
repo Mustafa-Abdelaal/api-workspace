@@ -55,8 +55,8 @@ jobs:
     steps:
       - task: NodeTool@0
         inputs:
-          versionSpec: '22.x'
-        displayName: 'Use Node 22'
+          versionSpec: '26.x'
+        displayName: 'Use Node 26'
 
       - script: npm ci
         workingDirectory: frontend
@@ -90,8 +90,8 @@ jobs:
     steps:
       - task: NodeTool@0
         inputs:
-          versionSpec: '22.x'
-        displayName: 'Use Node 22'
+          versionSpec: '26.x'
+        displayName: 'Use Node 26'
 
       - script: npm ci
         workingDirectory: frontend
@@ -125,8 +125,8 @@ jobs:
     steps:
       - task: NodeTool@0
         inputs:
-          versionSpec: '22.x'
-        displayName: 'Use Node 22'
+          versionSpec: '26.x'
+        displayName: 'Use Node 26'
 
       - script: npm ci
         workingDirectory: frontend

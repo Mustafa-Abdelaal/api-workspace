@@ -53,7 +53,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:${FE:-5173}/      # fr
 
 - If the `app` container isn't up: `docker compose up -d app` (it serves both the Laravel backend on
   :8010 and is where `docker compose exec app php artisan ...` runs).
-- The frontend is the `frontend` Docker service (Vite, Node 22); its host port is `FORWARD_VITE_PORT` (5173
+- The frontend is the `frontend` Docker service (Vite, Node 26); its host port is `FORWARD_VITE_PORT` (5173
   by default, set in the root `.env`), which `docker compose port frontend 5173` prints. If it isn't up:
   `docker compose up -d frontend` (the first start installs packages; wait until `docker compose ps` says
   `healthy`). Use that port wherever this skill says `:5174`. Don't start a host `npm run dev` on top of it.

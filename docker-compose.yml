@@ -2,7 +2,7 @@
 #   app        Laravel API (php artisan serve)          http://localhost:8010
 #   scheduler  Laravel scheduler (prunes expired local environments and old tokens)
 #   mysql      database (dev data + a separate PHPUnit database)
-#   frontend   Vite dev server (Node 22, same as CI)    http://localhost:5173
+#   frontend   Vite dev server (Node 26, same as CI)    http://localhost:5173
 #   frontend-check  one-off lint / type-check / unit-test runs for scripts/verify.sh (memory-capped, no ports):
 #                docker compose run --rm --no-deps -T frontend-check <command>
 #   e2e        Playwright release-gate suite (Chromium + Firefox); only runs on request:

@@ -176,7 +176,7 @@ Besides the API, `docker compose up -d` starts a **scheduler** (`php artisan sch
 
 ### Frontend (React + Vite)
 
-**Prerequisites:** Docker, Docker Compose — nothing else. The frontend runs in the `frontend` service on Node 22 (the version CI uses), so everyone gets the same Node, npm and package versions.
+**Prerequisites:** Docker, Docker Compose — nothing else. The frontend runs in the `frontend` service on Node 26 (the version CI uses), so everyone gets the same Node, npm and package versions.
 
 ```bash
 docker compose up -d        # starts the API and the Vite dev server (installs npm packages on first start)
@@ -193,7 +193,7 @@ docker compose exec frontend npx tsc -b           # type-check
 docker compose run --rm frontend npm run build    # production build → frontend/dist (no dev server needed)
 ```
 
-The first `docker compose up` creates an empty `node_modules` folder in `frontend/` (and in the repo root), owned by root on Linux. To use your own Node afterwards, delete them first (`sudo rm -r frontend/node_modules node_modules`), then `npm install`. Prefer your own Node? Use Node 22 (`.nvmrc`; `nvm use`) and run `npm install` / `npm run dev` from `frontend/`. Stop the `frontend` service first or set a different `FORWARD_VITE_PORT`, since both want port 5173. `scripts/verify.sh` and the git hooks use the host's Node.
+The first `docker compose up` creates an empty `node_modules` folder in `frontend/` (and in the repo root), owned by root on Linux. To use your own Node afterwards, delete them first (`sudo rm -r frontend/node_modules node_modules`), then `npm install`. Prefer your own Node? Use Node 26 (`.nvmrc`; `nvm use`) and run `npm install` / `npm run dev` from `frontend/`. Stop the `frontend` service first or set a different `FORWARD_VITE_PORT`, since both want port 5173. `scripts/verify.sh` and the git hooks use the host's Node.
 
 Other useful frontend scripts (run from `frontend/`, or through `docker compose exec frontend`):
 
@@ -229,7 +229,7 @@ docker compose run --rm e2e npx playwright test --project=firefox auth.spec.ts  
 
 The `e2e` service (image with Playwright's Chromium and Firefox) shares the frontend container's network, so the browser opens `http://localhost:5173` as on a developer machine and the tests call the API at `http://app:8000/api`. Reports land in `e2e-report/` and `test-results/`. The image holds the browsers for one Playwright version (`PLAYWRIGHT_VERSION`, default 1.60.0); after bumping `@playwright/test`, rebuild with `PLAYWRIGHT_VERSION=<new version> docker compose build e2e`. Some specs call `https://httpbin.org`, so the container needs internet access.
 
-**On your machine** (needs Node 22; the `brave` project needs Brave at `/snap/bin/brave`):
+**On your machine** (needs Node 26; the `brave` project needs Brave at `/snap/bin/brave`):
 
 ```bash
 npm install
@@ -244,7 +244,7 @@ npm run test:release-gate:report    # open the last HTML report
 
 ## Electron (Desktop App)
 
-The desktop app needs macOS 13 or newer on a Mac. Running or packaging it from this repo uses Node 22.12 or newer on the host.
+The desktop app needs macOS 13 or newer on a Mac. Running or packaging it from this repo uses Node 26 or newer on the host.
 
 ### How it works
 

@@ -1,5 +1,5 @@
 # File: pipeline-templates/node-setup.yml
-# Node 22 and `npm ci` for one package directory, with the npm package store cached
+# Node 26 and `npm ci` for one package directory, with the npm package store cached
 # on that directory's package-lock.json.
 parameters:
   - name: workingDirectory
@@ -7,9 +7,9 @@ parameters:
 
 steps:
   - task: NodeTool@0
-    displayName: 'Use Node.js 22.x'
+    displayName: 'Use Node.js 26.x'
     inputs:
-      versionSpec: '22.x'
+      versionSpec: '26.x'
 
   - task: Cache@2
     displayName: 'Cache npm package store (${{ parameters.workingDirectory }})'

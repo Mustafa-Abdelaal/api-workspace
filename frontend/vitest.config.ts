@@ -26,6 +26,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     passWithNoTests: true,
+    // Node 25+ defines its own global localStorage (undefined without --localstorage-file), which hides jsdom's. Older Node refuses the flag.
+    execArgv: Number(process.versions.node.split('.')[0]) >= 25 ? ['--no-webstorage'] : [],
     // Default 5s; page-level tests pass in ~1-2s alone but exceeded 5s under full-suite CPU load.
     testTimeout: 15000,
     exclude: ['**/node_modules/**', 'tests/e2e/**'],
