@@ -4,6 +4,24 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## Proposed 2026-12-14: real concurrency (owner's pick, needs an ADR first)
+
+Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` §1: no backend-side request orchestration, the client stays the only dispatcher), so nothing is built until the owner confirms and an ADR records the exception.
+
+### CONCURRENCY-SERVER-RELAY Send a batch from the server when it needs more connections than the browser allows (P3, L)
+**Owner's words (2026-12-14):** *"let's go with the least invasive option which is a tool in our backend that does it … whenever required concurrent connections is more than the browser's capacity then we fallback to this tool on the server."*
+**Problem:** a browser allows 6 connections per host and port over HTTP/1.1, and Electron (Chromium) has the same cap, so a Workflow or folder run that wants more in parallel is throttled to 6.
+**Recommended shape:** the client counts how many requests a run wants in parallel. Up to the browser's cap it sends as today. Above it, it hands the batch to a backend endpoint that sends the requests and returns each response. Opt-in and visible in the UI ("sent from the server"), never silent.
+**Costs to settle in the ADR:**
+- Targets see the server's IP, not the user's; `localhost`, VPN and internal hosts become unreachable from the relay (those must stay on the client path).
+- SSRF defence is required: block private and internal addresses, cap size, time and count, and rate-limit per user.
+- Credentials: the relay needs the resolved request, so decide how secrets travel and that nothing is logged unmasked.
+- Production-environment confirmation and History recording must behave as for a client send.
+**Alternatives checked first (cheaper, no rule broken):** serve the proxy origin over HTTP/2 (about 100 parallel requests on one connection); in the Electron app, send from the Node main process, which has no 6-per-host cap; a local helper the web app talks to over one WebSocket (the Postman Desktop Agent pattern).
+**Done when:** the ADR is accepted, and tests prove a batch above the cap goes through the relay, private addresses are refused, and a `localhost` target never leaves the client.
+
+---
+
 ## Proposed 2026-12-08: from the night run reviews
 
 Not promoted.
