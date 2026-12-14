@@ -4,7 +4,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## Proposed 2026-12-14: real concurrency (owner's pick, needs an ADR first)
+## Proposed 2026-12-14: real concurrency (needs an ADR first)
 
 Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` §1: no backend-side request orchestration, the client stays the only dispatcher), so nothing is built until the owner confirms and an ADR records the exception.
 
@@ -19,6 +19,21 @@ Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` 
 - Production-environment confirmation and History recording must behave as for a client send.
 **Alternatives checked first (cheaper, no rule broken):** serve the proxy origin over HTTP/2 (about 100 parallel requests on one connection); in the Electron app, send from the Node main process, which has no 6-per-host cap; a local helper the web app talks to over one WebSocket (the Postman Desktop Agent pattern).
 **Done when:** the ADR is accepted, and tests prove a batch above the cap goes through the relay, private addresses are refused, and a `localhost` target never leaves the client.
+
+### CONCURRENCY-DESKTOP-SENDER Desktop app sends requests from its Node process, so a parallel run is not capped at 6 (P2, L)
+**Owner's words (2026-12-14):** *"we MUST enable it from the postboy desktop app out of the box"*, because *"I can't load-test an app locally"* today.
+**Problem:** Electron sends requests through Chromium's network code, so it has the same 6-per-host cap as a browser. Electron's own `net` module has the same cap.
+**Recommended shape:** the main process sends requests with Node's `http`/`undici` (no per-host cap) and streams each response to the UI over the app's private bridge. The React UI stays the same. Works for `localhost`, VPN and internal hosts, and removes CORS. A concurrency setting on the run (how many at once) is part of this.
+**Conflict to settle in an ADR:** `CLAUDE.md` §1 and `docs/phase-8.md` Guardrails exclude **load benchmarking**. The sender itself is still the client, so the "client is the only dispatcher" rule holds. But a "load test" feature (many requests, timing results) is outside Phase 8, so build the sender and the parallel setting for Workflows and folder runs, and leave load-test reporting to the owner's decision.
+**Done when:** the ADR is accepted, and a run set to 50 in parallel against a local HTTP/1.1 server shows 50 requests in flight at once.
+
+### CONCURRENCY-LOCAL-HELPER A small standalone helper the web app can send through, for people without the desktop app (P3, L)
+**Owner's words (2026-12-14):** *"ship a small helper app like a cross-platform script (most compatible setup possible where user can just run it without installing additional stuff)."*
+**Recommended shape:** one single-file program per system (Windows, macOS, Linux), built from one codebase in Go or Rust. Download, run, nothing else to install. A plain script (Node or Python) is less compatible, because Windows has neither by default. It listens on `127.0.0.1`, takes a whole batch over one WebSocket (so the page-to-helper hop isn't capped at 6 either), sends from the machine's own sockets, and streams results back. The desktop app's sender can reuse the same protocol, so the web app talks to either.
+**Security (required):** a pairing token shown by the helper and typed into Postboy once, accept only the Postboy origin, bind to loopback only, and refuse anything else. Without this, any website could make the user's machine send requests.
+**Known limits:** Safari blocks an `https` page calling `http://127.0.0.1`, and Firefox is stricter, so Chromium browsers come first. Unsigned binaries trigger Windows and macOS warnings; signing is a cost to decide.
+**Do first:** `CONCURRENCY-DESKTOP-SENDER`, then decide whether the helper reuses its code.
+**Done when:** the ADR is accepted, the web app detects the helper, pairs with it, and runs a parallel batch through it; without the helper it falls back to the browser path (and, once built, the server relay).
 
 ---
 
