@@ -36,8 +36,21 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 |:--|:--|:--|:--|:--|
 | ▲3 | IAM-SSO-LOGIN | P1 | L, 3 slices | ✅ **All 3 slices shipped 2026-12-08** (`ac45da5b` sign-in, `cc2463ac` revocation, `91d44d5f` other ways in closed), off by default. Left: the IAM setup under *Waiting on the owner* (including IAM's `/oauth/logout`, isupply-iam PR 16961), then a live check, among them whether desktop Log out leaves a "Sign in" window open. |
 
+## Proposed, not promoted (2026-12-15)
+
+Out of scope until the owner promotes them (CLAUDE.md §1). In the order I would take them.
+
+| Item | Level | Size | Note |
+|:--|:--|:--|:--|
+| CONCURRENCY-DESKTOP-SENDER | P2 | L | The owner said the desktop app *must* send past 6 at once. Needs an ADR first (load testing is out of Phase 8). Research briefs C1, C3 and C5 in `docs/research/` come first. |
+| CONCURRENCY-SERVER-RELAY | P3 | L | Needs an ADR. Research briefs C1 and C2: the relay already exists for single requests, so the cap may be only the browser-to-Postboy hop. |
+| CONCURRENCY-LOCAL-HELPER | P3 | L | After the desktop sender. Research brief C4. |
+| IAM-SSO-revoke-idle | P2 | S | Codes of people who left and never open Postboy keep working. |
+| UX-bug-report-size-cap, UX-folder-check-send-body | P3 | S each | Follow-ups from the night run reviews. |
+
 ## Waiting on the owner
 
 - **Design picks** for the sidebar tree and response readability (🎨 rows above).
 - **IAM registration** for Login with iSupply, and **the teammate session**: both are tasks in the backlog.
 - UX-history-mine-server-side: parked by the owner.
+- **Which research briefs to run first** (`docs/research/README.md` suggests C1, C5, P1, P2, U1, U2).
