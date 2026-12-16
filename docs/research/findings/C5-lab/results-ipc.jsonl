@@ -1,0 +1,9 @@
+{"sizeMB":1,"path":"Uint8Array via webContents.send (main→renderer)","medianRoundTripMs":2.4,"frameGapMaxMs":null}
+{"sizeMB":1,"path":"base64 string via webContents.send","medianRoundTripMs":2.7,"frameGapMaxMs":null}
+{"sizeMB":1,"path":"Uint8Array via MessagePort (utilityProcess→renderer, main not involved)","medianRoundTripMs":2.5,"frameGapMaxMs":null}
+{"sizeMB":10,"path":"Uint8Array via webContents.send (main→renderer)","medianRoundTripMs":19.4,"frameGapMaxMs":16.7}
+{"sizeMB":10,"path":"base64 string via webContents.send","medianRoundTripMs":32.4,"frameGapMaxMs":16.7}
+{"sizeMB":10,"path":"Uint8Array via MessagePort (utilityProcess→renderer, main not involved)","medianRoundTripMs":21.9,"frameGapMaxMs":16.7}
+{"sizeMB":50,"path":"Uint8Array via webContents.send (main→renderer)","medianRoundTripMs":109.7,"frameGapMaxMs":66.7}
+{"sizeMB":50,"path":"base64 string via webContents.send","medianRoundTripMs":173.3,"frameGapMaxMs":83.4}
+{"sizeMB":50,"path":"Uint8Array via MessagePort (utilityProcess→renderer, main not involved)","medianRoundTripMs":104.6,"frameGapMaxMs":50}

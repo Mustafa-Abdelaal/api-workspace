@@ -1,0 +1,9 @@
+<!doctype html><html><body><canvas id=c width=300 height=100></canvas><script>
+// frame-gap probe: records the longest gap between animation frames
+window.__gaps=[]; let last=performance.now(); let ang=0
+function f(t){ const g=t-last; last=t; window.__gaps.push(g); ang+=0.1; const c=document.getElementById('c').getContext('2d'); c.clearRect(0,0,300,100); c.fillRect(150+Math.cos(ang)*100,40,20,20); requestAnimationFrame(f)}
+requestAnimationFrame(f)
+window.resetGaps=()=>{window.__gaps=[]}
+window.gapStats=()=>{const g=window.__gaps.slice(2).sort((a,b)=>a-b); if(!g.length) return null; return {frames:g.length, p50:+g[Math.floor(g.length*.5)].toFixed(1), p99:+g[Math.floor(g.length*.99)].toFixed(1), max:+g[g.length-1].toFixed(1), over50:g.filter(x=>x>50).length}}
+window.burst=async(url,n)=>{const t0=performance.now(); const ps=[]; for(let i=0;i<n;i++) ps.push(fetch(url+'&i='+i).then(r=>r.arrayBuffer()).then(()=>performance.now()-t0)); const d=await Promise.all(ps); return {wall:performance.now()-t0, firstDone:Math.min(...d)}}
+</script></body></html>

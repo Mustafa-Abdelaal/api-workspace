@@ -1,0 +1,10 @@
+<!doctype html><html><body><canvas id=c width=300 height=100></canvas><script>
+window.__gaps=[]; let last=performance.now(); let ang=0
+function f(t){ window.__gaps.push(t-last); last=t; ang+=0.1; const c=document.getElementById('c').getContext('2d'); c.clearRect(0,0,300,100); c.fillRect(150+Math.cos(ang)*100,40,20,20); requestAnimationFrame(f)}
+requestAnimationFrame(f)
+window.resetGaps=()=>{window.__gaps=[]}
+window.gapStats=()=>{const g=window.__gaps.slice(1).sort((a,b)=>a-b); if(!g.length) return null; return {max:+g[g.length-1].toFixed(1), over50:g.filter(x=>x>50).length}}
+function size(v){ return v.byteLength ?? v.length }
+bridge.onBlob(v => { let n = size(v); if (typeof v === 'string' && v.startsWith('B64')) { n = Uint8Array.fromBase64 ? Uint8Array.fromBase64(v.slice(3)).length : atob(v.slice(3)).length } bridge.ack({ n }) })
+window.addEventListener('message', (e) => { if (e.data === 'sender-port') { const p = e.ports[0]; p.onmessage = (m) => p.postMessage({ n: size(m.data) }); p.start?.() } })
+</script></body></html>
