@@ -209,6 +209,62 @@ MF = '# Tests must fail\n\n### MF1\nFile: frontend/src/a.test.tsx\nLine: 3\nQuot
 FR = '### FR1\nFile: frontend/src/a.tsx\nLine: 9\nQuote: const a = 1\nSeverity: Important\n'
 
 
+class ClaudeSettings(unittest.TestCase):
+    def claude(self, d, *args):
+        with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), contextlib.redirect_stdout(io.StringIO()):
+            night.main(['claude', *args, '--run', d.name])
+        return night.load(d / 'run.json')['settings']
+
+    def test_claude_only_never_runs_or_lists_a_free_model(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B'}, {'id': 'C'}],
+                 {'A': {'review': [{'text': 'Verdict: CHANGES REQUESTED'}]},
+                  'C': {'plan': [{'text': 'FIT: sonnet\nBrief: copy X'}]}})
+        self.claude(d, '--only')
+        with mock.patch.object(night.FakeEnv, 'free_models', side_effect=AssertionError('listed free models')):
+            n = run_until(d)
+        self.assertEqual({i['state'] for i in n.items.values()}, {'landed'})
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'fixer', 'rereview', 'squash', 'land'])
+        self.assertEqual(steps(d, 'B'), ['plan', 'pickup', 'mustfail', 'review', 'squash', 'land'])
+        self.assertIn('plan.md', (d / 'items' / 'B' / 'pickup.prompt.md').read_text())
+        self.assertIn('Brief: copy X', (d / 'items' / 'C' / 'pickup.prompt.md').read_text())
+
+    def test_claude_only_covers_an_item_already_in_flight(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        run_until(d, lambda n: n.items['A'].get('next') == 'mustfail')
+        self.claude(d, '--only')
+        with mock.patch.object(night.FakeEnv, 'free_models', side_effect=AssertionError('listed free models')):
+            n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'review', 'squash', 'land'])
+
+    def test_claude_only_build_starts_from_what_landed_while_it_waited(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        self.claude(d, '--only')
+        n = run_until(d, lambda n: n.items['A'].get('next') == 'pickup')
+        n.env.state(lambda s: s.__setitem__('main', 'owner-commit'))
+        n = run_until(d)
+        self.assertEqual(n.items['A']['base'], 'owner-commit')
+
+    def test_claude_max_limits_the_claude_runs_and_is_kept_in_range(self):
+        d = make([{'id': i, 'keep': True} for i in 'ABCD'])
+        self.assertEqual((self.claude(d, '--max', '0')['claude_max'], self.claude(d, '--max', '9')['claude_max']), (1, 6))
+        self.claude(d, '--max', '4', '--only')
+        n = run_until(d, lambda n: n.claude_running())      # all start in the same tick
+        self.assertEqual(n.claude_running(), 4)
+        shown = '\n'.join(n.status_lines(night.Style(), 120))
+        self.assertIn('Claude only (no free models) · at most 4 Claude run(s) at once', shown)
+        self.assertTrue(self.claude(d, '--free')['claude_only'] is False)
+        with mock.patch.object(night, 'loop_alive', return_value=True):
+            with self.assertRaisesRegex(SystemExit, 'is running'):
+                self.claude(d, '--max', '2')
+        run_until(d)
+
+    def test_workers_are_told_to_commit_from_a_message_file(self):
+        d = make([{'id': 'A', 'keep': True}])
+        run_until(d)
+        prompt = (d / 'items' / 'A' / 'pickup.prompt.md').read_text()
+        self.assertRegex(prompt, r'git commit -F \S+/\.docs-notes/A\.commit-message\.txt')
+
+
 class BeforeOpus(unittest.TestCase):
     def test_both_kinds_of_finding_go_to_the_builder_once_before_the_opus_review(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],

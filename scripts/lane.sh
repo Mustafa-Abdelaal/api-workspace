@@ -55,9 +55,9 @@ mem_avail_mb() { awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo; }
 # Measured 2026-11-11/12 (.claude/skills/lanes/SKILL.md "Memory"): outside Vitest a lane's checks run one at a
 # time and peak near 0.95 GB (PHPUnit/PHPStan container ~0.93 GB, tsc ~0.9 GB), plus ~0.5 GB for its agent.
 # Each lane's Vitest (2 workers in a 2g cap) waits in verify.sh's memory gate rather than counting here, so
-# the count is docs/plans/overnight-v2.md §5's estimate: (available − 3 GB) / 1.4 GB, at most 6. The first
+# the count is docs/plans/overnight-v2.md §5's estimate: (available − 2.5 GB) / 1.4 GB, at most 6. The first
 # test night measures the real per-lane numbers.
-LANE_MB=1434; RESERVE_MB=3072; MAX_LANES=6
+LANE_MB=1434; RESERVE_MB=2560; MAX_LANES=6
 lanes_that_fit() { local n=$(( ($(mem_avail_mb) - RESERVE_MB) / LANE_MB )); [ "$n" -gt $MAX_LANES ] && n=$MAX_LANES; [ "$n" -lt 0 ] && n=0; echo "$n"; }
 worktree_of_branch() { # the worktree that has <branch> checked out, if any
   g worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{w=substr($0,10)} $0=="branch " b {print w}'

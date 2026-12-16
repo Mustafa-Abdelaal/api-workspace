@@ -315,12 +315,12 @@ tree_fe() { # docker flags… -- command…: the frontend-check service's contai
 
 # Vitest is the step that needs memory (a worker peaks near 560 MB, counted as 700; the main process ~300 MB).
 # No global slot: the main checkout and any number of lanes run Vitest at once while memory allows. A run
-# starts when, after 2 GB kept free for the rest of the machine, there is room for at least one worker;
+# starts when, after 1.5 GB kept free for the rest of the machine, there is room for at least one worker;
 # test_workers then sizes it to the room there is. MemAvailable lags behind a run that started moments ago,
 # so runs admitted in the last 90 s count with their planned size. Only the decision is serialized (a short
 # lock), never the runs. Waits at most 20 minutes, then fails as "vitest (busy)".
 VITEST_RUNS="$(git rev-parse --git-common-dir)/verify-vitest"
-VITEST_KEEP_FREE_MB=2048
+VITEST_KEEP_FREE_MB=1536   # owner 2026-12-17: was 2048; night items were parked as "vitest (busy)"
 vitest_gate() {
   local deadline=$(( $(date +%s) + 1200 )) said=0 f pid mb started recent avail now need
   need=$(( VITEST_KEEP_FREE_MB + 300 + 700 ))

@@ -13,6 +13,7 @@ Do this:
    `Verification: n/a — docs only; live UI: n/a; review: n/a — docs written from reviewed commits; product: n/a — no change of its own`
    `Decisions:` (each judgment call, or `- none`), `Docs: <files>`, and this exact last line:
    ${co_author}
+   Write the message to ${commit_msg} with the Write tool and commit with `git commit -F ${commit_msg}`: a multi-line `git commit -m` and a heredoc are denied here.
    Do not push, do not switch branches, leave nothing uncommitted.
 
 End your reply with one line: `DONE: <commit hash>`, `NOTHING: <why no shared doc needs a change>` or `FAILED: <what stopped you>`.

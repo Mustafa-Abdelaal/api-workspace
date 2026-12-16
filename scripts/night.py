@@ -87,10 +87,11 @@ TICK = float(os.environ.get('NIGHT_TICK', '20'))
 CO_AUTHOR = os.environ.get('NIGHT_CO_AUTHOR', 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
 
 MAX_LANES = 6
-LANE_MB, RESERVE_MB = 1434, 3072          # docs/plans/overnight-v2.md section 5 (same numbers as scripts/lane.sh)
+LANE_MB, RESERVE_MB = 1434, 2560          # docs/plans/overnight-v2.md section 5 (same numbers as scripts/lane.sh)
 YOUNG_LANE_S = 600                        # a lane cut this recently doesn't show its memory yet: count it
 LOAD_MAX = 7.0                            # no new lane while the 5-minute load average is above this
-CLAUDE_MAX = 2                            # Opus/Sonnet runs at once, so parallel reviews don't drain the window
+CLAUDE_MAX = 2                            # default Opus/Sonnet runs at once, so parallel reviews don't drain the window
+CLAUDE_MAX_LIMIT = 6                      # the most `--claude-max` allows
 RESTART_GRACE_S = 15                      # `finish` restarts a dead loop only this long after it last started one
 STEP_TRIES = 3                            # a step that dies without a result is restarted, at most this often
 BACKOFF_MIN = (10, 20, 40, 60)            # usage-limit pause when the reset time can't be read
@@ -1356,6 +1357,9 @@ def render_status(snap, style, width, compact=False):
     out.append(style.bold(trunc(f'{head} · {hhmm(snap["now"])}', width)))
     if snap['phase'] != 'closed' and not snap['loop_alive']:
         out.append(style.red(trunc('The loop is NOT running: scripts/night.py resume starts it again', width)))
+    if snap['phase'] != 'closed':
+        models = 'Claude only (no free models)' if snap['claude_only'] else 'free models and Claude'
+        out.append(trunc(f'Models: {models} · at most {snap["claude_max"]} Claude run(s) at once', width))
     left_parts = [('Shipped', c['shipped'], 'green'), ('In progress', c['in_progress'], None),
                   ('Queued', c['queued'], None), ('Parked', c['parked'], 'red' if c['parked'] else None)]
     left = '   '.join(f'{k} {v}' for k, v, _ in left_parts)
@@ -1491,6 +1495,27 @@ class Night:
     def jobs(self):
         """The run-level step holders (no lane): the close sequence and the mid-run docs writer."""
         return [j for j in (self.run.get('close'), self.run.get('docs_job')) if j]
+
+    def claude_only(self):
+        """The run uses no free model at all (run.json settings)."""
+        return bool(self.run['settings'].get('claude_only'))
+
+    def claude_max(self):
+        return self.run['settings'].get('claude_max', CLAUDE_MAX)
+
+    def without_free(self, it):
+        """Claude only: a free step an item was waiting for (from before the setting, or a restart) becomes the
+        Claude step that does its job."""
+        step = it['next']
+        swap = {'build': 'pickup', 'freereview': 'review', 'fix': 'fixer', 'prefix': 'fixer'}.get(step)
+        if not swap:
+            return
+        if step == 'prefix':
+            it.update(pre_round=True, prefix_base=self.env.lane_head(it['lane_dir']))
+        if swap == 'fixer':
+            it['tries'].pop('fixer', None)
+        it['next'] = swap
+        self.event(it, f'Claude only: {swap} instead of {step}')
 
     def claude_running(self):
         return sum(1 for it in self.active() + self.jobs() if it.get('running') and it['running']['step'] in CLAUDE)
@@ -1754,8 +1779,13 @@ class Night:
                 f'Shared-doc edits the lane made (removed before landing, use them as a draft): '
                 f'{have(it, "stripped-docs.diff") or "none"}. Plan: {have(it, "plan.md") or "none"}. '
                 f'Opus review (its product "Record" lines, if any): {", ".join(reviews) or "none"}.')
-        return self.claude_spec(job, 'docs', render('docs', items='\n'.join(lines), root=self.run['main_root'],
-                                                    co_author=CO_AUTHOR))
+        msg = self.commit_msg_path(pending[0]['lane_dir'], '_docs')
+        msg.parent.mkdir(parents=True, exist_ok=True)
+        msg.unlink(missing_ok=True)
+        spec = self.claude_spec(job, 'docs', render('docs', items='\n'.join(lines), root=self.run['main_root'],
+                                                    co_author=CO_AUTHOR, commit_msg=str(msg)))
+        spec['cmd'] += ['--add-dir', str(msg.parent)]
+        return spec
 
     def discard_docs_leftovers(self, job):
         """A land refuses to move main past uncommitted edits: whatever the docs writer left in the main checkout's
@@ -2101,7 +2131,7 @@ class Night:
         line in status, one event when it starts and one when it ends), and landing that waits for the owner's
         uncommitted changes in the main checkout (cleared once no item is left to land)."""
         why = None
-        if not self.finishing() and any(it.get('keep') or self.run.get('free_wait_until', 0) <= t
+        if not self.finishing() and any(it.get('keep') or self.claude_only() or self.run.get('free_wait_until', 0) <= t
                                         for it in self.startable(t)):
             why = self.room_block(t)
             why = None if why == 'lanes' else why
@@ -2120,7 +2150,7 @@ class Night:
 
     def start_new(self, t):
         for it in self.startable(t):
-            if not it.get('keep') and self.run.get('free_wait_until', 0) > t:
+            if not it.get('keep') and not self.claude_only() and self.run.get('free_wait_until', 0) > t:
                 continue
             if not self.lane_room(t):
                 return
@@ -2157,7 +2187,7 @@ class Night:
             if it.get('keep'):
                 it['next'] = 'pickup'
             elif (self.idir(it) / 'plan.md').exists():
-                it['next'] = 'build'
+                it['next'] = 'pickup' if self.claude_only() else 'build'
             else:
                 it['next'] = 'plan'
             if it.get('from') or it.get('from_diff'):
@@ -2202,8 +2232,10 @@ class Night:
                 pass
 
     def try_start(self, it, t):
+        if self.claude_only():
+            self.without_free(it)
         step = it['next']
-        if step in CLAUDE and (self.paused(t) or self.claude_running() >= CLAUDE_MAX):
+        if step in CLAUDE and (self.paused(t) or self.claude_running() >= self.claude_max()):
             return
         if step in ('build', 'pickup') and not it.get('begun') and not it.get('start') and self.overlaps(it):
             return
@@ -2351,7 +2383,14 @@ class Night:
                     co_author=CO_AUTHOR, after=', '.join(it.get('after', [])) or 'none',
                     plan_path=str(self.idir(it) / 'plan.md') if (self.idir(it) / 'plan.md').exists() else 'none',
                     progress_path=str(self.env.runner_state(it['lane']) / f'{it["id"]}.progress.md'),
-                    docs_note=str(self.runner_note(it)), worker_note=str(self.worker_note(it)))
+                    docs_note=str(self.runner_note(it)), worker_note=str(self.worker_note(it)),
+                    commit_msg=str(self.commit_msg_path(it['lane_dir'], it['id'])))
+
+    def catch_up(self, it, d):
+        """Nothing built yet in this lane: start from what landed while the item waited."""
+        if self.env.lane_head(d) == it['base'] and not self.env.lane_dirty(d) and self.env.main_head() != it['base']:
+            self.env.lane_ff(d)
+            it['base'] = self.env.lane_head(d)
 
     def spec(self, it, step):
         if it['id'] == '_close':
@@ -2365,10 +2404,7 @@ class Night:
             plan = Path(d) / 'docs' / 'plans' / f'{it["id"]}.md'
             plan.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.idir(it) / 'plan.md', plan)
-            if self.env.lane_head(d) == it['base'] and not self.env.lane_dirty(d) \
-                    and self.env.main_head() != it['base']:
-                self.env.lane_ff(d)          # nothing built yet: start from what landed meanwhile
-                it['base'] = self.env.lane_head(d)
+            self.catch_up(it, d)
             it['start'] = self.env.lane_head(d)
             self.clear_docs_note(it)
             return {'kind': 'free', 'cmd': ['scripts/free-agent-run.sh', it['id']], 'cwd': d,
@@ -2426,6 +2462,7 @@ class Night:
             if it.get('start') and self.env.lane_head(d) != it['start']:
                 self.env.lane_reset_soft(d, it['start'])   # the free agent's commit becomes uncommitted work
             if not it.get('start'):
+                self.catch_up(it, d)
                 self.clear_docs_note(it)      # a fresh build; after a free build, its note is kept for the worker
             it['start'] = it.get('start') or self.env.lane_head(d)
             it['fix_base'] = it['start']
@@ -2484,6 +2521,11 @@ class Night:
     def worker_note(self, it):
         return worker_note_path(it['lane_dir'], it['id'])
 
+    def commit_msg_path(self, lane_dir, item_id):
+        """Where a Claude worker writes its commit message for `git commit -F` (next to its docs note): Claude Code
+        denies a multi-line `git commit -m`."""
+        return worker_note_path(lane_dir, item_id).with_name(f'{item_id}.commit-message.txt')
+
     def seed_worker_note(self, it):
         """Before a Claude worker starts: the note so far (a free agent's, an earlier worker's) is where it can
         update it, and the file's state is marked so collect_docs_note can tell whether this worker wrote it."""
@@ -2492,6 +2534,7 @@ class Night:
         if theirs.exists() and theirs.stat().st_size:
             shutil.copyfile(theirs, mine)
         it['note_mark'] = mine.stat().st_mtime_ns if mine.exists() else 0
+        self.commit_msg_path(it['lane_dir'], it['id']).unlink(missing_ok=True)
 
     def collect_docs_note(self, it, text):
         """After a Claude worker: its note file (outside .git, see worker_note_path) goes to the canonical place; a
@@ -2565,6 +2608,14 @@ class Night:
         if it.get('keep') and not it.get('start_reason'):
             return ('Task: build this item from scratch (it is kept away from the free agent: it touches a '
                     'sensitive area). Explore as the feature-development skill says.')
+        if self.claude_only() and not it.get('start_reason'):
+            task = 'Task: build this item (this run uses no free agent).'
+            if v['plan_path'] != 'none':
+                task += (f' Its plan is {v["plan_path"]}: follow it, but where it contradicts the code or CLAUDE.md, '
+                         f'fix the plan\'s mistake and record it under Decisions:.')
+            if it.get('brief'):
+                task += '\n\nThe planner\'s brief:\n\n' + it['brief']
+            return task + '\n\nRead `git status` first and keep any work already in the tree.'
         parts = []
         if it.get('brief'):
             parts.append('Task: build this item from scratch. The planner found it too big for the free agent and '
@@ -2881,7 +2932,8 @@ class Night:
             it['mustfail_note'] = text.strip().splitlines()[-1][:300] if text.strip() else f'exit {rc}'
         self.event(it, f'test-must-fail check: {text.strip().splitlines()[-1][:160] if text.strip() else rc}')
         # The free review round only for a free build: its builder's session takes the one fix round.
-        if it.get('model') and it.get('built_by', '').startswith('the free agent') and self.reviewer_models(it):
+        if not self.claude_only() and it.get('model') and it.get('built_by', '').startswith('the free agent') \
+                and self.reviewer_models(it):
             it['next'] = 'freereview'
         else:
             it['next'] = 'review'
@@ -3245,7 +3297,7 @@ class Night:
                 note = 'waits for the usage limit to reset'
             elif not r and it.get('wait_until', 0) > t:
                 note = f'retries at {hhmm(it["wait_until"])}'
-            elif not r and step in CLAUDE and self.claude_running() >= CLAUDE_MAX:
+            elif not r and step in CLAUDE and self.claude_running() >= self.claude_max():
                 note = 'waits for a free Claude slot'
             if grace and step in GRACE_STEPS and t < grace['deadline']:
                 note = (note + ' · ' if note else '') + f'stops at ~{hhmm(grace["deadline"])}'
@@ -3286,6 +3338,7 @@ class Night:
             'elapsed_s': (self.run.get('closed_at') or t) - self.run.get('created', t),
             'loop_alive': loop_alive(self.dir), 'heartbeat': self.run.get('heartbeat'),
             'lanes_in_use': len(self.lanes_in_use()), 'lanes_max': self.run['settings']['lanes'],
+            'claude_max': self.claude_max(), 'claude_only': self.claude_only(),
             'counts': {'shipped': len(by['landed']), 'in_progress': len(by['active']), 'queued': len(by['queued']),
                        'parked': len(by['parked'])},
             'shipped_items': [i['id'] for i in by['landed']],
@@ -3558,6 +3611,39 @@ def create_run(root, rid, items, lanes, fake=False, main_root=None, common=None,
     return d
 
 
+def claude_settings(settings, only, most):
+    """Apply --claude-only / --claude-max (None: leave as it is) to a run's settings."""
+    if only is not None:
+        settings['claude_only'] = only
+    if most is not None:
+        settings['claude_max'] = max(1, min(CLAUDE_MAX_LIMIT, most))
+
+
+def cmd_claude(args):
+    """Change which models a stopped, still open run uses and how many Claude runs it allows. It does not start the
+    loop; resume, add and salvage follow what is recorded here."""
+    d = run_dir(args)
+    if loop_alive(d):
+        raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
+                         f'the loop is not running, then change the Claude settings')
+    run = load(d / 'run.json')
+    if run.get('phase') == 'closed':
+        raise SystemExit(f'night: run {d.name} is closed; start --claude-only / --claude-max sets them for a new run')
+    claude_settings(run['settings'], args.only, args.max)
+    if run['settings'].get('claude_only'):
+        # Nothing waits for a free model any more.
+        run.pop('free_wait_until', None)
+        for i in run['items']:
+            path = d / 'items' / i / 'item.json'
+            item = load(path)
+            if item and item.get('next') == 'build' and item.pop('wait_until', None):
+                save(path, item)
+    save(d / 'run.json', run)
+    print(f'night: run {d.name}: {"Claude only (no free models)" if run["settings"].get("claude_only") else "free models and Claude"}'
+          f', at most {run["settings"].get("claude_max", CLAUDE_MAX)} Claude run(s) at once; resume, add or salvage '
+          f'starts it.')
+
+
 def cmd_start(args):
     root = night_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -3585,6 +3671,9 @@ def cmd_start(args):
         head = subprocess.run(['git', 'rev-parse', 'main'], cwd=main_root, capture_output=True, text=True).stdout.strip()
         d = create_run(root, rid, items, lanes, main_root=main_root, common=common,
                        extra={'phase': 'running', 'start_head': head, 'stash': stash, **notes})
+    run = load(d / 'run.json')
+    claude_settings(run['settings'], args.claude_only or None, args.claude_max)
+    save(d / 'run.json', run)
     spawn_loop(d)
     run = load(d / 'run.json')
     print(f'night: run {run["id"]} started with {len(items)} item(s), up to {lanes} lane(s).')
@@ -4011,6 +4100,15 @@ def main(argv=None):
     s = sub.add_parser('start')
     s.add_argument('items', nargs='+', help='a queue file, or item ids')
     s.add_argument('--lanes', type=int, default=4, help='most lanes at once (default 4, at most 6)')
+    s.add_argument('--claude-only', action='store_true', help='no free model at all: Claude plans, builds, reviews '
+                   'and fixes')
+    s.add_argument('--claude-max', type=int, metavar='N', help='most Claude runs at once (default 2, at most 6)')
+    cl = sub.add_parser('claude', help='change the Claude settings of a stopped, still open run')
+    mode = cl.add_mutually_exclusive_group()
+    mode.add_argument('--only', dest='only', action='store_true', default=None, help='no free model at all')
+    mode.add_argument('--free', dest='only', action='store_false', help='use the free models again')
+    cl.add_argument('--max', type=int, metavar='N', help='most Claude runs at once (1 to 6)')
+    cl.add_argument('--run', help='run id (default: the latest)')
     ad = sub.add_parser('add', help='queue more items into a stopped, still open run')
     ad.add_argument('items', nargs='+', help='a queue file, or item ids')
     ad.add_argument('--before', metavar='ID', help='queue ahead of this item of the run (default: at the end)')
@@ -4045,9 +4143,9 @@ def main(argv=None):
     au = sub.add_parser('autoresume', help='resume an interrupted run at login (systemd user unit)')
     au.add_argument('action', choices=('install', 'remove', 'status'))
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'add', 'lanes', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'add', 'claude', 'lanes', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
         raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status (watch never ends)')
-    {'start': cmd_start, 'add': cmd_add, 'lanes': cmd_lanes, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
+    {'start': cmd_start, 'add': cmd_add, 'claude': cmd_claude, 'lanes': cmd_lanes, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
      'finish': cmd_finish, 'salvage': cmd_salvage, 'autoresume': cmd_autoresume}[args.cmd](args)
 
 
