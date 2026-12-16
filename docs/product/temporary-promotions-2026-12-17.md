@@ -1,0 +1,60 @@
+# Temporary promotions, night of 2026-12-17
+
+> **Read this first.** Everything the night run was allowed to build. The promotion ends **2026-12-18 00:30**; after that, anything still unbuilt is not promoted any more. Built items are on local `main`, not pushed.
+
+For each row, decide: keep, change, or revert (built), or promote or demote (not built). The last column is for the outcome and the commit.
+
+## Promoted for 24 hours (new tonight)
+
+| Item | Size | Before tonight | What it is | Outcome |
+|:--|:--|:--|:--|:--|
+| UX-curl-paste-address-bar | S | new idea | Pasting a cURL command into the address bar fills the request | |
+| UX-use-as-variable-every-send | S | new idea | "Use as variable" can keep the variable updated on every send | |
+| ENV-DUPLICATE | M | new idea | Duplicate an environment | |
+| UX-folder-check-copy-results | S | new idea | Copy a folder check's results | |
+| UX-project-check | S | new idea | Check every GET in a project | |
+| UX-workflow-step-bug-report | S | new idea | Copy a bug report from a failed Workflow thread | |
+| UX-sidebar-folders-remembered | M | new idea | Sidebar remembers open folders and shows the opened endpoint | |
+| UX-raw-body-beautify | S | new idea | Beautify button for a Raw JSON body | |
+| UX-variables-filter | S | new idea | Filter the Variables panel by name | |
+| FOLDER-DUPLICATE | M | new idea | Duplicate a folder with everything in it | |
+| IAM-SSO-revoke-idle | S | proposed, not promoted | Daily job revokes sync codes of people who left | |
+| UX-bug-report-size-cap | S | proposed, not promoted | Cap bug report bodies by characters too | |
+| UX-folder-check-send-body | S | proposed, not promoted | Check folder sends a GET's saved body | |
+| UX-postman-query-param-masking | S | proposed, not promoted | Stop masking ordinary query params such as keyword | |
+| UX-firefox-playwright-project | S | proposed, not promoted | Firefox project in the e2e container | |
+| UX-new-request-tab-plus-rest | M | first slice shipped | Alt+T (or another free key) and several quick-request tabs | |
+| UX-tree-readability | M | waiting for your design pick | Make the sidebar tree easier to read (worker picks the design) | |
+| UX-response-structure-readability | M | waiting for your design pick | Make response structure readable at a glance (worker picks the design) | |
+
+## Resumed (already promoted before tonight)
+
+| Item | State before tonight | Outcome |
+|:--|:--|:--|
+| DYNAMIC-VARIABLES | parked: low memory | |
+| REQUEST-WAIT-TIME | parked: low memory | |
+| UX-compare-environments-b | parked: commit refused | |
+| UX-curl-import-binary-body | parked: commit refused | |
+| UX-form-data-to-urlencoded-switch | stopped mid-check | |
+| UX-restore-workflow-view-r | parked: checks failed after a rebase | |
+| UX-shipped-features-discoverability | parked: low memory | |
+| UX-sidebar-double-click-keeps-tab | parked: low memory | |
+| UX-workflow-file-upload-b | parked: low memory | |
+| LOGIN-STAGE-MOTION-pulse-finish | queued, never started | |
+| SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | |
+| UX-get-body-desktop-direct | queued, never started | |
+| UX-link-resource-paginated-extra-keys | queued, never started | |
+| UX-login-rename-box-shown-name | queued, never started | |
+| UX-logout-dialog-save-endpoints | queued, never started | |
+| UX-path-param-metadata | queued, never started | |
+| UX-response-image-preview | queued, never started | |
+| UX-shortcuts-caps-lock | queued, never started | |
+| UX-workflow-run-note-into-view | queued, never started | |
+| UX-sidebar-same-name-hint-you | queued, never started | |
+| UX-remove-set-anime-effects-action | queued, never started | |
+
+## Left out
+
+- The three "more than 6 requests at once" items (server relay, desktop sender, local helper): your answer tonight was to leave them out.
+- Items you had dropped, parked or declined.
+- Tasks that are called by name (audits, live walks, the teammate session, the IAM registration).

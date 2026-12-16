@@ -4,6 +4,139 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⏳ Temporarily promoted 2026-12-17 (ends 2026-12-18 00:30)
+
+The owner promoted these for 24 hours so the night run can build them, and re-checks them afterwards. Anything not built by then is **not promoted** any more. Status and outcomes: [temporary-promotions-2026-12-17](product/temporary-promotions-2026-12-17.md).
+
+`UX-curl-paste-address-bar`, `UX-use-as-variable-every-send`, `ENV-DUPLICATE`, `UX-folder-check-copy-results`, `UX-project-check`, `UX-workflow-step-bug-report`, `UX-sidebar-folders-remembered`, `UX-raw-body-beautify`, `UX-variables-filter`, `FOLDER-DUPLICATE`, `IAM-SSO-revoke-idle`, `UX-bug-report-size-cap`, `UX-folder-check-send-body`, `UX-postman-query-param-masking`, `UX-firefox-playwright-project`, `UX-new-request-tab-plus-rest`, `UX-tree-readability`, `UX-response-structure-readability`.
+
+- `UX-tree-readability` and `UX-response-structure-readability`: the owner's 2026-12-17 answer lets the worker pick the design. Keep the pick small and reversible, and list the options weighed and the pick under `Decisions:`.
+- `UX-new-request-tab-plus-rest`: what is still open in `UX-new-request-tab-plus` (a new-request keyboard shortcut on a key browsers don't reserve, added to the shortcut list; several quick-request tabs at once).
+
+## Proposed 2026-12-17: ten product-owner suggestions (temporarily promoted for one night)
+
+The owner asked the product owner for ten new items to build overnight with Claude workers, then re-check the next day. Each was checked in the code on 2026-12-17 (at `796172a5`) and is not shipped and not already in this backlog. None needs a design pick or an ADR. Each is small UI that follows an existing pattern (owner preference 29's "very simple" exception). Overlaps to watch when building them in parallel: `UX-project-check` and `UX-folder-check-copy-results` both touch the Check folder tab, so build the project check first; `UX-sidebar-folders-remembered` and `FOLDER-DUPLICATE` both touch `FolderRow.tsx`, so land them one after the other, not in parallel lanes.
+
+### UX-curl-paste-address-bar Pasting a cURL command into the address bar fills the request (P2, S)
+**For:** Postman switchers (`users.md`: "Migrating from Postman … brings existing habits"; "Most users are switchers").
+**Pain:** owner preference 18 (every moment of friction is a reason to go back to Postman) and preference 4 (Postman is the yardstick). In Postman, pasting a `curl …` command into the URL field turns it into the request. In Postboy the same paste puts the whole command into the address as text. Getting the same result takes the cURL menu, then **Edit as cURL** or **Import from cURL**.
+**Problem:** `URLBar.tsx` has no paste handler. The parser (`lib/parseCurl.ts`) and the apply step (`handleApplyCurl` in `RequestPanel.tsx`, line ~341, and in `ScratchpadPanel.tsx`) already exist, but only the cURL editor can reach them.
+**What to build:** when the pasted text, trimmed, starts with `curl ` and parses, the tab's request is replaced exactly as **Edit as cURL → Apply** replaces it, and a short toast says *Filled from cURL*. When the paste doesn't parse, it is pasted as plain text, as it is today.
+**Brief.**
+- Decided: only in tabs that offer **Edit as cURL** today (endpoint tabs and the Scratchpad; History tabs pass no `onEditCurl`, so not there). The same apply path, `replaceDraft(tab.id, draftFromParsedCurl(parsed))` (`lib/curlDraft.ts`), so Rule 14 (form first) and the synced-endpoint "Not saved: managed by sync" behaviour (F24-RUN) hold as they do for Edit as cURL. Only a paste of the whole command counts: a paste into an address that already has text is left alone unless the paste is the entire field's new value.
+- Files: `features/request/components/URLBar.tsx` (a new optional `onPasteCurl(parsed)` prop and an `onPaste` on the address input), `RequestPanel.tsx` and `ScratchpadPanel.tsx` (pass `handleApplyCurl`).
+- Copy: `CurlEditMode.tsx` `runParse` for the parse and error handling.
+- Tests: Vitest on `URLBar`. A `curl -X POST https://x.test/a -H 'A: b' -d '{"k":1}'` paste sets method, URL, header and body. A plain URL paste and an unparseable `curl` paste stay plain text. A History tab ignores it.
+- Traps: `VariableInput` hides the real input in chips mode (see `frontend/CLAUDE.md`), so attach the handler to the real input. Call `preventDefault()` only when the parse succeeds. A pasted `Authorization` header lands as a literal header, exactly as Edit as cURL does today (the pasted-token warning still applies). Don't change that here.
+
+### UX-use-as-variable-every-send "Use as variable" can also keep the variable updated on every send (P2, S)
+**For:** frontend, mobile and QA developers chaining requests (PRODUCT.md core workflow: "chain variables extracted from one response into a later request").
+**Pain:** a shipped feature one step short of its job. The response tree's **Use as variable** (`components/response/UseAsVariableButton.tsx`) saves today's value once. Tomorrow's new id or token needs another click, or the Extractions tab with the JSON path typed by hand. Owner preference 16 (hands-off) and pain theme 1 (auth juggling: tokens copied by hand, `users.md`).
+**Problem:** the popover writes a variable value and nothing else. The Extractions rule that would repeat it on every Send has to be built separately, from a path the tree already knows.
+**What to build:** a checkbox in the Use as variable popover, **Update on every send**, shown on endpoint tabs the user can edit. When ticked, Save also adds an Extractions rule with the node's JSON path, the chosen key and the chosen scope, and the toast says the rule was added and that saving the endpoint keeps it.
+**Brief.**
+- Decided: the rule is added with `addChainRuleFromTemplate(tabId, { jsonPath, variableKey, scope })` (`lib/store.ts` ~2726). The tree's path (`data.items[0].id`) is accepted as is by `resolveJsonPath` (`lib/jsonPath.ts`). The popover's scope values are already `ChainRuleScope`. A rule with the same path and key already on the tab is not added twice. Not offered for the reserved Base URL key (`isReservedBaseUrlKey`), on History, Example or Scratchpad tabs, or for members without edit rights (they never get unsaved marks, `UX-viewonly-no-unsaved-nag`). Unticked, it behaves as today.
+- Files: `UseAsVariableButton.tsx` (new optional `path` and `tabId` props), `features/request/components/JsonTreeNode.tsx` (pass `path`, around line 288), `components/response/ResponseBodyView.tsx` (pass the tab id through its tree props).
+- Copy: the Extractions tab's own rule rows (`features/request/components/ScriptsEditor.tsx`).
+- Tests: Vitest. Ticked, it adds one rule with that path, key and scope, and the tab turns dirty. Unticked, it adds no rule. Ticking twice for the same path adds no duplicate. A History tab doesn't show the checkbox.
+- Traps: `useUIStore` persists across tests in a file (`resetUIStore()`). The popover is mounted only on hover, so keep `onOpenChange` pinning working.
+
+### ENV-DUPLICATE Duplicate an environment (P2, M)
+**For:** backend and QA members setting up a second environment like an existing one ("Staging 2", a second tenant).
+**Pain:** owner preference 4 (Postman's environment menu has Duplicate) and preference 18 (tedious setup sends switchers back). Today a new environment gets the project's keys with **empty values** (`EnvironmentService::seedVariableKeysFromSiblings`), so every value has to be typed again. The environment row menu (`features/variables/components/EnvironmentRow.tsx`) offers only Rename and Delete.
+**Problem:** there is no way to copy an environment's values.
+**What to build:** **Duplicate** in a shared environment's row menu, for members who can edit. It creates "<name> (copy)" with every variable's key, value and Secret switch, and it appears in the list. The user's selected environment does not change.
+**Brief.**
+- Decided from the endpoint Duplicate (the precedent): `POST /api/environments/{environment}/duplicate`, 201 with an `EnvironmentResource`; `assertCanEdit`; a non-member or a member's private `local` environment answers 404 (`findForUser`, hide-existence). Copied: name + " (copy)", variables (`key`, `value`, `is_secret`). Not copied: personal overrides, selections, the integration contract and `owner_id` (so the copy is shared, not local, and sync never writes to it). The name is not unique in this model, so no numbering. A copy of "Production" is still production-like by name (`lib/environmentName.ts`), which keeps the write guard on.
+- Files: `backend/routes/api.php` (beside `environments/{environment}/activate`), `EnvironmentController::duplicate`, `EnvironmentService::duplicate` (in a transaction; through `getQuery()`; no `auth()`), `frontend/src/features/variables/api.ts` with a mutation hook that invalidates the environment list, and the menu item in `EnvironmentRow.tsx`.
+- Copy: `EndpointController::duplicate` / `EndpointService::duplicate` and `tests/Feature/EndpointDuplicateTest.php`.
+- Tests: 4-tier (CLAUDE.md Rule 8): 201 with the values and Secret switches copied, 401, 404 for another project's environment and for someone's `local`, and 403 or 404 per the existing pattern for a member without edit rights. Overrides are not copied. Vitest: the menu item shows only for editors and only on shared environments.
+- Traps: Rule 10 (additive only; a new route, no field changes). Run the `api-contract-design` skill. The reviewer is required (tenancy).
+
+### UX-folder-check-copy-results Copy a folder check's results to paste into a ticket or chat (P3, S)
+**For:** backend developers and QA after a deploy.
+**Pain:** the shipped **Check folder** (`UX-folder-check`, `fa24b632`) story is "after a deploy … see what broke". The owner approved one-click copy for a single response (`UX-copy-bug-report`, *"I like and approve all 4 suggestions"*, 2026-12-07). A check's results can only be read on screen today: `FolderCheckTab.tsx` has Stop and Run again, and nothing to copy.
+**Problem:** sharing what broke means retyping it.
+**What to build:** a **Copy results** button beside Run again. It copies Markdown: folder name, environment, time, the counts line (`12 passed · 1 failed · 2 don't match contract`), then one line per problem (method, path, status or the missing fields or the skip reason), and the passed endpoints folded into a count.
+**Brief.**
+- Decided: Markdown, like the bug report. Problems first, passed as a count only. Disabled while the check is running or has no results. The toast says *Copied*.
+- Files: a pure formatter `frontend/src/lib/folderCheckReport.ts`; the button in `features/folders/components/FolderCheckTab.tsx`.
+- Copy: `lib/bugReport.ts` (format and tone) and the copy button pattern in `ResponseViewer.tsx`.
+- Tests: Vitest on the formatter, one per outcome kind (`passed`, `unchecked`, `drift`, `failed` including status 0 as "no response", `skipped`), plus the button's disabled states.
+- Traps: `FolderCheckResult` (`lib/folderCheck.ts`) deliberately holds no bodies or headers. Keep it that way: the copied text has no request or response content, so there is nothing to mask.
+
+### UX-project-check Check every GET in a project, including endpoints outside any folder (P3, S)
+**For:** backend developers and QA after a deploy.
+**Pain:** `UX-folder-check` was decided as "every GET in the folder and subfolders", started from a folder's menu. Endpoints at the project root are in no folder, so no check can ever reach them, and checking a whole project means one check per top folder.
+**Problem:** there is no project-level start point.
+**What to build:** **Check project** in the project's sidebar menu (`ProjectNavItem.tsx`, beside Export to Postman). It opens the same results tab, titled with the project's name, over every GET in the project in sidebar order.
+**Brief.**
+- Decided: same rules as Check folder (no confirmation, no edit right needed, results not stored, Stop and Run again). One results tab per project: asking again focuses it and reruns. Tab id `folder-check:project:<projectId>` with `folderId: null`.
+- Files: `lib/folderCheck.ts` (`folderCheckTargets` accepting `null` for the root: root subfolders are those with `parent_id === null`, root endpoints those with `folder_id === null`; keep the sidebar's order, so confirm in `FolderTreePanel.tsx` whether root endpoints are drawn before or after folders), `hooks/useFolderCheck.ts` (a null folder, with the name taken from the project), `features/projects/components/ProjectNavItem.tsx` (the menu entry), and the tab label in `TabBar.tsx` if it reads the folder.
+- Copy: `checkFolder()` in `features/folders/components/FolderRow.tsx` (~line 173).
+- Tests: Vitest. `folderCheckTargets(null, …)` returns root and nested GETs in sidebar order and no POSTs. The menu entry opens one tab, and a second click reuses it.
+- Traps: `FolderCheckTab` passes `tab.folderId ?? ''` today; an empty string must not mean "root" by accident. Build before `UX-folder-check-copy-results` (same tab).
+
+### UX-workflow-step-bug-report Copy a bug report from a failed Workflow thread (P3, S)
+**For:** QA engineers (PRODUCT.md: "keep evidence"; `users.md` persona table, a hypothesis).
+**Pain:** `UX-copy-bug-report` was decided from precedent as "offered wherever a sent response shows". A Workflow thread's request and response show when its chip is opened (`UX-workflow-failed-step-no-response`, `ScenarioStepRunView.tsx` ~line 84), but there is no copy there, so a failed race goes into a ticket by hand.
+**Problem:** the one place QA most needs the report is the one place it isn't.
+**What to build:** **Copy bug report** in an opened thread's detail. It copies Markdown: Workflow and step name, thread number, environment, login (`loginName`), method and URL, status and time, the step's failed rules, and the response body cut after 200 lines.
+**Brief.**
+- Decided: Markdown, the same layout and 200-line cut as `buildBugReport` (`lib/bugReport.ts`, `BUG_REPORT_BODY_LINES`). A step stores only method and URL for its request (`ScenarioStepRequest`) and no response headers, so the report says "headers not recorded" rather than inventing any. Offered in live runs and in History runs.
+- Files: a `buildStepBugReport` beside `buildBugReport` in `lib/bugReport.ts`, and the button in `features/scenarios/components/ScenarioStepRunView.tsx`.
+- Copy: the Copy bug report button in `components/response/ResponseViewer.tsx`; masking from `lib/scenarioRunRedaction.ts` (`redactSharedUrl`, `redactSharedResponseBody`, `maskEchoedValues`) with the run's `sentCredentials`.
+- Tests: Vitest. A live run whose step sent a token in the URL and got it echoed in the body produces a report with neither value. A History run (already redacted) copies as stored. A status-0 thread says "no response" with its `statusText`.
+- Traps: credentials. Live results are unmasked, so mask the same way the run view and History do (owner preference 10). Reviewer required.
+
+### UX-sidebar-folders-remembered The sidebar remembers open folders and shows the endpoint you opened (P2, M)
+**For:** everyone, most of all on big synced projects (`users.md`: PMS has "about 120 synced endpoints, grouped into folders by tag").
+**Pain:** owner preference 28 (*"Coming back keeps your place"*). Each folder's open state is component state (`FolderRow.tsx` line 114, `useState(false)`), so every reload or project switch closes every folder. Opening an endpoint from Search everywhere, a link or a tab doesn't open its folder, so the sidebar can't show where it lives: `EndpointRow.tsx` (~line 170) scrolls an active row into view, but only when its folder is already open. Postman's import tree already has **Collapse all folders** (`PostmanImportTree.tsx`); the main sidebar has none.
+**Problem:** the sidebar loses its place and never shows the open endpoint's place.
+**What to build:** (1) open folders are remembered per user, per project, in this browser; (2) opening or switching to an endpoint tab opens its parent folders, so the row is visible and scrolled into view (VS Code's default "reveal in explorer"); (3) a **Collapse all folders** icon button in the sidebar's tree header.
+**Brief.**
+- Decided from precedent (VS Code explorer, `UX-restore-tabs-after-reload`): kept in `localStorage` under a per-user key like `lib/splitPanes.ts` does. Opening a folder by reveal is remembered like a click. The sidebar filter's temporary expansion (`forceExpand`) is not remembered and keeps working as today. Ids of deleted folders are dropped when read.
+- Files: `lib/store.ts` (open-folder ids per project, in Zustand per CLAUDE.md Rule 5), a small `lib/sidebarFolders.ts` for storage, `features/folders/components/FolderRow.tsx` (read and write the store instead of `useState`), `features/folders/components/FolderTreePanel.tsx` (the reveal effect on the active tab's endpoint, and the Collapse all button).
+- Copy: `lib/splitPanes.ts` (per-user storage with a safe read) and `PostmanImportTree.tsx`'s `handleCollapseAll` and its `aria-label`.
+- Tests: Vitest. A folder opened, then the panel remounted, is still open. Activating a tab of an endpoint two levels deep opens both ancestors. Collapse all closes every folder and is remembered. Filtering doesn't change the remembered set.
+- Traps: `resetUIStore()` in every describe (`frontend/CLAUDE.md`), and existing FolderRow tests assume folders start closed. Keyboard tree navigation in `FolderTreePanel.tsx` (~line 298) reads `aria-expanded` from the DOM, so keep that attribute right. Land separately from `FOLDER-DUPLICATE` (same file).
+
+### UX-raw-body-beautify A Beautify button for a Raw JSON body (P3, S)
+**For:** Postman switchers and anyone who pastes a minified body.
+**Pain:** owner preference 4 (Postman's Raw body has **Beautify**) and preference 18. Rule 14 sends bodies the Fields rows can't hold (a top-level list, a bare `{{variable}}`, a value the rows would round) to Raw, and these are often pasted minified on one line. `JsonBodyEditor.tsx` has a Readable | JSON switch and no way to format.
+**Problem:** a one-line body has to be re-indented by hand.
+**What to build:** a **Beautify** icon button beside the Readable | JSON switch. It re-indents the body with two spaces. When the text can't be formatted, a short tooltip-style note says why, and nothing changes (owner preference 21).
+**Brief.**
+- Decided: whitespace only. Every character outside whitespace stays as typed: number text (`1.10`, `12345678901234567890`), key order, escapes, and bare `{{variables}}`. So it is a token re-indenter, not `JSON.parse` then `JSON.stringify` (that would round big numbers, which Rule 14 exists to protect). Text inside strings is never touched.
+- Files: a pure `frontend/src/lib/beautifyJson.ts`, and `features/request/components/JsonBodyEditor.tsx` (the button; lucide icon, e.g. `WandSparkles` or `AlignLeft`).
+- Copy: the tokenizer behind `renderHighlightedJson` (`lib/jsonHighlight.ts`) for how strings and escapes are walked.
+- Tests: Vitest on `beautifyJson`: nested objects and lists, `{}` and `[]`, strings holding `{`, `,` and `\"`, `{"a": {{id}}}`, a big integer and `1.10` kept exactly, unbalanced brackets refused. Component: the button changes the value through `onChange` and leaves the mode as it was.
+- Traps: none on auth or saving. The change goes through `onChange`, so the tab's unsaved mark appears as for any edit.
+
+### UX-variables-filter Filter the Variables panel by name (P3, S)
+**For:** everyone on a project with many variables (several logins, tenants and environments: `users.md` multi-tenant setup).
+**Pain:** owner preference 4 (Postman's environment editor has a filter box) and preference 19 (the panel lists every layer, the project defaults inside each environment included), which makes the lists long. The only search in `GlobalVariablesPanel.tsx` is inside the **Override a shared variable** picker (~line 601).
+**Problem:** finding one key means scrolling every section.
+**What to build:** a **Filter variables** box at the top of the panel, under the scope tabs. It hides rows whose name doesn't contain the text (any case) in the open tab's sections: project variables, each environment's rows and default rows, overrides, Global. A section with no match shows "No match". Escape clears it.
+**Brief.**
+- Decided: matches **names only**, never values, so a Secret value can never be found by typing it (owner preference 10). Rows being added (not yet saved) always stay visible. The text is component state (`useState`, Rule 5), cleared when the panel closes. An environment's header row stays visible with its rows filtered.
+- Files: `features/variables/components/GlobalVariablesPanel.tsx` (the box, passing the text to its sections), `features/variables/components/EnvVariables.tsx` (filter its rows and `DefaultVariableRow`s).
+- Copy: `features/folders/components/SidebarFilterInput.tsx` (look, Escape) and the Admin pages' filter boxes.
+- Tests: Vitest. Typing `tok` keeps `token` and `api_token` and hides `baseUrl`. A value match alone doesn't show a row. An unsaved new row stays. Escape clears.
+- Traps: the panel stays mounted while hidden in full screen (`UX-response-fullscreen` decisions), so clear on close rather than on unmount. Name boxes use `VARIABLE_NAME_CELL` (`VariableRowParts.tsx`); don't touch widths.
+
+### FOLDER-DUPLICATE Duplicate a folder with everything in it (P3, M)
+**For:** backend developers and QA copying a set of requests to vary them (a v2 of a folder, a second tenant's set).
+**Pain:** owner preference 4 (Postman's folder menu has Duplicate) and preference 18. Endpoints and Workflows can be duplicated (`EndpointRow.tsx` menu; `POST endpoints/{endpoint}/duplicate`, `POST scenario-suites/{suite}/duplicate`), folders can't (`FolderRow.tsx` menu), so copying a folder of 15 requests means 15 duplicates and 15 moves.
+**Problem:** there is no folder copy.
+**What to build:** **Duplicate** in a folder's menu and right-click menu, for members who can edit. It creates "<name> (copy)" right after the original, with every subfolder and endpoint copied under it.
+**Brief.**
+- Decided from the endpoint Duplicate: `POST /api/folders/{folder}/duplicate`, 201 with the new top `FolderResource`, `assertCanEdit`, 404 for a folder in a project the user isn't a member of. Only the top folder gets " (copy)"; subfolders and endpoints keep their names and order. Each endpoint is copied the way `EndpointService::duplicate` copies one (fields, body, auth, chain rules, response fields), without the " (copy)" suffix, so copies of synced endpoints are hand-made rows that sync never deletes. Members' private local-only endpoints (`local_owner_id` set) are skipped. Copied folders are not `generated`. One transaction. The copy sits at the same depth as the original, so the 20-level limit can't be broken.
+- Files: `backend/routes/api.php`, `FolderController::duplicate`, `FolderService::duplicate` (recursive), `EndpointService` (extract the copy part of `duplicate` into a method that takes the target folder and keeps the name; the existing endpoint Duplicate keeps its behaviour), the frontend folder API and a mutation that invalidates folders and endpoints, and the menu items in `features/folders/components/FolderRow.tsx`.
+- Copy: `EndpointService::duplicate` and `tests/Feature/EndpointDuplicateTest.php`; `ScenarioSuiteController::duplicate`.
+- Tests: 4-tier (Rule 8): 201 with nested folders and endpoints copied and response fields copied, 401, 404 cross-project, the existing pattern for a member without edit rights. Another member's local-only endpoint is not copied. The existing endpoint Duplicate test stays green. Vitest: the menu items show for editors only.
+- Traps: Rule 10 (a new route only). Through `getQuery()`, no `auth()` in services (Rules 2–3). Reviewer required (tenancy, sync rows). Land separately from `UX-sidebar-folders-remembered` (same `FolderRow.tsx`).
+
 ## Proposed 2026-12-14: real concurrency (needs an ADR first)
 
 Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` §1: no backend-side request orchestration, the client stays the only dispatcher), so nothing is built until the owner confirms and an ADR records the exception.

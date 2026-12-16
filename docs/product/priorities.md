@@ -10,6 +10,10 @@ Last ranked: 2026-12-07. Every shipped row was dropped (shipped work is in `feat
 
 **🎨 The owner sees it first.** A row marked 🎨 changes what users see in a way the owner has not approved yet (owner preference 29). It is not built until the owner has seen a sketch or demo and said yes. No row is marked today.
 
+## Tonight (2026-12-17, promoted for 24 hours)
+
+Resumed work first, then the backlog items, then the ten new ideas. The list and outcomes are in [temporary-promotions-2026-12-17](temporary-promotions-2026-12-17.md).
+
 ## Build queue (owner interview, 2026-12-07)
 
 All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
