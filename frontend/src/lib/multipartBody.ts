@@ -1,4 +1,4 @@
-import type { MultipartRow } from '@/types/request'
+import type { FormBodyRow, MultipartRow } from '@/types/request'
 import type { ExecutionFile, ExecutionPart, ExecutionRequest } from '@/types/execution'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isRequestCredentialField } from '@/lib/scenarioRunRedaction'
@@ -68,6 +68,14 @@ export function serializeMultipartRows(rows: MultipartRow[]): string {
     ? { key: r.key, type: 'file', file_name: r.fileName ?? '', enabled: r.enabled }
     : { key: r.key, type: 'text', value: r.value, enabled: r.enabled }))
   return JSON.stringify(parts)
+}
+
+/** A Form-data tab's Text rows as Urlencoded rows: the same key, value and on/off state. A File row is
+ * left out (a file cannot travel in an urlencoded body), and so is a row with no key. */
+export function textRowsAsUrlencodedRows(rows: MultipartRow[]): FormBodyRow[] {
+  return rows
+    .filter((r) => r.kind === 'text' && r.key.trim())
+    .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value, enabled: r.enabled }))
 }
 
 /** What History records of a Form-data send: a JSON list of its parts. A Text part keeps its value (a

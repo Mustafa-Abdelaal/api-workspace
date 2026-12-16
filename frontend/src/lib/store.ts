@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow, MultipartRow } from '@/types/request'
-import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows, replaceMultipartRows } from '@/lib/multipartBody'
+import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows, replaceMultipartRows, textRowsAsUrlencodedRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
@@ -2422,12 +2422,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'urlencoded' } }))
         return
       }
-      // Try to parse an existing raw urlencoded body first (e.g. a Raw → Urlencoded
-      // round-trip, or an imported cURL's `key=value&...` body).
+      // The Form-data tab's Text rows carry over as Urlencoded rows, so the fields survive the switch.
+      // Elsewhere an existing raw urlencoded body (`a=b&...`) is parsed — unless it is JSON (a Form-mode
+      // draft keeps its JSON text) or a saved Form-data part list, which parsing would make one giant key.
       let seededRows: FormBodyRow[] = []
-      // A JSON body (a Form-mode draft keeps its JSON text) isn't `a=b` pairs — parsing it would
-      // make the whole text one key, so the Form rows are the source instead.
-      if (draft?.body.trim() && parseJsonBodyToFormRows(draft.body) === null) {
+      if (bodyModes[tabId] === 'multipart') {
+        seededRows = textRowsAsUrlencodedRows(multipartRows[tabId] ?? [])
+      } else if (draft?.body.trim() && parseJsonBodyToFormRows(draft.body) === null &&
+        parseMultipartRows(draft.body) === null) {
         const pairs = parseFormBody(draft.body).filter((p) => p.key)
         if (pairs.length > 0) {
           seededRows = pairs.map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
