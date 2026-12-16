@@ -8,6 +8,7 @@
 // easiest); otherwise it runs `openssl` once to make a self-signed one.
 import http from 'node:http';
 import http2 from 'node:http2';
+import https from 'node:https';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -70,8 +71,8 @@ function handler(name) {
 http.createServer(handler('8080 http/1.1')).listen(8080);
 http2.createSecureServer({ ...tls, allowHTTP1: true, settings: { maxConcurrentStreams: MAX_STREAMS } },
   handler('8443 h2')).listen(8443);
-http2.createSecureServer({ ...tls, allowHTTP1: true, ALPNProtocols: ['http/1.1'] },
-  handler('8444 tls http/1.1')).listen(8444);
+// node:https, not http2 with ALPNProtocols: Node's HTTP/2 server still offers h2 when ALPNProtocols is set.
+https.createServer({ ...tls, ALPNProtocols: ['http/1.1'] }, handler('8444 tls http/1.1')).listen(8444);
 console.log('Open http://localhost:8080/, https://localhost:8443/ and https://localhost:8444/ (accept the certificate).');
 
 const PAGE = `<!doctype html><meta charset=utf-8><title>C1 in-flight probe</title>
