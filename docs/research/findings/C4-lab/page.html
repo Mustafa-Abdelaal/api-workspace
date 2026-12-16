@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><title>C4 probe</title><button id=go>Run</button><pre id=log></pre><script>
+const H='http://127.0.0.1:47219', R={ua:navigator.userAgent, engine:new URLSearchParams(location.search).get('engine')}
+const to=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r('timeout'),ms))])
+async function t(n,f){ try{ R[n]=await to(f(),15000) }catch(e){ R[n]='ERR '+e.name+': '+e.message } log.textContent+=n+': '+R[n]+'\n' }
+async function run(){
+  await t('fetch_http_127', async()=>'status '+(await fetch('http://127.0.0.1:18080/?ms=0')).status)
+  await t('fetch_http_localhost', async()=>'status '+(await fetch('http://localhost:18080/?ms=0')).status)
+  await t('ws_127_direct', ()=>new Promise(res=>{ let w; try{ w=new WebSocket('ws://127.0.0.1:47219/v0') }catch(e){ return res('ERR '+e.name+': '+e.message) } w.onopen=()=>{res('open');w.close()}; w.onerror=()=>res('error event') }))
+  await t('popup_bridge_batch50', ()=>new Promise(async res=>{
+    const code=await (await fetch('/code')).text(); const w=window.open(H+'/bridge','pbbridge'); if(!w) return res('popup blocked')
+    addEventListener('message', e=>{ if(e.origin!==H) return; const m=e.data
+      if(m.type==='bridge_ready') w.postMessage({type:'pair',code},H)
+      else if(m.type==='paired') w.postMessage({type:'batch',id:'b1',concurrency:50,requests:Array.from({length:50},(_,i)=>({rid:i,url:'http://127.0.0.1:18080/?ms=500'}))},H)
+      else if(m.type==='done') res('done ok='+m.ok+' wallMs='+m.wallMs)
+      else if(m.type==='error'||m.type==='bridge_closed') res(JSON.stringify(m)) })
+  }))
+  await fetch('/result',{method:'POST',body:JSON.stringify(R)})
+}
+go.onclick=run; if(location.search.includes('auto')) run()
+</script>
