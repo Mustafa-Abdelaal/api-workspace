@@ -1,0 +1,12 @@
+dist/assets/ProjectSettingsView-wdfGZhrO.js                     109.20 kB │ gzip:  27.30 kB
+dist/assets/ScenarioTabView-Cko3jmjo.js                         145.93 kB │ gzip:  38.99 kB
+dist/assets/react-CPD-szT3.js                                   228.46 kB │ gzip:  73.21 kB
+dist/assets/vendor-C_W_ysWU.js                                  396.25 kB │ gzip: 126.46 kB
+dist/assets/index-TeI0O9Ke.js                                   890.44 kB │ gzip: 240.46 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 899ms

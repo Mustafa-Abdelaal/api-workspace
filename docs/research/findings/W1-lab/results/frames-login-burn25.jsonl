@@ -1,0 +1,6 @@
+{"rate":1,"rep":0,"frames":177,"fps":35.4,"p50":33.3,"p95":33.4,"over33ms":26,"loafCount":1,"loafTotalMs":1195,"canvases":1,"burnMs":25}
+{"rate":1,"rep":1,"frames":172,"fps":34.4,"p50":33.3,"p95":33.4,"over33ms":27,"loafCount":0,"loafTotalMs":0,"canvases":1,"burnMs":25}
+{"rate":1,"rep":2,"frames":173,"fps":34.6,"p50":33.3,"p95":33.4,"over33ms":25,"loafCount":0,"loafTotalMs":0,"canvases":1,"burnMs":25}
+{"rate":4,"rep":0,"frames":128,"fps":25.6,"p50":33.4,"p95":50.1,"over33ms":63,"loafCount":2,"loafTotalMs":112,"canvases":1,"burnMs":25}
+{"rate":4,"rep":1,"frames":132,"fps":26.4,"p50":33.4,"p95":50.1,"over33ms":50,"loafCount":1,"loafTotalMs":53,"canvases":1,"burnMs":25}
+{"rate":4,"rep":2,"frames":125,"fps":25,"p50":33.4,"p95":50.1,"over33ms":63,"loafCount":1,"loafTotalMs":53,"canvases":1,"burnMs":25}

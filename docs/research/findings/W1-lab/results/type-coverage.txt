@@ -1,0 +1,3 @@
+frontend/src/pages/WorkspacePage.test.tsx:3073:108: action
+(408878 / 409087) 99.94%
+type-coverage success.
