@@ -46,9 +46,9 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-link-resource-paginated-extra-keys | queued, never started | built, `69b40ac1` |
 | UX-login-rename-box-shown-name | queued, never started | |
 | UX-logout-dialog-save-endpoints | queued, never started | |
-| UX-path-param-metadata | queued, never started | |
-| UX-response-image-preview | queued, never started | |
-| UX-shortcuts-caps-lock | queued, never started | |
+| UX-path-param-metadata | queued, never started | built, `6273af37` |
+| UX-response-image-preview | queued, never started | built, `20babeea` |
+| UX-shortcuts-caps-lock | queued, never started | built, `8e13378a` |
 | UX-workflow-run-note-into-view | queued, never started | |
 | UX-sidebar-same-name-hint-you | queued, never started | |
 | UX-remove-set-anime-effects-action | queued, never started | |

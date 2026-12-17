@@ -170,6 +170,12 @@ Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` 
 
 ---
 
+## Proposed 2026-12-17: from the review of path-param metadata
+
+Not promoted.
+
+- `UX-workflow-step-path-param-menu` (P3, S): Workflow step cards reuse the path-param rows but aren't given the endpoint's path-param docs, so a path enum such as `/orders/:status` is still free text there. Show the type and allowed-values menu on step cards too.
+
 ## Proposed 2026-12-08: from the night run reviews
 
 Not promoted.
@@ -2026,7 +2032,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** start the pulse on the change to signing in and end it on its own animation end, the way the blink does.
 
 ### UX-response-image-preview Show an image response as an image in the Body tab
-**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-response-save-binary`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`20babeea`). Was: proposed 2026-11-30. **Found:** by the Opus review of `UX-response-save-binary`. **Level:** P3. **Size:** S.
 **Problem:** an image response now saves as a working file, but its Body tab shows only the note `[Binary response, N bytes]`, so the user has to save the file to see the picture.
 **Recommended shape:** show the image itself in the Body tab from the response's `bodyBase64` and content type, keeping the bytes in memory only.
 
@@ -2143,7 +2149,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** no lane or test can measure motion in Firefox, so the lighter Firefox path shipped without before and after frame times. **Shape:** a Firefox project in `docker compose run --rm e2e` that measures the sign-in stage and a Go-crazy chromatic split, and checks them against regressions.
 
 ### UX-path-param-metadata Give path params the same metadata as query params
-**Status:** proposed 2026-12-07 (Opus review of `ENUM-LABELS-FROM-SYNC`; not promoted). **Level:** P3. **Size:** M.
+**Status:** ✅ shipped 2026-12-17 (`6273af37`). Was: proposed 2026-12-07 (Opus review of `ENUM-LABELS-FROM-SYNC`). **Level:** P3. **Size:** M.
 **Pain:** a path param has no type, enum or labels, so a path enum such as `/orders/{status}` stays a text box. **Shape:** carry type, enum values and labels for path params, so it gets a dropdown that reads `1 — Pending`.
 
 ### UX-curl-import-binary-body Import `--data-binary @file` from cURL as a Binary body
@@ -2338,7 +2344,7 @@ Not promoted: each waits for the owner.
 **Pain:** every run of the official project's **Connect a backend** Workflow leaves a "My backend (demo)" project in the member's sidebar. **Shape:** add a last step that deletes it, or say in the Workflow's description that the demo project stays.
 
 ### UX-shortcuts-caps-lock Letter shortcuts also work with Caps Lock on
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-import-shortcut-ctrl-o`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`8e13378a`). Was: proposed 2026-11-26. **Found:** by the Opus review of `UX-import-shortcut-ctrl-o`. **Level:** P3. **Size:** S.
 **Pain:** with Caps Lock on, `Ctrl+K`, `Ctrl+L`, `Ctrl+O` and `Ctrl+E` do nothing in Postboy and the browser's own action runs instead, because the key check matches only the lower-case letter. **Shape:** match the physical key (`e.code`) or the lower-cased key for every letter shortcut without Shift (first seen at `frontend/src/pages/WorkspacePage.tsx`, the key handler).
 
 ### SAKUGA-FX-c-visual Check every anime effect mid-play in light and dark
