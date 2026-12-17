@@ -1,0 +1,285 @@
+<!doctype html>
+<!--
+  U3 sidebar tree demo: the current Postboy tree (rebuilt from FolderRow.tsx / EndpointRow.tsx
+  classes) beside three candidate designs. One file, no packages, no network. Open it in any
+  browser. URL options (all optional): ?design=current|a|b|c&theme=light|dark&role=editor|viewer
+  &width=256&open=all|some&focus=<row id>
+  This is a research sketch, not product code: Tailwind classes are written out as plain CSS
+  so the geometry can be measured, and the method colours are Tailwind 4 palette values.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Postboy sidebar tree: current vs three candidates (U3 demo)</title>
+<style>
+  :root {
+    /* Wanderer (light) tokens copied from frontend/src/index.css */
+    --sidebar: oklch(0.92 0.025 55);
+    --fg: oklch(0.11 0.02 50);
+    --muted-fg: oklch(0.38 0.025 55);
+    --border: oklch(0.78 0.030 55);
+    --accent: oklch(0.90 0.05 45);
+    --primary: oklch(0.5534 0.1739 38.4);
+    --m-get: oklch(48.8% 0.243 264.376);   /* blue-700 */
+    --m-post: oklch(44.8% 0.119 151.328);  /* green-800 */
+    --m-put: oklch(47.6% 0.114 61.907);    /* yellow-800 */
+    --m-patch: oklch(47% 0.157 37.304);    /* orange-800 */
+    --m-delete: oklch(50.5% 0.213 27.518); /* red-700 */
+    /* candidate tokens (proposed) */
+    --guide: oklch(0.11 0.02 50 / 0.13);        /* faint guide, light */
+    --guide-active: oklch(0.38 0.025 55 / 0.62);/* active guide, light: about 3:1 */
+    --band: oklch(0.11 0.02 50 / 0.035);        /* open-folder band, light */
+    --band-edge: oklch(0.11 0.02 50 / 0.10);
+    --sticky-bg: oklch(0.92 0.025 55);
+    --font-sans: 'Geist Variable', 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
+  }
+  :root[data-theme=dark] {
+    /* Duelist (dark) tokens copied from frontend/src/index.css */
+    --sidebar: oklch(0.205 0.018 247);
+    --fg: oklch(0.985 0 0);
+    --muted-fg: oklch(0.708 0.012 230);
+    --border: oklch(0.78 0.045 212 / 14%);
+    --accent: oklch(0.32 0.045 212);
+    --primary: oklch(0.8614 0.1189 212.25);
+    --m-get: oklch(70.7% 0.165 254.624);
+    --m-post: oklch(79.2% 0.209 151.711);
+    --m-put: oklch(85.2% 0.199 91.936);
+    --m-patch: oklch(75% 0.183 55.934);
+    --m-delete: oklch(70.4% 0.191 22.216);
+    --guide: oklch(0.78 0.045 212 / 0.20);
+    --guide-active: oklch(0.8614 0.1189 212.25 / 0.42);
+    --band: oklch(0.78 0.045 212 / 0.045);
+    --band-edge: oklch(0.78 0.045 212 / 0.12);
+    --sticky-bg: oklch(0.205 0.018 247);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font-sans); background: #808080; display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  .controls { font: 13px system-ui, sans-serif; background: #fff; color: #111; padding: 12px; border-radius: 8px; width: 220px; line-height: 1.6; }
+  .controls fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+  .controls legend { font-weight: 600; }
+  .controls small { color: #555; display: block; line-height: 1.35; margin-top: 4px; }
+  .sidebar { background: var(--sidebar); color: var(--fg); width: var(--w, 256px); height: 760px; overflow: auto; border-radius: 4px; padding: 4px 4px 40px; position: relative; }
+  .breadcrumb { white-space: nowrap; overflow: hidden; display: none; position: sticky; top: 0; z-index: 30; background: var(--sidebar); font-size: 11px; color: var(--muted-fg); height: 24px; align-items: center; gap: 4px; padding: 0 6px; border-bottom: 1px solid var(--guide); }
+  .breadcrumb button { all: unset; cursor: pointer; color: var(--muted-fg); }
+  .breadcrumb button:hover { color: var(--fg); text-decoration: underline; }
+  .row { position: relative; min-height: 28px; display: flex; align-items: center; border-radius: 2px; font-size: 12px; line-height: 16px; cursor: pointer; user-select: none; }
+  .row:hover { background: var(--accent); }
+  .row.active { background: var(--accent); }
+  :root[data-theme=dark] .row.active { box-shadow: inset 0 0 0 1px rgba(99,230,255,0.18), 0 0 12px -2px rgba(99,230,255,0.35); }
+  .row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  svg.ic { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted-fg); }
+  svg.chev { width: 11px; height: 11px; transition: transform .1s; }
+  .open > .row svg.chev, .row[aria-expanded=true] svg.chev { transform: rotate(90deg); }
+  .name { flex: 1; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m { font-family: var(--font-mono); font-weight: 700; font-size: 12px; flex: none; }
+  .m.GET { color: var(--m-get); } .m.POST { color: var(--m-post); } .m.PUT { color: var(--m-put); } .m.PATCH { color: var(--m-patch); } .m.DELETE { color: var(--m-delete); }
+  .grip { width: 24px; height: 24px; flex: none; }   /* invisible drag handle: opacity-0 but takes its width */
+
+  /* ---------- CURRENT (FolderRow / EndpointRow classes, written out) ---------- */
+  .d-current .row.folder { padding: 2px 8px; gap: 6px; }
+  .d-current .row.folder .btn { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 56px; }
+  .d-current .row.folder.lvl0 .name { font-weight: 500; }
+  .d-current .row.folder:not(.lvl0) .name { color: var(--muted-fg); }
+  .d-current .row.ep { padding: 2px 4px; gap: 4px; }
+  .d-current .kids { border-left: 1px solid color-mix(in oklab, var(--border) 50%, transparent); padding-left: 1px; }
+  .d-current .kids.indent { margin-left: 10px; }   /* ml-2.5, only while depth < 3 */
+
+  /* ---------- shared by A, B, C: one constant step, a fixed chevron gutter, a fixed method column ---------- */
+  /* indent: a full step for levels 1-4, a half step for 5-8, a quarter step after that, so level 20 still fits a 256px sidebar */
+  .d-a .row, .d-b .row, .d-c .row { --ind: calc(min(var(--lvl), 4) * var(--step) + clamp(0, var(--lvl) - 4, 4) * var(--step) / 2 + max(var(--lvl) - 8, 0) * var(--step) / 4); }
+  .d-a .kids, .d-c .kids { --pind: calc(min(var(--plvl), 4) * var(--step) + clamp(0, var(--plvl) - 4, 4) * var(--step) / 2 + max(var(--plvl) - 8, 0) * var(--step) / 4); }
+  .d-a .row, .d-b .row, .d-c .row { padding-left: calc(4px + var(--ind)); padding-right: 6px; gap: 4px; }
+  .d-a .gut, .d-b .gut, .d-c .gut { width: 16px; height: 16px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .d-a .row.folder .name, .d-b .row.folder .name, .d-c .row.folder .name { font-weight: 500; }
+  .d-a .row.ep .m, .d-b .row.ep .m, .d-c .row.ep .m { width: 4.6ch; font-size: 11px; letter-spacing: -0.02em; }
+  .d-a, .d-c { --step: 16px; }
+  .d-b { --step: 14px; }
+
+  /* A: guide lines, faint always, the active branch strong (VS Code "active guide", Yaak opacity rule) */
+  .d-a .kids, .d-c .kids { position: relative; }
+  .d-a .kids::before, .d-c .kids::before { content: ""; position: absolute; top: 0; bottom: 4px; left: calc(4px + var(--pind) + 8px); border-left: 1px solid var(--guide); pointer-events: none; z-index: 1; }
+  .d-a .kids.hot::before, .d-c .kids.hot::before { border-left-color: var(--guide-active); }
+  .d-c .kids::before { z-index: 25; }  /* guides run over pinned parent rows, joining them like a tree */
+
+  /* B: a top-level folder's open contents sit on a faint band (Gestalt common region); nested open
+     folders get a hairline edge only; the hovered or selected row's folder gets a stronger edge. No guides. */
+  .d-b .row { padding-left: 4px; }
+  .d-b .kids.deepk { --kstep: 7px; }
+  .d-b .kids.deeperk { --kstep: 4px; }
+  .d-b .kids { margin-left: var(--kstep, var(--step)); box-shadow: inset 1px 0 0 var(--band-edge); padding-bottom: 2px; }
+  .d-b #tree > .folderwrap > .kids { background: var(--band); border-radius: 0 0 6px 6px; }  /* only a top-level folder's contents get the band, so tints never stack */
+  .d-b .kids.hot { box-shadow: inset 2px 0 0 var(--guide-active); }
+
+  /* C: A plus sticky parent rows and Focus (hoist) with a breadcrumb */
+  .d-c .folderwrap > .row.folder { position: sticky; top: calc(var(--crumb, 0px) + var(--lvl) * 28px); background: var(--sticky-bg); z-index: calc(20 - var(--lvl)); }
+  .d-c .folderwrap > .row.folder:hover { background: var(--accent); }
+  .d-c .folderwrap.deep > .row.folder { position: relative; top: auto; }  /* at most 5 sticky rows */
+  .d-c .breadcrumb.on { display: flex; }
+  .d-c .focusbtn { position: absolute; right: 6px; opacity: 0; font-size: 10px; color: var(--muted-fg); border: 1px solid var(--guide); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+  .d-c .row.folder:hover .focusbtn, .d-c .row.folder:focus-visible .focusbtn { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="controls">
+  <fieldset><legend>Design</legend>
+    <label><input type="radio" name="design" value="current"> Current (today)</label><br>
+    <label><input type="radio" name="design" value="a"> A: gutter + guides</label><br>
+    <label><input type="radio" name="design" value="b"> B: gutter + folder band</label><br>
+    <label><input type="radio" name="design" value="c"> C: A + sticky path + focus</label>
+  </fieldset>
+  <fieldset><legend>Theme</legend>
+    <label><input type="radio" name="theme" value="light"> Wanderer (light)</label><br>
+    <label><input type="radio" name="theme" value="dark"> Duelist (dark)</label>
+  </fieldset>
+  <fieldset><legend>Who</legend>
+    <label><input type="radio" name="role" value="editor"> Can edit</label>
+    <label><input type="radio" name="role" value="viewer"> Read only</label>
+    <small>Today an editor's rows carry a 24px drag handle that is invisible until hover but still takes its width.</small>
+  </fieldset>
+  <fieldset><legend>Sidebar width</legend>
+    <select id="width"><option>220</option><option selected>256</option><option>320</option></select>
+  </fieldset>
+  <small>Click a folder to open it; click an endpoint to select it. In A and C the guide of the selected or hovered row's folder turns strong. In C, scroll: the open folders stay pinned on top, and "Focus" shows one folder alone with a path to go back.</small>
+</div>
+<div class="sidebar" id="sb" role="tree" aria-label="Endpoints and folders">
+  <div class="breadcrumb" id="crumb"></div>
+  <div id="tree"></div>
+</div>
+<script>
+const ICON = {
+  chev: '<svg class="ic chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+  folder: '<svg class="ic" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>',
+  folderOpen: '<svg class="ic" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>',
+};
+const ABBR = { GET: 'GET', POST: 'POST', PUT: 'PUT', PATCH: 'PTCH', DELETE: 'DEL' };
+
+// Sample project: ~120 synced endpoints grouped by tag (like the owner's project), several
+// shared names, a few nested folders, and one 12-level chain to show deep nesting.
+let seq = 0; const id = (p) => p + (++seq);
+function crud(res, extra = []) {
+  return [
+    { m: 'GET', n: 'List' }, { m: 'POST', n: 'Create' }, { m: 'GET', n: 'Show' },
+    { m: 'PUT', n: 'Update' }, { m: 'PATCH', n: 'Update status' }, { m: 'DELETE', n: 'Delete' }, ...extra,
+  ].map((e) => ({ id: id('e'), method: e.m, name: e.n, path: `/api/${res}${e.n === 'List' || e.n === 'Create' ? '' : '/{id}'}` }));
+}
+function F(name, kids = [], eps = []) { return { id: id('f'), name, kids, eps }; }
+let deep = F('Level 19', [], crud('deep', []).slice(0, 2));
+for (let i = 18; i >= 1; i--) deep = F('Level ' + i, [deep], crud('deep' + i).slice(0, 1));
+const DATA = [
+  F('Auth', [], [{ m: 'POST', n: 'Login' }, { m: 'POST', n: 'Logout' }, { m: 'POST', n: 'Refresh token' }, { m: 'GET', n: 'Me' }].map((e) => ({ id: id('e'), method: e.m, name: e.n, path: '/api/auth' }))),
+  F('Branches', [F('Stock', [F('Adjustments', [], crud('stock-adjustments'))], crud('stock'))], crud('branches')),
+  F('Products', [F('Prices', [], crud('prices')), F('Barcodes', [], crud('barcodes').slice(0, 3))], crud('products')),
+  F('Orders', [F('Refunds', [F('Partial', [], crud('partial-refunds').slice(0, 4))], crud('refunds')), F('Payments', [], crud('payments'))], crud('orders', [{ m: 'POST', n: 'Cancel' }, { m: 'GET', n: 'Timeline' }])),
+  F('Customers', [F('Addresses', [], crud('addresses'))], crud('customers')),
+  F('Insurance', [F('Claims', [], crud('claims')), F('Wallets', [F('Invoices', [], crud('wallet-invoices'))], crud('wallets'))], crud('insurers')),
+  F('Reports', [], [{ m: 'GET', n: 'Daily sales' }, { m: 'GET', n: 'Stock value' }, { m: 'GET', n: 'Expiring items' }].map((e) => ({ id: id('e'), method: e.m, name: e.n, path: '/api/reports' }))),
+  F('Settings', [F('Users', [F('Roles', [], crud('roles'))], crud('users'))], crud('settings').slice(0, 3)),
+  F('Deep nesting sample', [deep], []),
+];
+const ROOT_EPS = [{ id: 'e-health', method: 'GET', name: 'Health', path: '/api/health' }];
+
+const params = new URLSearchParams(location.search);
+const state = {
+  design: params.get('design') || 'current',
+  theme: params.get('theme') || 'light',
+  role: params.get('role') || 'editor',
+  width: params.get('width') || '256',
+  open: new Set(), active: params.get('focus') || null, hover: null, hoist: null,
+};
+function allFolders(list = DATA, out = []) { for (const f of list) { out.push(f); allFolders(f.kids, out); } return out; }
+const byId = new Map(allFolders().map((f) => [f.id, f]));
+const parentOf = new Map(); (function walk(list, p) { for (const f of list) { parentOf.set(f.id, p); walk(f.kids, f.id); for (const e of f.eps) parentOf.set(e.id, f.id); } })(DATA, null);
+if (params.get('open') === 'all') for (const f of byId.values()) state.open.add(f.id);
+else ['Branches', 'Stock', 'Orders', 'Refunds', 'Auth'].forEach((n) => { for (const f of byId.values()) if (f.name === n) state.open.add(f.id); });
+
+function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; }
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function folderRow(f, lvl) {
+  const open = state.open.has(f.id);
+  const icon = open ? ICON.folderOpen : ICON.folder;
+  const grip = state.role === 'editor' && state.design === 'current' ? '<span class="grip" aria-hidden="true"></span>' : '';
+  if (state.design === 'current') {
+    return el(`<div class="row folder lvl${lvl}" data-id="${f.id}" data-lvl="${lvl}" role="treeitem" aria-level="${lvl + 1}" aria-expanded="${open}" tabindex="-1" style="--lvl:${lvl}">${grip}<span class="btn">${ICON.chev}${icon}<span class="name">${esc(f.name)}</span></span></div>`);
+  }
+  const focus = state.design === 'c' ? '<span class="focusbtn" data-hoist="' + f.id + '">Focus</span>' : '';
+  return el(`<div class="row folder" data-id="${f.id}" data-lvl="${lvl}" role="treeitem" aria-level="${lvl + 1}" aria-expanded="${open}" tabindex="-1" style="--lvl:${lvl}"><span class="gut">${ICON.chev}</span>${icon}<span class="name">${esc(f.name)}</span>${focus}</div>`);
+}
+function epRow(e, lvl) {
+  const act = state.active === e.id ? ' active' : '';
+  const label = state.design === 'current' ? e.method : ABBR[e.method];
+  const grip = state.role === 'editor' && state.design === 'current' ? '<span class="grip" aria-hidden="true"></span>' : '';
+  const gut = state.design === 'current' ? '' : '<span class="gut"></span>';
+  return el(`<div class="row ep${act}" data-id="${e.id}" data-lvl="${lvl}" role="treeitem" aria-level="${lvl + 1}" tabindex="-1" style="--lvl:${lvl}" title="${e.method} ${esc(e.path)} — ${esc(e.name)}">${grip}${gut}<span class="m ${e.method}" title="${e.method}">${label}</span><span class="name">${esc(e.name)}</span></div>`);
+}
+function renderFolder(f, lvl, depthFromTop) {
+  const wrap = el(`<div class="folderwrap${depthFromTop >= 5 ? ' deep' : ''}" role="none"></div>`);
+  wrap.appendChild(folderRow(f, lvl));
+  if (state.open.has(f.id)) {
+    const kids = el(`<div class="kids" role="group" data-parent="${f.id}" style="--plvl:${lvl}"></div>`);
+    if (state.design === 'current' && lvl < 3) kids.classList.add('indent');
+    if (lvl >= 4) kids.classList.add(lvl >= 8 ? 'deeperk' : 'deepk');
+    for (const k of f.kids) kids.appendChild(renderFolder(k, lvl + 1, depthFromTop + 1));
+    for (const e of f.eps) kids.appendChild(epRow(e, lvl + 1));
+    wrap.appendChild(kids);
+  }
+  return wrap;
+}
+function hotParent() {
+  const target = state.hover || state.active; if (!target) return null;
+  if (byId.has(target) && state.open.has(target)) return target; // an open folder lights its own children
+  return parentOf.get(target) ?? null;
+}
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  const sb = document.getElementById('sb');
+  sb.className = 'sidebar d-' + state.design;
+  sb.style.setProperty('--w', state.width + 'px');
+  const tree = document.getElementById('tree'); tree.innerHTML = '';
+  let roots = DATA, base = 0;
+  const crumb = document.getElementById('crumb');
+  crumb.classList.toggle('on', state.design === 'c' && !!state.hoist);
+  sb.style.setProperty('--crumb', state.design === 'c' && state.hoist ? '24px' : '0px');
+  if (state.design === 'c' && state.hoist) {
+    const f = byId.get(state.hoist); roots = [f];
+    const path = []; for (let p = f.id; p; p = parentOf.get(p)) path.unshift(byId.get(p));
+    // Collapse the middle of a long path, as breadcrumbs do: Project / … / parent / folder
+    const shown = path.length > 2 ? [null, ...path.slice(-2)] : path;
+    crumb.innerHTML = '<button data-unhoist="">Project</button>' + shown.map((x) => x ? ` / <button data-hoist="${x.id}">${esc(x.name)}</button>` : ` / <span title="${esc(path.slice(0, -2).map((y) => y.name).join(' / '))}">…</span>`).join('') + ' <button data-unhoist="" title="Show the whole tree" aria-label="Show the whole tree" style="margin-left:auto">×</button>';
+  }
+  for (const f of roots) tree.appendChild(renderFolder(f, base, 0));
+  if (!state.hoist) for (const e of ROOT_EPS) tree.appendChild(epRow(e, 0));
+  const hp = hotParent();
+  if (hp) tree.querySelector(`.kids[data-parent="${hp}"]`)?.classList.add('hot');
+  for (const [k, v] of Object.entries({ design: state.design, theme: state.theme, role: state.role })) {
+    const r = document.querySelector(`input[name=${k}][value=${v}]`); if (r) r.checked = true;
+  }
+  document.getElementById('width').value = state.width;
+}
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.name && t.name in state) state[t.name] = t.value;
+  if (t.id === 'width') state.width = t.value;
+  render();
+});
+document.getElementById('sb').addEventListener('click', (ev) => {
+  const h = ev.target.closest('[data-hoist]'); if (h) { state.hoist = h.dataset.hoist; state.open.add(state.hoist); render(); return; }
+  if (ev.target.closest('[data-unhoist]')) { state.hoist = null; render(); return; }
+  const row = ev.target.closest('.row'); if (!row) return;
+  const rid = row.dataset.id;
+  if (byId.has(rid)) { state.open.has(rid) ? state.open.delete(rid) : state.open.add(rid); }
+  else state.active = rid;
+  render();
+});
+document.getElementById('sb').addEventListener('mouseover', (ev) => {
+  const row = ev.target.closest('.row'); const rid = row ? row.dataset.id : null;
+  if (rid === state.hover) return; state.hover = rid;
+  document.querySelectorAll('.kids.hot').forEach((k) => k.classList.remove('hot'));
+  const hp = hotParent(); if (hp) document.querySelector(`.kids[data-parent="${hp}"]`)?.classList.add('hot');
+});
+render();
+</script>
+</body>
+</html>
