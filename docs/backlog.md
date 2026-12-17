@@ -2029,12 +2029,12 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** open the box with the name the area shows (**All endpoints**), and save nothing when that name is submitted unchanged, so the stored name stays *Everything else* until the user types another.
 
 ### UX-workflow-run-note-into-view Bring the redacted pause note into view after a re-run click in History
-**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-workflow-rerun-failed-redacted-check`. **Level:** P3. **Size:** XS.
+**Status:** ✅ shipped 2026-12-17 (`53b3f72a`). Was: proposed 2026-11-30. **Found:** by the Opus review of `UX-workflow-rerun-failed-redacted-check`. **Level:** P3. **Size:** XS.
 **Problem:** **Re-run failed steps** and the step restart icons sit in History at the bottom of the Run view, while the amber `[redacted]` pause note and the blocked-re-run banner show higher up, so a click can seem to do nothing.
 **Recommended shape:** when the click came from History, scroll the pause note or the banner into view.
 
 ### LOGIN-STAGE-MOTION-pulse-finish Let the Sharingan's sign-in pulse finish when a wrong password comes back early
-**Status:** Proposed 2026-11-30. **Found:** by the Opus reviews of `LOGIN-STAGE-MOTION-blink`. **Level:** P3. **Size:** XS.
+**Status:** ✅ shipped 2026-12-17 (`4816c207`). Was: proposed 2026-11-30. **Found:** by the Opus reviews of `LOGIN-STAGE-MOTION-blink`. **Level:** P3. **Size:** XS.
 **Problem:** the blink now runs its whole 0.9s whatever the request does, but the eye's pulse (`eye-pulse`) is still tied to the request, so on a fast wrong password the eye snaps back to its normal size mid-pulse.
 **Recommended shape:** start the pulse on the change to signing in and end it on its own animation end, the way the blink does.
 
@@ -2339,7 +2339,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 Not promoted: each waits for the owner.
 
 ### UX-sidebar-same-name-hint-you Say "by you" instead of your own name in the same-name hint
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-sidebar-same-name-owner-hint`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`37d0544e`). Was: proposed 2026-11-26. **Found:** by the Opus review of `UX-sidebar-same-name-owner-hint`. **Level:** P3. **Size:** S.
 **Pain:** among same-named projects, your own one reads **Bookshop by <your name>**, which is slower to spot than "by you". **Shape:** show "by you" for projects you own, in the hint, tooltip and screen-reader name.
 
 ### SYNC-SENDER-KIT-ENVIRONMENT Fill the CI push scripts' environment with one of the project's own environments

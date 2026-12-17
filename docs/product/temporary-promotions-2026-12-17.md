@@ -40,7 +40,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-shipped-features-discoverability | parked: low memory | |
 | UX-sidebar-double-click-keeps-tab | parked: low memory | |
 | UX-workflow-file-upload-b | parked: low memory | |
-| LOGIN-STAGE-MOTION-pulse-finish | queued, never started | |
+| LOGIN-STAGE-MOTION-pulse-finish | queued, never started | built, `4816c207` |
 | SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | built, `e8349b8b` |
 | UX-get-body-desktop-direct | queued, never started | built, `4996335c` |
 | UX-link-resource-paginated-extra-keys | queued, never started | built, `69b40ac1` |
@@ -49,8 +49,8 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-path-param-metadata | queued, never started | built, `6273af37` |
 | UX-response-image-preview | queued, never started | built, `20babeea` |
 | UX-shortcuts-caps-lock | queued, never started | built, `8e13378a` |
-| UX-workflow-run-note-into-view | queued, never started | |
-| UX-sidebar-same-name-hint-you | queued, never started | |
+| UX-workflow-run-note-into-view | queued, never started | built, `53b3f72a` |
+| UX-sidebar-same-name-hint-you | queued, never started | built, `37d0544e` |
 | UX-remove-set-anime-effects-action | queued, never started | |
 
 ## Left out

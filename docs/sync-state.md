@@ -525,3 +525,7 @@ last_synced_commit: a3217fd
 <!-- 2026-12-02 (SAKUGA-FX-2 slice 8, worker): NOT advanced. Wrote the README (typing paragraph), user-guide endpoints.md and
      auth-accounts.md, features.md and plan-status lines for the request editor and control effects. No screenshot changes. -->
 <!-- 2026-12-02 (SAKUGA-FX-2 slice 9a, worker): NOT advanced. Wrote the README and user-guide auth-accounts.md paragraph, features.md and plan-status lines for the top bar, dialog, sign-in and sign-out effects. No screenshot changes. -->
+<!-- 2026-12-17 (night run docs writer): NOT advanced (the older range was not rechecked). Synced 53b3f72a, 4816c207 and
+     37d0544e: README (sign-in bullet), user-guide scenario-suite.md, auth-accounts.md, project-management.md and admin.md,
+     technical scenario-suite.md, features.md, backlog.md and the promotions list. Stale-screenshots row for
+     images/admin/15-verified-badge-sidebar.png updated. -->
