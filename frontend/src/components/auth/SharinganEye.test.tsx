@@ -77,6 +77,38 @@ describe('SharinganEye', () => {
     expect(screen.queryByTestId('sharingan-lids')).toBeNull()
   })
 
+  const pulseWrapper = () => screen.getByTestId('sharingan-eye').firstElementChild as HTMLElement
+
+  it('finishes the pulse after a fast failure', () => {
+    const { rerender } = render(<SharinganEye on motion />)
+    rerender(<SharinganEye on motion pulsing />)
+    rerender(<SharinganEye on motion />)
+    expect(pulseWrapper().className).toContain('eye-pulse_0.9s')
+    // animationend bubbles: a lid finishing must not end the pulse.
+    endAnimation(screen.getByTestId('sharingan-lid-top'), 'eye-lid-top')
+    expect(pulseWrapper().className).toContain('eye-pulse_0.9s')
+    endAnimation(pulseWrapper(), 'eye-pulse')
+    expect(pulseWrapper().className).not.toContain('eye-pulse')
+  })
+
+  it('restarts the pulse on a second sign-in', () => {
+    const { rerender } = render(<SharinganEye on motion />)
+    rerender(<SharinganEye on motion pulsing />)
+    rerender(<SharinganEye on motion />)
+    rerender(<SharinganEye on motion pulsing />)
+    expect(pulseWrapper().className).toContain('eye-pulse-again_0.9s')
+  })
+
+  it('replays nothing after the eye was turned off mid-sign-in', () => {
+    const { rerender } = render(<SharinganEye on motion />)
+    rerender(<SharinganEye on motion pulsing />)
+    rerender(<SharinganEye on={false} motion pulsing />)
+    endAnimation(screen.getByTestId('sharingan-eye'), 'eye-close')
+    rerender(<SharinganEye on motion pulsing />)
+    expect(screen.queryByTestId('sharingan-lids')).toBeNull()
+    expect(pulseWrapper().className).not.toContain('eye-pulse')
+  })
+
   it('dives through the pupil with faster-turning rings', () => {
     render(<SharinganEye on motion diving />)
     expect(screen.getByTestId('sharingan-eye').className).toContain('eye-dive')

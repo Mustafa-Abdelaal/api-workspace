@@ -38,7 +38,7 @@ interface SharinganEyeProps {
   on: boolean
   /** With reduced motion nothing turns, grows or dives: the eye is simply there or not. */
   motion: boolean
-  /** A sign-in request is running: the eye pulses and blinks once (the blink finishes on its own). */
+  /** A sign-in request is running. Its start sets off one pulse and one blink, which both finish on their own. */
   pulsing?: boolean
   /** Sign-in succeeded: the screen dives through the pupil. */
   diving?: boolean
@@ -52,24 +52,31 @@ interface SharinganEyeProps {
  * The rings and tomoe turn together about every 9s; the moon stays still. It grows out of the
  * portal's place, turns the stage Tsukuyomi red (a red colour blend over everything and a dark vignette under the card) and
  * stays until turned off, then shrinks back. A sign-in request makes it pulse and blink once (two
- * lids close over it from its top and bottom edges and open again); the blink finishes on its own
+ * lids close over it from its top and bottom edges and open again); both finish on their own
  * even when a failed request ends early. Inline SVG, so no image is downloaded.
  */
 export function SharinganEye({ on, motion, pulsing = false, diving = false, ref }: SharinganEyeProps) {
   const [wasOn, setWasOn] = useState(on)
   const [closing, setClosing] = useState(false)
   const [blinking, setBlinking] = useState(false)
+  const [beating, setBeating] = useState(false)
   const [blinkAttempt, setBlinkAttempt] = useState(0)
   const [wasPulsing, setWasPulsing] = useState(pulsing)
   if (on !== wasOn) {
     setWasOn(on)
     setClosing(!on && motion)
+    // A pulse or blink cut off by turning the eye off never ended: don't replay it now.
+    if (on) {
+      setBeating(false)
+      setBlinking(false)
+    }
   }
-  // A failed sign-in can end before the 0.9s blink finishes: start the blink on the rising edge
-  // and let the lid's animationend finish it, rather than tying it to the request's duration.
+  // A failed sign-in can end before the 0.9s pulse and blink finish: start them on the rising edge
+  // and let their animationend finish them, rather than tying them to the request's duration.
   if (pulsing !== wasPulsing) {
     setWasPulsing(pulsing)
     if (pulsing && on) {
+      setBeating(true)
       setBlinking(true)
       setBlinkAttempt((attempt) => attempt + 1)
     }
@@ -116,7 +123,21 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
                 : 'animate-[eye-open_0.7s_ease-out]'),
         )}
       >
-        <div className={cn('h-full w-full', motion && pulsing && 'animate-[eye-pulse_0.9s_ease-in-out]')}>
+        {/* Two identical keyframes taken in turns: a second attempt restarts the pulse without
+            remounting the SVG, which would draw the rings again. */}
+        <div
+          className={cn(
+            'h-full w-full',
+            motion &&
+              beating &&
+              (blinkAttempt % 2 === 1
+                ? 'animate-[eye-pulse_0.9s_ease-in-out]'
+                : 'animate-[eye-pulse-again_0.9s_ease-in-out]'),
+          )}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget && e.animationName.startsWith('eye-pulse')) setBeating(false)
+          }}
+        >
           <svg viewBox="-100 -100 200 200" className="h-full w-full">
             <defs>
               <radialGradient id="sharingan-moon" cx="40%" cy="36%" r="75%">

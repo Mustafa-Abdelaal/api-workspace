@@ -430,6 +430,11 @@
   0%, 100% { transform: scale(1); }
   40% { transform: scale(1.08); }
 }
+/* Same frames as eye-pulse: switching between the two names restarts the pulse on a second attempt. */
+@keyframes eye-pulse-again {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.08); }
+}
 /* The blink beside the pulse (LOGIN-STAGE-MOTION-blink): two lids close over the eye from its top
    and bottom edges, meet at 45% of the run and open again, inside the same 0.9s as the pulse. */
 @keyframes eye-lid-top {
