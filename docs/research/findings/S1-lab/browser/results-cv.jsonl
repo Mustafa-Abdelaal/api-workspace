@@ -1,0 +1,12 @@
+{"browser":"HeadlessChrome/158.0.8127.0","cpus":4,"date":"2026-12-17T13:21:58.442Z"}
+{"test":"cv","n":1000,"cv":"none","insertAndLayoutMs":30.5,"toSecondFrameMs":49.6,"scrollToEndMs":33.3,"axTreeitemsPuppeteer":1000,"axTreeitemsCdp":1000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":1000,"cv":"block","insertAndLayoutMs":3.3,"toSecondFrameMs":32.9,"scrollToEndMs":33.4,"axTreeitemsPuppeteer":200,"axTreeitemsCdp":200,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":1000,"cv":"row","insertAndLayoutMs":12.9,"toSecondFrameMs":33.1,"scrollToEndMs":33.3,"axTreeitemsPuppeteer":1000,"axTreeitemsCdp":1000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":5000,"cv":"none","insertAndLayoutMs":214.7,"toSecondFrameMs":464.6,"scrollToEndMs":23.3,"axTreeitemsPuppeteer":5000,"axTreeitemsCdp":5000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":5000,"cv":"block","insertAndLayoutMs":10,"toSecondFrameMs":31.7,"scrollToEndMs":33.7,"axTreeitemsPuppeteer":200,"axTreeitemsCdp":200,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":5000,"cv":"row","insertAndLayoutMs":205.2,"toSecondFrameMs":268.9,"scrollToEndMs":36.8,"axTreeitemsPuppeteer":5000,"axTreeitemsCdp":5000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":20000,"cv":"none","insertAndLayoutMs":913.6,"toSecondFrameMs":1635.4,"scrollToEndMs":24.3,"axTreeitemsPuppeteer":20000,"axTreeitemsCdp":20000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":20000,"cv":"block","insertAndLayoutMs":67.6,"toSecondFrameMs":92.7,"scrollToEndMs":31.9,"axTreeitemsPuppeteer":200,"axTreeitemsCdp":200,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":20000,"cv":"row","insertAndLayoutMs":12668.1,"toSecondFrameMs":12901.7,"scrollToEndMs":145,"axTreeitemsPuppeteer":20000,"axTreeitemsCdp":20000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":50000,"cv":"none","insertAndLayoutMs":2349.3,"toSecondFrameMs":4748.7,"scrollToEndMs":47.7,"axTreeitemsPuppeteer":50000,"axTreeitemsCdp":50000,"lastRowInAxTree":true,"windowFindLastRow":true}
+{"test":"cv","n":50000,"cv":"block","insertAndLayoutMs":170.3,"toSecondFrameMs":203.7,"scrollToEndMs":29.9,"axTreeitemsPuppeteer":200,"axTreeitemsCdp":200,"lastRowInAxTree":true,"windowFindLastRow":true}

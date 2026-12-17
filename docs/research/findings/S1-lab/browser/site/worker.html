@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><title>worker cost</title><body><script>
+// Builds a JSON body like an API list response, n items.
+function body(n) {
+  const items = [];
+  for (let i = 0; i < n; i++) items.push({ id: '01J' + i.toString(36).padStart(23, '0'), name: 'Item ' + i, price: i * 1.5, tags: ['a', 'b', 'c'], active: i % 2 === 0, nested: { createdAt: '2026-12-17T10:00:00Z', owner: { id: i, email: 'u' + i + '@example.test' } } });
+  return JSON.stringify({ items, total: n });
+}
+// Heartbeat on the main thread: the longest gap between ticks is the longest time the page could not respond.
+function heartbeat() {
+  const ch = new MessageChannel(); let last = performance.now(), maxGap = 0, on = true;
+  ch.port1.onmessage = () => { const t = performance.now(); maxGap = Math.max(maxGap, t - last); last = t; if (on) ch.port2.postMessage(0); };
+  ch.port2.postMessage(0);
+  return () => { on = false; return maxGap; };
+}
+const w = new Worker('worker.js');
+function roundTrip(msg, transfer) {
+  return new Promise((res) => { const t0 = performance.now(); w.onmessage = (e) => { const t1 = performance.now(); const d = e.data; /* touch it */ const k = typeof d === 'string' ? d.length : Object.keys(d).length; res({ total: performance.now() - t0, handler: performance.now() - t1, k }); }; w.postMessage(msg, transfer || []); });
+}
+async function measure(n, reps) {
+  const text = body(n); const out = { n, bytes: text.length };
+  const mainParse = [], modes = { 'parse-return-object': [], 'parse-return-pretty': [], 'parse-return-verdict': [], 'bytes-return-verdict': [] }, stalls = { main: [] };
+  for (let r = 0; r < reps; r++) {
+    const t0 = performance.now(); const o = JSON.parse(text); mainParse.push(performance.now() - t0); if (!o.items) throw 1;
+    for (const m of Object.keys(modes)) {
+      await new Promise((r) => setTimeout(r, 20));
+      const stop = heartbeat();
+      let res;
+      if (m === 'bytes-return-verdict') { const buf = new TextEncoder().encode(text).buffer; res = await roundTrip({ mode: m, payload: buf }, [buf]); }
+      else res = await roundTrip({ mode: m, payload: text });
+      await new Promise((r) => setTimeout(r, 0));
+      modes[m].push({ total: res.total, stall: stop() });
+    }
+  }
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return +s[Math.floor(s.length / 2)].toFixed(2); };
+  out.mainParseMs = med(mainParse);
+  for (const [m, rs] of Object.entries(modes)) out[m] = { roundTripMs: med(rs.map((x) => x.total)), maxMainStallMs: med(rs.map((x) => x.stall)) };
+  return out;
+}
+window.run = async () => { const res = []; for (const [n, reps] of [[300, 15], [3000, 11], [30000, 7], [120000, 5]]) res.push(await measure(n, reps)); return res; };
+</script>

@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><title>content-visibility</title>
+<style>body{margin:0;font:13px system-ui}#tree{height:600px;overflow:auto}.row{display:flex;gap:6px;padding:2px 8px;height:20px}.row-mode .row{content-visibility:auto;contain-intrinsic-size:auto 24px}.block-mode .blk{content-visibility:auto;contain-intrinsic-size:auto 1200px}</style>
+<body><div id=tree role=tree aria-label="Response"></div><script>
+// One row looks like a JSON tree row: chevron, key, colon, typed value, badge.
+function rowHtml(i) { return `<div class=row role=treeitem aria-level=${1 + (i % 4)} aria-expanded=false><span>›</span><span class=k>field_${i}</span><span>:</span><span class=v>"value number ${i} lorem ipsum"</span><span class=b>string</span></div>`; }
+window.render = async (n, cv) => {
+  const tree = document.getElementById('tree'); tree.className = cv === 'row' ? 'row-mode' : cv === 'block' ? 'block-mode' : ''; tree.innerHTML = '';
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let html;
+  if (cv === 'block') { const parts = []; for (let b = 0; b < n; b += 50) { let h = '<div class=blk role=none>'; for (let i = b; i < Math.min(n, b + 50); i++) h += rowHtml(i); parts.push(h + '</div>'); } html = parts.join(''); }
+  else html = Array.from({ length: n }, (_, i) => rowHtml(i)).join('');
+  const t0 = performance.now(); tree.innerHTML = html; void tree.scrollHeight; const tLayout = performance.now() - t0;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const tFrame = performance.now() - t0;
+  // Scroll to the end: rows that were skipped now have to render.
+  const t1 = performance.now(); tree.scrollTop = tree.scrollHeight; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return { n, cv, insertAndLayoutMs: +tLayout.toFixed(1), toSecondFrameMs: +tFrame.toFixed(1), scrollToEndMs: +(performance.now() - t1).toFixed(1) };
+};
+window.findText = (s) => { tree.scrollTop = 0; window.getSelection().removeAllRanges(); return window.find(s); };
+</script>
