@@ -1,0 +1,4 @@
+{"test":"go-sidecar","n":50,"size":64,"wallMs":519,"serverPeakInflight":50,"arrivalSpreadMs":18.3,"wireWaitP50Ms":500.9,"wireWaitMaxMs":501.5,"sidecarPeakRssMB":9,"mainLoopDelayMaxMs":3.1}
+{"test":"go-sidecar","n":200,"size":64,"wallMs":534,"serverPeakInflight":200,"arrivalSpreadMs":33.7,"wireWaitP50Ms":501.5,"wireWaitMaxMs":504.5,"sidecarPeakRssMB":15,"mainLoopDelayMaxMs":3.4}
+{"test":"go-sidecar","n":500,"size":64,"wallMs":535,"serverPeakInflight":500,"arrivalSpreadMs":35,"wireWaitP50Ms":502.4,"wireWaitMaxMs":510.6,"sidecarPeakRssMB":25,"mainLoopDelayMaxMs":3.5}
+{"test":"go-sidecar","n":500,"size":262144,"wallMs":577,"serverPeakInflight":500,"arrivalSpreadMs":54.9,"wireWaitP50Ms":510.2,"wireWaitMaxMs":531.3,"sidecarPeakRssMB":25,"mainLoopDelayMaxMs":6.9}

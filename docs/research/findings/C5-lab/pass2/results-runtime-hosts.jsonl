@@ -1,0 +1,3 @@
+{"test":"runtime-hosts","step":"partition run-a, no switch yet","wallMs":2743,"serverPeakInflight":6}
+{"test":"runtime-hosts","step":"same partition run-a after appendSwitch","wallMs":337,"serverPeakInflight":50}
+{"test":"runtime-hosts","step":"new partition run-b after appendSwitch","wallMs":340,"serverPeakInflight":50}

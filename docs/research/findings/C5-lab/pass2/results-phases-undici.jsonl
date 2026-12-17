@@ -1,0 +1,16 @@
+{"test":"undici-phases","round":"cold","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":26.4,"connect":1.7,"tls":31.7,"sentAfterCall":59.9,"wait":227.2,"download":2.4,"total":289.4}
+{"test":"undici-phases","round":"cold","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":15.7,"connect":0.6,"tls":24.1,"sentAfterCall":40.3,"wait":223.7,"download":1.2,"total":265.2}
+{"test":"undici-phases","round":"cold","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":15.5,"connect":0.4,"tls":25.5,"sentAfterCall":41.4,"wait":223.7,"download":1.2,"total":266.3}
+{"test":"undici-phases","round":"cold","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":15.2,"connect":0.5,"tls":24.5,"sentAfterCall":40.1,"wait":222.1,"download":3,"total":265.2}
+{"test":"undici-phases","round":"warm","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":2.6,"wait":225.1,"download":0.3,"total":227.9}
+{"test":"undici-phases","round":"warm","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":2.7,"wait":223.5,"download":0.7,"total":226.9}
+{"test":"undici-phases","round":"warm","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":15.9,"connect":0.5,"tls":22.3,"sentAfterCall":38.7,"wait":222.6,"download":1.8,"total":263}
+{"test":"undici-phases","round":"warm","h2":false,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":15.2,"connect":0.5,"tls":22.6,"sentAfterCall":38.3,"wait":222.9,"download":0.5,"total":261.8}
+{"test":"undici-phases","round":"cold","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":true,"dns":25.9,"connect":0.9,"tls":31.6,"sentAfterCall":57.2,"wait":225.8,"download":2.9,"total":286}
+{"test":"undici-phases","round":"cold","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0.2,"wait":224.3,"download":22.9,"total":247.4}
+{"test":"undici-phases","round":"cold","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0.5,"wait":224.5,"download":63.7,"total":288.6}
+{"test":"undici-phases","round":"cold","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0.6,"wait":224,"download":23.1,"total":247.7}
+{"test":"undici-phases","round":"warm","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0.1,"wait":223.4,"download":68.4,"total":291.9}
+{"test":"undici-phases","round":"warm","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0,"wait":223,"download":68.2,"total":291.2}
+{"test":"undici-phases","round":"warm","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0,"wait":222.5,"download":67.3,"total":289.8}
+{"test":"undici-phases","round":"warm","h2":true,"rttMs":20,"dnsDelayMs":15,"freshSocket":false,"dns":0,"connect":0,"tls":0,"sentAfterCall":0,"wait":222.5,"download":68,"total":290.5}

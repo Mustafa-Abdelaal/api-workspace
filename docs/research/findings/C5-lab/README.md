@@ -2,6 +2,8 @@
 
 Scratch lab behind `../C5-desktop-sending-engine.md`. Run on 2026-12-16 in a Linux container (Ubuntu 24.04, 4 vCPU, 15 GB), loopback only, under `xvfb-run`.
 
+The second pass (2026-12-17: TLS and HTTP/2 targets, phases, Electron `net` in a utility process, file-descriptor limits, a Go sidecar, Chromium's HappyEyeballsV3 setting) is in [`pass2/`](pass2/README.md).
+
 **Versions:** Electron 45.8.0 (Chrome 156.0.8078.149, Node 24.24.0, bundled undici 7.30.4), undici 8.14.1 from npm. Self-signed `key.pem`/`cert.pem` are not committed: make them with `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj /CN=localhost -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"`.
 
 ## How to rerun (about 10 minutes)

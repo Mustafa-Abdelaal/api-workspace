@@ -1,0 +1,17 @@
+<!doctype html><html><body><canvas id=c width=200 height=100></canvas><script>
+// Page-side burst for app1.js. Draws a canvas animation and records frame gaps.
+let last = performance.now(), gaps = []
+function frame(t){ gaps.push(t-last); last=t; const g=document.getElementById('c').getContext('2d'); g.fillStyle='#'+((t|0)%4096).toString(16).padStart(3,'0'); g.fillRect(0,0,200,100); requestAnimationFrame(frame) }
+requestAnimationFrame(frame)
+window.resetGaps = () => { gaps = [] }
+window.gapStats = () => ({ max: Math.round(Math.max(0,...gaps)), over50: gaps.filter(g=>g>50).length })
+window.burst = async (url, n, kind) => {
+  const t0 = performance.now()
+  const init = kind === 'post-json'
+    ? { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer x' }, body: '{"a":1}' }
+    : {}
+  const r = await Promise.all(Array.from({length:n}, async (_, i) => {
+    const s = performance.now(); const res = await fetch(url + '&i=' + i, init); await res.arrayBuffer(); return performance.now() - s }))
+  return { wall: performance.now() - t0, totalMax: Math.max(...r) }
+}
+</script></body></html>
