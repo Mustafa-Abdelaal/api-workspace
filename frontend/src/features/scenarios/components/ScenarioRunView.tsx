@@ -11,6 +11,7 @@ import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useRevealRunNotice } from '@/hooks/useRevealRunNotice'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { RunAsMenu } from '@/features/scenarios/components/RunAsMenu'
@@ -312,6 +313,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   }
   const redactedFields = redactedPause ? redactedFieldsOfSteps(redactedPause.stepIds) : []
   const runButtonRef = useRef<HTMLButtonElement>(null)
+  const { noteRef, bannerRef, arm: armReveal, disarm: disarmReveal } = useRevealRunNotice(run)
   function runChecked() {
     setRedactedPause(null)
     guardProductionRun({ kind: 'run' }, () => {
@@ -327,6 +329,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     void playEffect(target, 'run-stop')
   }
   function runAll() {
+    disarmReveal()
     if (unresolvedVariables.length > 0) {
       setRedactedPause(null)
       void execute()
@@ -347,6 +350,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     // none left there is nothing to send or to confirm.
     const enabledIds = new Set(enabledSteps.map((step) => step.id))
     if (!stepIds.some((id) => enabledIds.has(id))) return
+    armReveal()
     if (unresolvedForSteps(stepIds).length > 0) {
       setRedactedPause(null)
       void executeFailedSteps(stepIds)
@@ -701,6 +705,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
 
         {redactedFields.length > 0 && !isRunning && (
           <RedactedStepsNote
+            rootRef={noteRef}
             fields={redactedFields}
             onOpenEdit={() => setScenarioTabViewMode(suite.id, 'edit')}
             onRunAnyway={() => (redactedPause?.stepIds ? reRunChecked(redactedPause.stepIds) : runChecked())}
@@ -738,7 +743,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
 
         {run?.status === 'blocked' && run.blockReason && (
-          <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
+          <div ref={bannerRef} className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">
               Run blocked — {run.blockReason}. No requests were sent.
@@ -747,7 +752,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
 
         {run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length > 0 && (
-          <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
+          <div ref={bannerRef} className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">
               Run blocked — {unresolvedVariables.length} unresolved variable

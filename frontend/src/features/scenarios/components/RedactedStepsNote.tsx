@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { RedactedStepField } from '@/lib/redactedPlaceholderFields'
@@ -7,6 +8,7 @@ interface RedactedStepsNoteProps {
   /** Opens the Edit view, where the step's fields are filled in. */
   onOpenEdit: () => void
   onRunAnyway: () => void
+  rootRef?: Ref<HTMLDivElement>
 }
 
 const EXPLANATION =
@@ -17,9 +19,10 @@ const EXPLANATION =
  * shared copy keeps in place of a password or token (UX-workflow-redacted-placeholder). Names each
  * step's field and opens Edit; **Run anyway** sends it as it is, like **Send anyway** in a request.
  */
-export function RedactedStepsNote({ fields, onOpenEdit, onRunAnyway }: RedactedStepsNoteProps) {
+export function RedactedStepsNote({ fields, onOpenEdit, onRunAnyway, rootRef }: RedactedStepsNoteProps) {
   return (
     <div
+      ref={rootRef}
       role="alert"
       title={EXPLANATION}
       className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-amber-600/40 bg-amber-600/10 px-3 py-1.5 dark:border-amber-400/40 dark:bg-amber-400/10"
