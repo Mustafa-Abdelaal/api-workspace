@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>U4 lab: what the page can know about a race</title>
+<script>
+// Sends N copies at once the way Postboy's Workflow runner does (useRunScenarioSuite.ts:
+// performance.now() then dispatch(), all in one Promise.all), and its direct sender does
+// (requestDispatcher.ts dispatchDirect: clearResourceTimings(), fetch, arrayBuffer, then
+// readDirectTimings picks the first entry for the URL whose startTime >= the send's start).
+// Separately, a PerformanceObserver keeps every entry, so the run can be judged without that matching.
+const observed = []
+new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.name.includes('/work')) observed.push(e) })
+  .observe({ type: 'resource', buffered: true })
+
+function postboyReadDirectTimings(url, start) {
+  const find = () => performance.getEntriesByName(url, 'resource').find((e) => e.startTime >= start)
+  return find()
+}
+
+function peak(intervals) { // largest number of intervals open at one instant (= largest group that overlapped)
+  const ev = []
+  for (const [a, b] of intervals) { ev.push([a, 1]); ev.push([b, -1]) }
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1])
+  let cur = 0, best = 0
+  for (const [, d] of ev) { cur += d; best = Math.max(best, cur) }
+  return best
+}
+const spread = (xs) => Math.max(...xs) - Math.min(...xs)
+
+async function race(target, n, run, hold) {
+  observed.length = 0
+  const url = `${target}/work?run=${run}&hold=${hold}` + (target.includes('9080') ? '&tao=' + (window.TAO ? 1 : 0) : '') + (window.CC ? '&cc=1' : '')
+  const threads = await Promise.all(Array.from({ length: n }, async (_, i) => {
+    const firedAt = performance.now()
+    performance.clearResourceTimings()
+    const mode = window.MODE || 'get'
+    const u = mode === 'unique-url' ? url + '&t=' + i : url
+    const init = { headers: { 'x-thread': String(i) } }
+    if (mode === 'no-store') init.cache = 'no-store'
+    if (window.AUTH) init.headers.authorization = 'Bearer lab-token'
+    if (mode === 'post') { init.method = 'POST'; init.body = 'x' }
+    const res = await fetch(u, init)
+    const body = JSON.parse(new TextDecoder().decode(await res.arrayBuffer()))
+    const doneAt = performance.now()
+    let entry = postboyReadDirectTimings(u, firedAt)
+    if (!entry) { await new Promise((r) => setTimeout(r, 0)); entry = postboyReadDirectTimings(u, firedAt) }
+    return { i, firedAt, doneAt, status: res.status, body, entry }
+  }))
+  await new Promise((r) => setTimeout(r, 50))
+  const stats = await (await fetch(`${location.origin}/stats?run=${run}`)).json()
+  const es = observed.slice()
+  const gated = es.length > 0 && es.every((e) => e.requestStart === 0)
+  const distinctEntries = new Set(threads.map((t) => t.entry)).size
+  const arrivals = stats.arrivals.map((a) => a.ms)
+  const won = threads.filter((t) => t.status === 201).length
+  return {
+    n, timeOrigin: performance.timeOrigin, entries: es.length, timingGated: gated,
+    nextHopProtocol: [...new Set(es.map((e) => e.nextHopProtocol))],
+    serverTimingVisible: es.some((e) => e.serverTiming && e.serverTiming.length > 0),
+    // What Postboy shows today
+    fireSpreadMs: spread(threads.map((t) => t.firedAt)),
+    postboyEntriesMatched: threads.filter((t) => t.entry).length,
+    postboyDistinctEntries: distinctEntries,
+    clientDurationMsMaxMin: [Math.round(Math.max(...threads.map((t) => t.doneAt - t.firedAt))), Math.round(Math.min(...threads.map((t) => t.doneAt - t.firedAt)))],
+    serverDurationMs: Math.round(Math.max(...threads.map((t) => t.body.serverMs))),
+    // What the page could show instead
+    requestStartSpreadMs: gated ? null : spread(es.map((e) => e.requestStart)),
+    peakInFlight_requestToResponse: gated ? null : peak(es.map((e) => [e.requestStart, e.responseStart])),
+    peakInFlight_startToEnd: peak(es.map((e) => [e.startTime, e.responseEnd])),
+    // What the target saw (truth)
+    serverArrivalSpreadMs: spread(arrivals),
+    serverPeakInHandler: stats.peak,
+    winners: won,
+    timeline: threads.map((t) => ({ i: t.i, fired: t.firedAt, done: t.doneAt, status: t.status, serverMs: t.body.serverMs, arrivedAt: t.body.arrivedAt })),
+    entriesRaw: es.map((e) => ({ s: e.startTime, rq: e.requestStart, rs: e.responseStart, re: e.responseEnd, c: e.connectStart, ce: e.connectEnd })),
+  }
+}
+</script>
+<body>U4 lab</body>

@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>U4 figures</title>
+<style>
+  body { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #fff; color: #111; margin: 12px; width: 760px; }
+  h3 { font: 600 13px system-ui, sans-serif; margin: 14px 0 4px; }
+  .cap { font: 11px system-ui, sans-serif; color: #555; margin: 2px 0 8px; }
+  .chip { display: inline-block; border: 1px solid #ccc; border-radius: 3px; padding: 0 4px; margin-right: 6px; }
+  .bad { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+  .warn { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
+  .ok { color: #15803d; border-color: #86efac; background: #f0fdf4; }
+  table { border-collapse: collapse; } td { padding: 1px 8px 1px 0; }
+</style>
+<body>
+<div id="out"></div>
+<script>
+// Draws the candidate pictures from real lab runs (window.RUNS is set by figures.cjs).
+// Colours follow Postboy's thread tones: green = won/rules held, grey = lost as expected (409),
+// red = broke a rule. Nothing here is Postboy code; it is a sketch to compare readability.
+const W = 560, LEFT = 40
+const col = (t) => (t.status === 201 ? '#16a34a' : '#9ca3af')
+function svg(h, inner) { return `<svg width="${W + LEFT + 150}" height="${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>` }
+function axis(y, total) {
+  return `<line x1="${LEFT}" x2="${LEFT + W}" y1="${y}" y2="${y}" stroke="#ccc"/>` +
+    `<text x="${LEFT}" y="${y + 11}" font-size="10" fill="#666">0 ms</text>` +
+    `<text x="${LEFT + W}" y="${y + 11}" font-size="10" fill="#666" text-anchor="end">${total.toFixed(0)} ms</text>`
+}
+function prep(run) {
+  const tl = run.timeline.map((t) => ({ ...t, sentAt: t.arrivedAt - run.timeOrigin })) // server arrival on the page clock (same machine)
+  const origin = Math.min(...tl.map((t) => t.fired))
+  for (const t of tl) { t.f = t.fired - origin; t.a = t.sentAt - origin; t.d = t.done - origin }
+  return tl
+}
+
+// A. What Postboy draws today: bar from fire time, width = durationMs (client-measured on a direct send).
+function today(run, relay) {
+  const tl = prep(run).sort((a, b) => a.i - b.i)
+  const total = Math.max(...tl.map((t) => t.f + (relay ? t.serverMs : t.d - t.f)))
+  const x = (ms) => LEFT + (ms / total) * W
+  const rows = tl.map((t, k) => {
+    const w = relay ? t.serverMs : t.d - t.f
+    return `<text x="${LEFT - 4}" y="${k * 6 + 6}" font-size="6" text-anchor="end" fill="#666">T${t.i + 1}</text>` +
+      `<rect x="${x(t.f)}" y="${k * 6 + 1}" width="${Math.max((w / total) * W, 1)}" height="4" fill="${col(t)}"/>`
+  }).join('')
+  return svg(tl.length * 6 + 16, rows + axis(tl.length * 6 + 2, total))
+}
+
+// B. Race lanes: one row per thread, sorted by when the target got it. Dashed = waiting in the client
+// before it was sent; solid = at the target until the answer was back.
+function lanes(run) {
+  const tl = prep(run).sort((a, b) => a.a - b.a)
+  const total = Math.max(...tl.map((t) => t.d))
+  const x = (ms) => LEFT + (ms / total) * W
+  const rows = tl.map((t, k) =>
+    `<text x="${LEFT - 4}" y="${k * 6 + 6}" font-size="6" text-anchor="end" fill="#666">T${t.i + 1}</text>` +
+    `<line x1="${x(t.f)}" x2="${x(t.a)}" y1="${k * 6 + 3}" y2="${k * 6 + 3}" stroke="#d1d5db" stroke-dasharray="2 2"/>` +
+    `<rect x="${x(t.a)}" y="${k * 6 + 1}" width="${Math.max(((t.d - t.a) / total) * W, 1)}" height="4" fill="${col(t)}"/>`).join('')
+  return svg(tl.length * 6 + 16, rows + axis(tl.length * 6 + 2, total))
+}
+
+// C. Arrival strip: one tick per request on one line, at the moment the target got it; winners tall.
+function strip(run) {
+  const tl = prep(run)
+  const a0 = Math.min(...tl.map((t) => t.a)), a1 = Math.max(...tl.map((t) => t.a))
+  const total = Math.max(a1 - a0, 1)
+  const x = (ms) => LEFT + ((ms - a0) / total) * W
+  const ticks = tl.map((t) => `<line x1="${x(t.a)}" x2="${x(t.a)}" y1="${t.status === 201 ? 2 : 10}" y2="26" stroke="${col(t)}" stroke-width="${t.status === 201 ? 2 : 1}"/>`).join('')
+  const bracket = `<line x1="${LEFT}" x2="${LEFT + W}" y1="32" y2="32" stroke="#111"/><text x="${LEFT + W / 2}" y="44" font-size="10" text-anchor="middle">arrival spread ${total.toFixed(1)} ms</text>`
+  return svg(50, ticks + bracket)
+}
+
+// D. Histogram of response times (what load tools show first).
+function hist(run) {
+  const tl = prep(run); const ds = tl.map((t) => t.d - t.f)
+  const max = Math.max(...ds), bins = 20, counts = Array(bins).fill(0)
+  for (const d of ds) counts[Math.min(bins - 1, Math.floor((d / max) * bins))]++
+  const top = Math.max(...counts), bw = W / bins
+  const bars = counts.map((c, k) => `<rect x="${LEFT + k * bw}" y="${40 - (c / top) * 36}" width="${bw - 2}" height="${(c / top) * 36}" fill="#9ca3af"/>`).join('')
+  return svg(56, bars + axis(42, max))
+}
+
+// E. Outcome groups, odd one out first (layout 1's core).
+function groups(run) {
+  const tl = prep(run); const by = new Map()
+  for (const t of tl) { const k = t.status; by.set(k, [...(by.get(k) || []), t]) }
+  const g = [...by.entries()].sort((a, b) => a[1].length - b[1].length)
+  return '<table>' + g.map(([s, ts]) => `<tr><td>${ts.length} ×</td><td>${s} ${s === 201 ? 'Created (won)' : 'Conflict'}</td><td style="color:#666">threads ${ts.slice(0, 8).map((t) => 'T' + (t.i + 1)).join(', ')}${ts.length > 8 ? ', …' : ''}</td></tr>`).join('') + '</table>'
+}
+
+function peakChip(run) {
+  const p = run.peakInFlight_requestToResponse, n = run.n
+  const cls = p === null ? 'warn' : p >= n ? 'ok' : 'bad'
+  const text = p === null ? `in flight at once: unknown (target hides timing)` : `in flight at once: ${p} of ${n}`
+  const sp = run.requestStartSpreadMs
+  return `<span class="chip ${cls}">${text}</span>` + (sp === null ? '' : `<span class="chip">sent within ${sp < 10 ? sp.toFixed(1) : Math.round(sp)} ms</span>`)
+}
+
+function draw() {
+const out = []
+for (const { title, run, relay } of window.RUNS) {
+  out.push(`<h3>${title}</h3>`)
+  out.push(`<div>${peakChip(run)} <span class="chip ${run.winners === 1 ? 'ok' : 'bad'}">exactly one should win: ${run.winners === 1 ? 'passed' : 'failed, ' + run.winners + ' won'}</span></div>`)
+  out.push(`<div class="cap">A. Today's timeline (bar from fire time, width = ${relay ? 'server-measured' : 'client-measured'} duration)</div>` + today(run, relay))
+  out.push('<div class="cap">B. Race lanes: sorted by arrival at the target; dashed = waiting in the client</div>' + lanes(run))
+  out.push('<div class="cap">C. Arrival strip: one tick per request at the moment the target got it (tall = won)</div>' + strip(run))
+  out.push('<div class="cap">D. Response-time histogram</div>' + hist(run))
+  out.push('<div class="cap">E. Outcome groups, smallest group first</div>' + groups(run))
+}
+document.getElementById('out').innerHTML = out.join('')
+}
+if (window.RUNS) draw()
+</script>
