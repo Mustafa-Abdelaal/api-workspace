@@ -10,6 +10,7 @@ import { useEnvironmentList } from '@/features/variables/queries/useEnvironments
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
+import { ResponseImageView } from './ResponseImageView'
 import { ConnectionFailure } from './ConnectionFailure'
 import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import { ResponseHeadersView } from './ResponseHeadersView'
@@ -402,6 +403,10 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const contentType =
     Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? null
   const cookies = parseResponseCookies(response.headers)
+  // Pretty draws an image from its bytes (held in memory only); Raw keeps the text note.
+  const mediaType = contentType?.split(';')[0].trim().toLowerCase() ?? ''
+  const imageSrc =
+    bodyMode === 'pretty' && response.bodyBase64 && mediaType.startsWith('image/') ? `data:${mediaType};base64,${response.bodyBase64}` : null
   // The Cookies tab exists only while the response set cookies; fall back to Body when it is gone.
   const viewTab: ViewTab =
     showRecorded && selectedTab === 'validation' ? 'body' : selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
@@ -651,7 +656,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         </div>
       </div>
 
-      {viewTab === 'body' && (
+      {viewTab === 'body' && imageSrc && <ResponseImageView src={imageSrc} fallback={response.body} />}
+      {viewTab === 'body' && !imageSrc && (
         <ResponseBodyView
           body={response.body}
           bodyMode={bodyMode}
