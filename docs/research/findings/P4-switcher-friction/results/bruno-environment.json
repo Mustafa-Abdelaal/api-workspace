@@ -1,0 +1,94 @@
+{
+  "uid": "zeJhdHWQfxNaGwNhTQkjH",
+  "name": "Staging",
+  "variables": [
+    {
+      "uid": "VWtP8H13JhzNLGsj1LVo3",
+      "name": "baseUrl",
+      "value": "https://staging.example.test/api",
+      "enabled": true,
+      "type": "text",
+      "secret": false
+    },
+    {
+      "uid": "TwT7JkOZBQzUGmbg6sPhC",
+      "name": "userEmail",
+      "value": "qa@example.test",
+      "enabled": true,
+      "type": "text",
+      "secret": false
+    },
+    {
+      "uid": "udhIeaNvlaVdOp0tBvJ3J",
+      "name": "userPassword",
+      "value": "s3cret-pass",
+      "enabled": true,
+      "type": "text",
+      "secret": true
+    },
+    {
+      "uid": "gK2uu2yYQ9mdUgF2q7ONa",
+      "name": "access_token",
+      "value": "",
+      "enabled": true,
+      "type": "text",
+      "secret": true
+    },
+    {
+      "uid": "0hgwJPdRrjFkx3jeCTjzx",
+      "name": "clientId",
+      "value": "orders-svc",
+      "enabled": true,
+      "type": "text",
+      "secret": false
+    },
+    {
+      "uid": "mQYMTNbPz4p4EjGhVLQ2z",
+      "name": "clientSecret",
+      "value": "cs-123",
+      "enabled": true,
+      "type": "text",
+      "secret": true
+    },
+    {
+      "uid": "seqtmxXPeiENBV9IBOQ3h",
+      "name": "apiKey",
+      "value": "k-abc",
+      "enabled": true,
+      "type": "text",
+      "secret": true
+    },
+    {
+      "uid": "57KwJYjSQYvYfrWuerVGF",
+      "name": "basicUser",
+      "value": "ops",
+      "enabled": true,
+      "type": "text",
+      "secret": false
+    },
+    {
+      "uid": "RX9Br7EcB6eJGHCMb1HvT",
+      "name": "basicPass",
+      "value": "ops-pass",
+      "enabled": true,
+      "type": "text",
+      "secret": true
+    },
+    {
+      "uid": "a6BCqfnjUWIXo1vXX5RI6",
+      "name": "customerId",
+      "value": "01J0000000000000000000000C",
+      "enabled": true,
+      "type": "text",
+      "secret": false
+    },
+    {
+      "uid": "tAFk680nJpRNlrWSrIFvp",
+      "name": "oldFlag",
+      "value": "1",
+      "enabled": false,
+      "type": "text",
+      "secret": false
+    }
+  ]
+}

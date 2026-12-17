@@ -1,0 +1,1116 @@
+{
+  "collection": {
+    "root": {
+      "docs": "Synthetic fixture that exercises every Postman feature a switcher is likely to rely on. Written for the P4 import lab.",
+      "meta": {
+        "name": "Orders API (P4 import fixture)"
+      },
+      "request": {
+        "auth": {
+          "mode": "bearer",
+          "basic": null,
+          "bearer": {
+            "token": "{{access_token}}"
+          },
+          "awsv4": null,
+          "apikey": null,
+          "oauth1": null,
+          "oauth2": null,
+          "digest": null,
+          "ntlm": null
+        },
+        "headers": [],
+        "script": {
+          "req": "req.setHeader('X-Request-Id', bru.interpolate('{{$guid}}'));",
+          "res": "test('not a 5xx', () => expect(res.getStatus()).to.be.below(500));"
+        },
+        "tests": "",
+        "vars": {
+          "req": [
+            {
+              "uid": "HAHMdux5a1BxfqFXamuP6",
+              "name": "baseUrl",
+              "value": "https://staging.example.test/api",
+              "enabled": true
+            },
+            {
+              "uid": "2u09Q0fnWEHxmt07mdTaY",
+              "name": "apiVersion",
+              "value": "v2",
+              "enabled": true
+            },
+            {
+              "uid": "1Kajt8flPLBcNHuVSdTZs",
+              "name": "orderId",
+              "value": "1042",
+              "enabled": true
+            },
+            {
+              "uid": "ja2Vn77kx3DnMAGwfTMvi",
+              "name": "unusedDisabled",
+              "value": "x",
+              "enabled": false
+            }
+          ]
+        }
+      }
+    },
+    "workspaceProcessEnvVariables": {},
+    "runnerResult": {},
+    "environments": [],
+    "items": [
+      {
+        "app": {},
+        "type": "folder",
+        "items": [
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [
+              {
+                "response": {
+                  "status": 200,
+                  "statusText": "OK",
+                  "headers": [
+                    {
+                      "uid": "wewpvu918l3zIQt8vZvJp",
+                      "name": "Content-Type",
+                      "value": "application/json",
+                      "description": "",
+                      "enabled": true
+                    }
+                  ],
+                  "body": {
+                    "type": "json",
+                    "content": "{\n  \"data\": {\n    \"token\": \"eyJhbGciOiJIUzI1NiJ9.sample.sig\",\n    \"user\": { \"id\": \"01J0000000000000000000000A\", \"name\": \"Sara\" }\n  }\n}"
+                  }
+                },
+                "request": {
+                  "body": {
+                    "file": [],
+                    "graphql": {},
+                    "multipartForm": [],
+                    "formUrlEncoded": [],
+                    "xml": null,
+                    "text": null,
+                    "json": null,
+                    "mode": "none"
+                  },
+                  "params": [],
+                  "headers": [],
+                  "method": "POST",
+                  "url": "{{baseUrl}}/{{apiVersion}}/auth/login"
+                },
+                "type": "http-request",
+                "description": "",
+                "name": "200 OK",
+                "itemUid": "o1GvZBa6Iws4gwH0pJ0ty",
+                "uid": "lVi22pVEjVAAJdcEWPdkZ"
+              },
+              {
+                "response": {
+                  "status": 422,
+                  "statusText": "Unprocessable Content",
+                  "headers": [
+                    {
+                      "uid": "KiZljYTI5PetxM6pvXs2L",
+                      "name": "Content-Type",
+                      "value": "application/json",
+                      "description": "",
+                      "enabled": true
+                    }
+                  ],
+                  "body": {
+                    "type": "json",
+                    "content": "{ \"message\": \"The given data was invalid.\", \"errors\": { \"password\": [\"Wrong password\"] } }"
+                  }
+                },
+                "request": {
+                  "body": {
+                    "file": [],
+                    "graphql": {},
+                    "multipartForm": [],
+                    "formUrlEncoded": [],
+                    "xml": null,
+                    "text": null,
+                    "json": null,
+                    "mode": "none"
+                  },
+                  "params": [],
+                  "headers": [],
+                  "method": "POST",
+                  "url": "{{baseUrl}}/{{apiVersion}}/auth/login"
+                },
+                "type": "http-request",
+                "description": "",
+                "name": "422 bad password",
+                "itemUid": "o1GvZBa6Iws4gwH0pJ0ty",
+                "uid": "YZRGL8NUArNlEgim6arAt"
+              }
+            ],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "Returns a bearer token.",
+              "script": {
+                "res": "const json = res.getBody();\nbru.setEnvVar('access_token', json.data.token);\nbru.setCollectionVar('userId', json.data.user.id);\ntest('status is 200', () => expect(res.getStatus()).to.equal(200));"
+              },
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"device\": \"postman\"\n}",
+                "mode": "json"
+              },
+              "auth": {
+                "mode": "none",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [
+                {
+                  "uid": "y4vNDFxb3T5XkaSMMnM7Q",
+                  "name": "Accept",
+                  "value": "application/json",
+                  "description": "",
+                  "enabled": true
+                }
+              ],
+              "method": "POST",
+              "url": "{{baseUrl}}/{{apiVersion}}/auth/login"
+            },
+            "name": "Login",
+            "seq": 1,
+            "uid": "o1GvZBa6Iws4gwH0pJ0ty"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "apikey": null,
+                "oauth2": {
+                  "grantType": "client_credentials",
+                  "autoRefreshToken": false,
+                  "refreshTokenUrl": "",
+                  "tokenPlacement": "header",
+                  "tokenQueryKey": "access_token",
+                  "tokenHeaderPrefix": "Bearer",
+                  "credentialsId": "svc",
+                  "credentialsPlacement": "basic_auth_header",
+                  "state": "",
+                  "scope": "orders:read orders:write",
+                  "clientSecret": "{{clientSecret}}",
+                  "clientId": "{{clientId}}",
+                  "accessTokenUrl": "{{baseUrl}}/oauth/token"
+                },
+                "oauth1": null,
+                "digest": null,
+                "ntlm": null,
+                "bearer": null,
+                "basic": null,
+                "awsv4": null,
+                "mode": "oauth2"
+              },
+              "params": [],
+              "headers": [],
+              "method": "GET",
+              "url": "{{baseUrl}}/{{apiVersion}}/me"
+            },
+            "name": "Refresh token (OAuth2 client credentials)",
+            "seq": 2,
+            "uid": "Wxn95XdY2Bc9l3kCRua8D"
+          }
+        ],
+        "root": {
+          "docs": "Sign in and refresh.",
+          "meta": {
+            "name": "Auth"
+          },
+          "request": {
+            "auth": {
+              "mode": "inherit",
+              "basic": null,
+              "bearer": null,
+              "awsv4": null,
+              "apikey": null,
+              "oauth1": null,
+              "oauth2": null,
+              "digest": null,
+              "ntlm": null
+            },
+            "headers": [],
+            "script": {},
+            "tests": "",
+            "vars": {}
+          }
+        },
+        "settings": {},
+        "name": "Auth",
+        "seq": 1,
+        "uid": "4PTtf7vqATq8OjrXIXcXx"
+      },
+      {
+        "app": {},
+        "type": "folder",
+        "items": [
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "Paginated list.",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [
+                {
+                  "uid": "W3WaySXPnACKppYaAcnUr",
+                  "name": "page",
+                  "value": "1",
+                  "description": "",
+                  "type": "query",
+                  "enabled": true
+                },
+                {
+                  "uid": "utOqWBKXf5D4FAMDynsvQ",
+                  "name": "per_page",
+                  "value": "25",
+                  "description": "Max 100",
+                  "type": "query",
+                  "enabled": true
+                },
+                {
+                  "uid": "zpCnruQmW4IdTbWCYEqON",
+                  "name": "status",
+                  "value": "open",
+                  "description": "",
+                  "type": "query",
+                  "enabled": true
+                },
+                {
+                  "uid": "o7SO6BMdMWyCi7Kevk0Q9",
+                  "name": "include",
+                  "value": "items",
+                  "description": "",
+                  "type": "query",
+                  "enabled": false
+                }
+              ],
+              "headers": [
+                {
+                  "uid": "FYYOpoeJrFdqiVe8BJukf",
+                  "name": "Accept",
+                  "value": "application/json",
+                  "description": "",
+                  "enabled": true
+                },
+                {
+                  "uid": "xi5FVqrkMbBOavGywI8mx",
+                  "name": "X-Debug",
+                  "value": "1",
+                  "description": "Turn on for verbose logs",
+                  "enabled": false
+                }
+              ],
+              "method": "GET",
+              "url": "{{baseUrl}}/{{apiVersion}}/orders?page=1&per_page=25&status=open&include=items"
+            },
+            "name": "List orders",
+            "seq": 1,
+            "uid": "ThwSfQpTrWfNkGkCO5Oke"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [
+              {
+                "response": {
+                  "status": 200,
+                  "statusText": "OK",
+                  "headers": [
+                    {
+                      "uid": "QwU6om85T2Xu7pH3S6Fvb",
+                      "name": "Content-Type",
+                      "value": "application/json",
+                      "description": "",
+                      "enabled": true
+                    },
+                    {
+                      "uid": "p2YfmGBtiCoLCmcof6jng",
+                      "name": "Set-Cookie",
+                      "value": "session=abc; HttpOnly",
+                      "description": "",
+                      "enabled": true
+                    }
+                  ],
+                  "body": {
+                    "type": "json",
+                    "content": "{ \"data\": { \"id\": 1042, \"status\": \"open\", \"total\": 99.5, \"items\": [ { \"sku\": \"A-1\", \"qty\": 2 } ], \"customer\": { \"email\": \"sara@example.test\" } } }"
+                  }
+                },
+                "request": {
+                  "body": {
+                    "file": [],
+                    "graphql": {},
+                    "multipartForm": [],
+                    "formUrlEncoded": [],
+                    "xml": null,
+                    "text": null,
+                    "json": null,
+                    "mode": "none"
+                  },
+                  "params": [],
+                  "headers": [],
+                  "method": "GET",
+                  "url": "{{baseUrl}}/{{apiVersion}}/orders/1042"
+                },
+                "type": "http-request",
+                "description": "",
+                "name": "found",
+                "itemUid": "M2pou0FuAaxIkxCLbDY0J",
+                "uid": "Qp1LIlf6sdU5yJwT6zxHz"
+              }
+            ],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [
+                {
+                  "uid": "QYFnR6QdoI329s4NiDRL7",
+                  "name": "orderId",
+                  "value": "{{orderId}}",
+                  "description": "ULID or legacy number",
+                  "type": "path",
+                  "enabled": true
+                }
+              ],
+              "headers": [],
+              "method": "GET",
+              "url": "{{baseUrl}}/{{apiVersion}}/orders/:orderId"
+            },
+            "name": "Get order by id",
+            "seq": 2,
+            "uid": "M2pou0FuAaxIkxCLbDY0J"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "script": {
+                "res": "bru.setEnvVar('orderId', res.getBody().data.id);\ntest('created', () => expect(res.getStatus()).to.equal(201));\nexpect(res.getBody().data.status).to.eql('open');"
+              },
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": "{\n  \"customer_id\": \"{{customerId}}\",\n  \"items\": [ { \"sku\": \"A-1\", \"qty\": 2 } ],\n  \"note\": \"created at {{$isoTimestamp}}\",\n  \"rush\": false\n}",
+                "mode": "json"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [
+                {
+                  "uid": "jjyIaZRVRylKb0WHkaXji",
+                  "name": "Content-Type",
+                  "value": "application/json",
+                  "description": "",
+                  "enabled": true
+                },
+                {
+                  "uid": "7i1WBHLokuN3i55LeM2rA",
+                  "name": "Idempotency-Key",
+                  "value": "{{$guid}}",
+                  "description": "",
+                  "enabled": true
+                }
+              ],
+              "method": "POST",
+              "url": "{{baseUrl}}/{{apiVersion}}/orders"
+            },
+            "name": "Create order",
+            "seq": 3,
+            "uid": "kzJnfxAiklyDYIqiKeFIA"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [
+                  {
+                    "uid": "dPiN2kWvxqas8qeXbpebe",
+                    "type": "text",
+                    "name": "order_id",
+                    "value": "{{orderId}}",
+                    "description": "",
+                    "enabled": true
+                  },
+                  {
+                    "uid": "K75nSkBR1wanT5P56iyMl",
+                    "type": "file",
+                    "name": "file",
+                    "value": [
+                      "/Users/sara/Desktop/invoice-1042.pdf"
+                    ],
+                    "description": "",
+                    "enabled": true
+                  },
+                  {
+                    "uid": "X5gIxPgmwyCJfrxgEqUrr",
+                    "type": "text",
+                    "name": "notes",
+                    "value": "paid",
+                    "description": "",
+                    "enabled": false
+                  }
+                ],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "multipartForm"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "POST",
+              "url": "{{baseUrl}}/{{apiVersion}}/orders/{{orderId}}/invoice"
+            },
+            "name": "Upload invoice (form-data)",
+            "seq": 4,
+            "uid": "XFwIbYEhlD50pDXaHbHiQ"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [
+                  {
+                    "uid": "PZ4AGgzSJ4lXESIDEdWLB",
+                    "name": "q",
+                    "value": "laptop",
+                    "description": "",
+                    "enabled": true
+                  },
+                  {
+                    "uid": "qLdzcnNZVj4z0VCXzNRyJ",
+                    "name": "tags[]",
+                    "value": "a",
+                    "description": "",
+                    "enabled": true
+                  },
+                  {
+                    "uid": "4nIoR5Gd66GNnjrPUsTkF",
+                    "name": "tags[]",
+                    "value": "b",
+                    "description": "",
+                    "enabled": true
+                  }
+                ],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "formUrlEncoded"
+              },
+              "auth": {
+                "mode": "apikey",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": {
+                  "key": "X-Api-Key",
+                  "value": "{{apiKey}}",
+                  "placement": "header"
+                },
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "POST",
+              "url": "{{baseUrl}}/{{apiVersion}}/orders/search"
+            },
+            "name": "Search (x-www-form-urlencoded)",
+            "seq": 5,
+            "uid": "QjLnflgMY5BZP1Xgg21Cj"
+          },
+          {
+            "app": {},
+            "type": "folder",
+            "items": [
+              {
+                "app": {},
+                "type": "folder",
+                "items": [
+                  {
+                    "app": {},
+                    "type": "http-request",
+                    "examples": [],
+                    "settings": {
+                      "encodeUrl": true,
+                      "forwardAuthorizationHeader": false
+                    },
+                    "request": {
+                      "docs": "",
+                      "body": {
+                        "file": [],
+                        "graphql": {},
+                        "multipartForm": [],
+                        "formUrlEncoded": [],
+                        "xml": null,
+                        "text": null,
+                        "json": null,
+                        "mode": "none"
+                      },
+                      "auth": {
+                        "mode": "none",
+                        "basic": null,
+                        "bearer": null,
+                        "awsv4": null,
+                        "apikey": null,
+                        "oauth1": null,
+                        "oauth2": null,
+                        "digest": null,
+                        "ntlm": null
+                      },
+                      "params": [],
+                      "headers": [],
+                      "method": "DELETE",
+                      "url": "{{baseUrl}}/{{apiVersion}}/orders/archived/{{orderId}}"
+                    },
+                    "name": "Delete archived order",
+                    "seq": 1,
+                    "uid": "VImqrWrrUdv0LuCwr1VYB"
+                  }
+                ],
+                "root": {
+                  "docs": "",
+                  "meta": {
+                    "name": "Legacy"
+                  },
+                  "request": {
+                    "auth": {
+                      "mode": "inherit",
+                      "basic": null,
+                      "bearer": null,
+                      "awsv4": null,
+                      "apikey": null,
+                      "oauth1": null,
+                      "oauth2": null,
+                      "digest": null,
+                      "ntlm": null
+                    },
+                    "headers": [],
+                    "script": {},
+                    "tests": "",
+                    "vars": {}
+                  }
+                },
+                "settings": {},
+                "name": "Legacy",
+                "seq": 1,
+                "uid": "9D6mHFdvaSX9ctpVZWEGe"
+              }
+            ],
+            "root": {
+              "docs": "",
+              "meta": {
+                "name": "Archived"
+              },
+              "request": {
+                "auth": {
+                  "mode": "inherit",
+                  "basic": null,
+                  "bearer": null,
+                  "awsv4": null,
+                  "apikey": null,
+                  "oauth1": null,
+                  "oauth2": null,
+                  "digest": null,
+                  "ntlm": null
+                },
+                "headers": [],
+                "script": {},
+                "tests": "",
+                "vars": {}
+              }
+            },
+            "settings": {},
+            "name": "Archived",
+            "seq": 6,
+            "uid": "AZxJMQbMFPFPMq9gcY2vO"
+          }
+        ],
+        "root": {
+          "docs": "",
+          "meta": {
+            "name": "Orders"
+          },
+          "request": {
+            "auth": {
+              "mode": "basic",
+              "basic": {
+                "username": "{{basicUser}}",
+                "password": "{{basicPass}}"
+              },
+              "bearer": null,
+              "awsv4": null,
+              "apikey": null,
+              "oauth1": null,
+              "oauth2": null,
+              "digest": null,
+              "ntlm": null
+            },
+            "headers": [],
+            "script": {
+              "req": "console.log('folder pre-request');"
+            },
+            "tests": "",
+            "vars": {}
+          }
+        },
+        "settings": {},
+        "name": "Orders",
+        "seq": 2,
+        "uid": "s8nqfrm39BDGrWkqxYH8c"
+      },
+      {
+        "app": {},
+        "type": "folder",
+        "items": [
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": "{ \"filter\": { \"status\": \"open\" } }",
+                "mode": "json"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "GET",
+              "url": "{{baseUrl}}/{{apiVersion}}/reports"
+            },
+            "name": "GET with body",
+            "seq": 1,
+            "uid": "lxn40M2jJi31nEYf4lqwq"
+          },
+          {
+            "app": {},
+            "type": "graphql-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "url": "{{baseUrl}}/graphql",
+              "method": "POST",
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "headers": [],
+              "params": [],
+              "body": {
+                "mode": "graphql",
+                "json": null,
+                "text": null,
+                "xml": null,
+                "formUrlEncoded": [],
+                "multipartForm": [],
+                "file": [],
+                "graphql": {
+                  "query": "query { order(id: 1042) { id status } }",
+                  "variables": ""
+                }
+              },
+              "docs": ""
+            },
+            "name": "GraphQL query",
+            "seq": 2,
+            "uid": "7NpIrD0aYxwK3kzQnOElJ"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [
+                  {
+                    "uid": "mvaSke4eQGerwZSXCnQnu",
+                    "selected": true,
+                    "filePath": "/Users/sara/Pictures/logo.png",
+                    "contentType": "image/png"
+                  }
+                ],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "file"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [
+                {
+                  "uid": "sYR84Zr2mFaOtNqUsjgpC",
+                  "name": "Content-Type",
+                  "value": "image/png",
+                  "description": "",
+                  "enabled": true
+                }
+              ],
+              "method": "PUT",
+              "url": "{{baseUrl}}/{{apiVersion}}/assets/logo"
+            },
+            "name": "Upload binary",
+            "seq": 3,
+            "uid": "k5SW5Yl1tFUlz2M08skWw"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "mode": "none",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "HEAD",
+              "url": "https://status.example.test/health"
+            },
+            "name": "Health (absolute URL, no variables)",
+            "seq": 4,
+            "uid": "8jiILdTUBKhMDkc4Qfetf"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "mode": "inherit",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": null,
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "PURGE",
+              "url": "{{baseUrl}}/cache"
+            },
+            "name": "Custom method PURGE",
+            "seq": 5,
+            "uid": "kj5t5rKLfEomRekWhlRp2"
+          },
+          {
+            "app": {},
+            "type": "http-request",
+            "examples": [],
+            "settings": {
+              "encodeUrl": true,
+              "forwardAuthorizationHeader": false
+            },
+            "request": {
+              "docs": "",
+              "body": {
+                "file": [],
+                "graphql": {},
+                "multipartForm": [],
+                "formUrlEncoded": [],
+                "xml": null,
+                "text": null,
+                "json": null,
+                "mode": "none"
+              },
+              "auth": {
+                "mode": "digest",
+                "basic": null,
+                "bearer": null,
+                "awsv4": null,
+                "apikey": null,
+                "oauth1": null,
+                "oauth2": null,
+                "digest": {
+                  "username": "u",
+                  "password": "p"
+                },
+                "ntlm": null
+              },
+              "params": [],
+              "headers": [],
+              "method": "GET",
+              "url": "{{baseUrl}}/digest"
+            },
+            "name": "Digest auth",
+            "seq": 6,
+            "uid": "7FjWukphGzdzrlJthMwQ0"
+          }
+        ],
+        "root": {
+          "docs": "",
+          "meta": {
+            "name": "Misc"
+          },
+          "request": {
+            "auth": {
+              "mode": "inherit",
+              "basic": null,
+              "bearer": null,
+              "awsv4": null,
+              "apikey": null,
+              "oauth1": null,
+              "oauth2": null,
+              "digest": null,
+              "ntlm": null
+            },
+            "headers": [],
+            "script": {},
+            "tests": "",
+            "vars": {}
+          }
+        },
+        "settings": {},
+        "name": "Misc",
+        "seq": 3,
+        "uid": "K7N73k4vucdF0AHTlmU0G"
+      }
+    ],
+    "name": "Orders API (P4 import fixture)",
+    "uid": "3gtokE3EgvpnIIRoSPL2B",
+    "version": "1",
+    "packageReport": {
+      "safeMode": [],
+      "devMode": [],
+      "needsInstall": [],
+      "unsupported": [],
+      "hasAny": false
+    }
+  },
+  "issues": [],
+  "scriptTranslationReport": {
+    "preserveScripts": false,
+    "fullyTranslated": true,
+    "apiUsagesTotal": 16,
+    "apiUsagesUntranslated": 0,
+    "untranslatedApis": {},
+    "scriptsUsingRegexFallback": 0
+  }
+}
