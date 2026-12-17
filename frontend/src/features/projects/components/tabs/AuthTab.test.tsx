@@ -503,12 +503,52 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.getByRole('button', { name: 'Add area' })).toHaveFocus()
   })
 
-  it('shows the stock default area as All endpoints, but renames it starting from the stored name', async () => {
+  function recordAreaRenames() {
+    const bodies: unknown[] = []
+    server.use(
+      http.put(`${API}/auth-areas/area-default`, async ({ request }) => {
+        const body = (await request.json()) as Partial<AuthArea>
+        bodies.push(body)
+        return HttpResponse.json({ data: makeArea(body) })
+      }),
+    )
+    return bodies
+  }
+
+  it("opens the stock default area's rename box with the name it shows", async () => {
     const user = userEvent.setup()
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     await user.click(await screen.findByRole('button', { name: 'Rename area All endpoints' }))
-    expect(screen.getByRole('textbox', { name: 'Area name' })).toHaveValue('Everything else')
+    expect(screen.getByRole('textbox', { name: 'Area name' })).toHaveValue('All endpoints')
+  })
+
+  it('saves nothing when the shown name is submitted unchanged', async () => {
+    const bodies = recordAreaRenames()
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Rename area All endpoints' }))
+    await user.keyboard('{Enter}')
+
+    expect(screen.queryByRole('textbox', { name: 'Area name' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'All endpoints' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rename area All endpoints' })).toHaveFocus()
+    expect(bodies).toEqual([])
+  })
+
+  it('saves a newly typed area name', async () => {
+    const bodies = recordAreaRenames()
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Rename area All endpoints' }))
+    const input = screen.getByRole('textbox', { name: 'Area name' })
+    await user.clear(input)
+    await user.type(input, 'Main API{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Area name' })).not.toBeInTheDocument())
+    expect(bodies).toEqual([{ name: 'Main API' }])
   })
 
   it('keeps a default area its owner renamed under that name', async () => {

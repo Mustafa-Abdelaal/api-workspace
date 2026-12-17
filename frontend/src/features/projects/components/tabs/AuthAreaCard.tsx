@@ -297,6 +297,11 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
   const targetCount = folderTargets.length + endpointTargets.length
 
   function rename(name: string) {
+    // The box opens with the shown name, which for the stock default area is not the stored one.
+    if (name === areaMenuLabel(area)) {
+      setRenaming(false)
+      return
+    }
     updateArea.mutate({ id: area.id, payload: { name } }, {
       onSuccess: () => setRenaming(false),
       onError: (error) => toastSaveError(error, 'Area name'),
@@ -355,7 +360,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
         {renaming ? (
           <NameForm
             label="Area name"
-            initial={area.name}
+            initial={areaMenuLabel(area)}
             submitLabel="Rename"
             pending={updateArea.isPending}
             onSubmit={rename}
