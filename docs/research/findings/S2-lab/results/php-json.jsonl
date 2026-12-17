@@ -1,0 +1,5 @@
+{"test":"contracts-decode","endpoints":120,"environments":3,"json_bytes_each":401760,"ms_median":5.2,"extra_memory_mb":7.4}
+{"test":"contracts-decode","endpoints":1000,"environments":3,"json_bytes_each":3350200,"ms_median":73.5,"extra_memory_mb":59.2}
+{"test":"contracts-decode","endpoints":5000,"environments":3,"json_bytes_each":16764200,"ms_median":372,"extra_memory_mb":288.4}
+{"test":"run-200-threads","body_bytes":10000,"run_json_mb":2.5,"encode_ms":7.4,"decode_ms":5.9,"mysql_default_max_allowed_packet_mb":64}
+{"test":"run-200-threads","body_bytes":100000,"run_json_mb":24.8,"encode_ms":70.3,"decode_ms":80.3,"mysql_default_max_allowed_packet_mb":64}

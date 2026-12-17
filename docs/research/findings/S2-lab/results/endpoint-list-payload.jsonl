@@ -1,0 +1,6 @@
+{"test":"endpoint-list-payload","rows":100,"shape":"full rows (today)","rawKB":134,"gzipKB":4,"brotliKB":2,"parseMsNode":0.41}
+{"test":"endpoint-list-payload","rows":100,"shape":"sidebar fields only","rawKB":28,"gzipKB":2,"brotliKB":1,"parseMsNode":0.06}
+{"test":"endpoint-list-payload","rows":1000,"shape":"full rows (today)","rawKB":1343,"gzipKB":27,"brotliKB":11,"parseMsNode":4.11}
+{"test":"endpoint-list-payload","rows":1000,"shape":"sidebar fields only","rawKB":285,"gzipKB":17,"brotliKB":8,"parseMsNode":0.64}
+{"test":"endpoint-list-payload","rows":5000,"shape":"full rows (today)","rawKB":6738,"gzipKB":130,"brotliKB":46,"parseMsNode":21.39}
+{"test":"endpoint-list-payload","rows":5000,"shape":"sidebar fields only","rawKB":1441,"gzipKB":86,"brotliKB":32,"parseMsNode":3.05}

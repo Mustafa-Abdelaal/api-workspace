@@ -1,0 +1,6 @@
+{"test":"tree-rows","rows":100,"mode":"plain","runs":5,"insertAndLayoutMs":15.9,"restyleMs":2.1,"filterHalfMs":0.3,"elements":3005,"domNodes":3319}
+{"test":"tree-rows","rows":100,"mode":"content-visibility","runs":5,"insertAndLayoutMs":4.7,"restyleMs":0.4,"filterHalfMs":0.3,"elements":3005,"domNodes":3319}
+{"test":"tree-rows","rows":1000,"mode":"plain","runs":5,"insertAndLayoutMs":131.7,"restyleMs":21.5,"filterHalfMs":2.4,"elements":30005,"domNodes":33019}
+{"test":"tree-rows","rows":1000,"mode":"content-visibility","runs":5,"insertAndLayoutMs":41.3,"restyleMs":3.3,"filterHalfMs":3.4,"elements":30005,"domNodes":33019}
+{"test":"tree-rows","rows":5000,"mode":"plain","runs":5,"insertAndLayoutMs":745.7,"restyleMs":96.7,"filterHalfMs":10.9,"elements":150005,"domNodes":165010}
+{"test":"tree-rows","rows":5000,"mode":"content-visibility","runs":5,"insertAndLayoutMs":258.4,"restyleMs":24.3,"filterHalfMs":21.2,"elements":150005,"domNodes":165010}
