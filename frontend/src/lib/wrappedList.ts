@@ -40,23 +40,9 @@ function paginatorBranches(
 }
 
 /**
- * Detects a Laravel length-aware paginator response: the root object has exactly the keys
- * `data`, `links` and `meta`. Returns the `data` branch so the caller can edit its item node as
- * if it were the root. Returns `null` for any other shape (a plain wrapped list, extra root
- * keys, empty `links`/`meta`, an array `links`, scalar `data`, etc.). `listResponseShape` uses
- * this strict form; the dialog uses `detectPaginatedListWithExtras` for bodies with extra keys.
- */
-export function detectPaginatedList(tree: JsonTreeNode): JsonTreeBranch | null {
-  if (tree.fields.length > 0 || tree.opaque.length > 0) return null
-  if (tree.branches.length !== 3) return null
-  return paginatorBranches(tree)?.data ?? null
-}
-
-/**
- * The dialog's paginator detector: same `data`/`links`/`meta` checks as `detectPaginatedList`,
- * but any other root key is allowed and returned as an endpoint field payload (ADR 030 §2).
- * `listResponseShape` keeps calling the strict detector, so linking an existing Resource
- * does not change for a body with extra keys.
+ * The paginator detector: the `data`/`links`/`meta` checks above, and every other root key is
+ * returned as an endpoint field payload (ADR 030 §2). Returns the `data` branch so the caller can
+ * edit its item node as if it were the root.
  */
 export function detectPaginatedListWithExtras(
   tree: JsonTreeNode,
@@ -92,15 +78,20 @@ export function detectPaginatedListWithExtras(
   return { branch: paginator.data, extras }
 }
 
+export interface ListShape {
+  response_shape: 'list' | 'paginated'
+  response_wrapped: boolean
+  /** Root keys beside `data` in a paginator body, saved on the endpoint; present only when there are some. */
+  extraFields?: CreateFieldPayload[]
+}
+
 /** How a response body should be linked as a shape (ADR 030): `listResponseShape` recognises the
  *  list forms — a lone `{ "data": [ {…}, … ] }` (wrapped), a top-level non-empty array whose first
- *  item is a plain object (bare), and a Laravel paginator `{ data, links, meta }` (paginated) — and
- *  returns the shape fields to send with the Resource. Anything else (a single object, an array of
- *  scalars, an empty array, invalid JSON) returns `null`, so the caller leaves any hand-set shape
- *  untouched. */
-export function listResponseShape(
-  body: string,
-): { response_shape: 'list' | 'paginated'; response_wrapped: boolean } | null {
+ *  item is a plain object (bare), and a Laravel paginator `{ data, links, meta }`, with or without
+ *  other root keys (paginated) — and returns the shape to link with the Resource. Anything else
+ *  (a single object, an array of scalars, an empty array, invalid JSON) returns `null`, so the
+ *  caller leaves any hand-set shape untouched. */
+export function listResponseShape(body: string): ListShape | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(body)
@@ -114,8 +105,13 @@ export function listResponseShape(
       return { response_shape: 'list', response_wrapped: true }
     }
     // The paginated form: `data` + `links` + `meta` with `links.first` or `meta.current_page`.
-    if (detectPaginatedList(tree)) {
-      return { response_shape: 'paginated', response_wrapped: true }
+    const paginated = detectPaginatedListWithExtras(tree)
+    if (paginated) {
+      return {
+        response_shape: 'paginated',
+        response_wrapped: true,
+        ...(paginated.extras.length > 0 ? { extraFields: paginated.extras } : {}),
+      }
     }
     return null
   }

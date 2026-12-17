@@ -269,6 +269,46 @@ describe('ContractView', () => {
     expect(bodies[0]).toMatchObject({ response_shape: 'paginated', response_wrapped: true })
   })
 
+  it('links a Resource as paginated and saves the extra root keys', async () => {
+    const user = userEvent.setup()
+    const patches: unknown[] = []
+    const batches: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patches.push(await request.json())
+        return HttpResponse.json({ data: { ...bareEndpoint, resource_id: mockResources[0].id } })
+      }),
+      http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/endpoints/:endpointId/response-fields/batch`, async ({ request }) => {
+        batches.push(await request.json())
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+    )
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: {
+          status: 'success',
+          response: {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            body: '{"success":true,"data":[{"id":1}],"links":{"first":"a"},"meta":{"current_page":1}}',
+            durationMs: 10,
+          },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderContractView(bareEndpoint)
+    await user.click(await screen.findByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(batches).toHaveLength(1))
+    expect(patches).toEqual([{ resource_id: mockResources[0].id, response_shape: 'paginated', response_wrapped: true }])
+    expect(batches[0]).toEqual({ fields: [{ name: 'success', type: 'boolean', nullable: false, required: true }] })
+  })
+
   it('links a Resource as a bare list after a top-level array response', async () => {
     const user = userEvent.setup()
     const bodies: Record<string, unknown>[] = []

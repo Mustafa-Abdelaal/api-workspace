@@ -89,4 +89,37 @@ describe('useLinkResource', () => {
     await waitFor(() => expect(patches).toHaveLength(1))
     expect(patches[0]).toEqual({ resource_id: 'r1', response_shape: 'list', response_wrapped: false })
   })
+
+  it('creates only the missing extras', async () => {
+    const patches: unknown[] = []
+    const batches: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, async ({ request }) => {
+        patches.push(await request.json())
+        return HttpResponse.json({ data: endpoint })
+      }),
+      http.get(`${API}/endpoints/${endpoint.id}/response-fields`, () =>
+        HttpResponse.json({ data: [{ id: 'f1', name: 'success' }] }),
+      ),
+      http.post(`${API}/endpoints/${endpoint.id}/response-fields/batch`, async ({ request }) => {
+        batches.push(await request.json())
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+    )
+    const { result } = renderHook(() => useLinkResource(mockProjects[0].id), { wrapper })
+    const status = { name: 'status', type: 'string', nullable: false, required: true } as const
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        endpointId: endpoint.id,
+        resourceId: 'r1',
+        response_shape: 'paginated',
+        response_wrapped: true,
+        extraFields: [{ name: 'success', type: 'boolean', nullable: false, required: true }, status],
+      })
+    })
+
+    expect(patches).toEqual([{ resource_id: 'r1', response_shape: 'paginated', response_wrapped: true }])
+    expect(batches).toEqual([{ fields: [status] }])
+  })
 })

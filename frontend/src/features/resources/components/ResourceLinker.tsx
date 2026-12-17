@@ -22,6 +22,7 @@ import {
 import { ResourceFormModal } from './ResourceFormModal'
 import { useLinkResource } from '@/features/endpoints/queries/useLinkResource'
 import { useUIStore } from '@/lib/store'
+import type { ListShape } from '@/lib/wrappedList'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 
@@ -38,8 +39,9 @@ interface ResourceLinkerProps {
   /** Switch the workspace to the Examples view for this endpoint; rendered only when given. */
   onOpenExamples?: () => void
   /** A list or paginated response's shape, computed by the caller: spread into the link so the
-   *  Resource and its shape save together. `null`/omitted leaves any hand-set shape untouched. */
-  listShape?: { response_shape: 'list' | 'paginated'; response_wrapped: boolean } | null
+   *  Resource, its shape and a paginator's extra root keys save together. `null`/omitted leaves any
+   *  hand-set shape untouched. */
+  listShape?: ListShape | null
 }
 
 export function ResourceLinker({
