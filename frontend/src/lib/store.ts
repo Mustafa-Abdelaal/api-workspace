@@ -2869,6 +2869,11 @@ export function countUnsavedSecretDraftTabs(): number {
   return countTabsWithTypedSecrets(state.openTabs, state, _seedServerValues)
 }
 
+/** Whether this tab's draft was seeded from its saved values since the app loaded or the person signed in. */
+export function hasSeededDraft(tabId: string): boolean {
+  return tabId in _seedServerValues
+}
+
 // ── Derived selectors ─────────────────────────────────────────────────────────
 
 /** Returns the active WorkspaceTab, or null when no tab is active. */
