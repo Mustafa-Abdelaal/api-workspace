@@ -1,0 +1,27 @@
+{
+  "name": "u2-lab",
+  "version": "1.0.0",
+  "description": "U2 lab: response tree sketches, fixtures and benchmarks (research only, not product code)",
+  "scripts": {
+    "fixtures": "node fixtures/make-fixtures.mjs",
+    "bench:build": "esbuild bench/app.jsx --bundle --minify --format=iife --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=bench/bundle.js",
+    "bench:tree": "npm run bench:build && node bench/run-bench.mjs > bench/results-tree.jsonl",
+    "bench:parse": "node bench/run-parse.mjs > bench/results-parse.jsonl",
+    "sketch:build": "node prototypes/build.mjs",
+    "sketch:shots": "node prototypes/build.mjs && node prototypes/shoot.mjs",
+    "probe": "node probe.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@sparticuz/chromium": "^158.0.1",
+    "@tanstack/react-virtual": "^3.15.3",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^24.43.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "private": true,
+  "type": "module"
+}
