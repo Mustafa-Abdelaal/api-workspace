@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { SyncSenderKit } from './SyncSenderKit'
 import { buildSyncSnippets } from '@/lib/syncSenderSnippets'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser } from '@/test/handlers'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { server } from '@/test/server'
 
 const URL = 'http://localhost:8000/api/integrations/pms/sync'
+const PROJECT_ID = '01JRTEST00000000PROJECT01'
 const snippets = buildSyncSnippets(URL)
 
 const writeTextMock = vi.fn().mockResolvedValue(undefined)
 
 function renderKit() {
-  return render(<SyncSenderKit integrationKey="pms" url={URL} />)
+  return renderWithProviders(<SyncSenderKit projectId={PROJECT_ID} integrationKey="pms" url={URL} />)
 }
 
 function openKit() {
@@ -28,6 +34,28 @@ describe('SyncSenderKit', () => {
     // jsdom exposes clipboard on the prototype as non-writable; shadow it on the instance.
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: writeTextMock }, configurable: true })
     writeTextMock.mockClear()
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+  })
+
+  it("names one of the project's environments in the CI scripts", async () => {
+    server.use(
+      http.get(`http://localhost:8000/api/projects/${PROJECT_ID}/environments`, () =>
+        HttpResponse.json({
+          data: ['staging', 'qa'].map((name) => ({ id: name, project_id: PROJECT_ID, name, is_active: false, is_local: false })),
+        }),
+      ),
+    )
+    renderKit()
+    openKit()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'GitHub Actions' }))
+    await waitFor(() => expect(codeBlock().textContent).toContain('POSTBOY_ENVIRONMENT: "staging"'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy GitHub Actions script' }))
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('POSTBOY_ENVIRONMENT: "staging"')))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Azure Pipelines' }))
+    expect(codeBlock().textContent).toContain('POSTBOY_ENVIRONMENT: "staging"')
   })
 
   it('is closed by default and opens with six tabs on cURL', () => {

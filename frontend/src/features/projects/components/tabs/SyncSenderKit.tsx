@@ -2,7 +2,8 @@ import { useId, useState } from 'react'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { InfoTip } from '@/components/InfoTip'
 import { Button } from '@/components/ui/button'
-import { buildSyncSnippets, type SyncSnippetId } from '@/lib/syncSenderSnippets'
+import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
+import { buildSyncSnippets, pickCiEnvironmentName, type SyncSnippetId } from '@/lib/syncSenderSnippets'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { cn } from '@/lib/utils'
 
@@ -10,6 +11,8 @@ const INFO =
   'Scripts that push your OpenAPI file here. Store the project code as POSTBOY_SYNC_CODE; set POSTBOY_ENVIRONMENT to name the environment. Each one does a dry run first and stops on errors.'
 
 interface SyncSenderKitProps {
+  /** The project whose environment names fill the CI scripts. */
+  projectId: string
   /** The integration's key, naming this row's kit for assistive tech. */
   integrationKey: string
   /** The integration's push URL (`syncUrl(integration.key)` in `IntegrationsTab`). */
@@ -17,8 +20,9 @@ interface SyncSenderKitProps {
 }
 
 /** The tab strip and code block, mounted only while the box is open so it always opens on cURL. */
-function SyncSenderPanel({ url }: { url: string }) {
-  const snippets = buildSyncSnippets(url)
+function SyncSenderPanel({ projectId, url }: { projectId: string; url: string }) {
+  const { data: environments } = useEnvironmentList(projectId)
+  const snippets = buildSyncSnippets(url, pickCiEnvironmentName(environments))
   const [selectedId, setSelectedId] = useState<SyncSnippetId>('curl')
   const baseId = useId()
   const panelId = `${baseId}-panel`
@@ -74,7 +78,7 @@ function SyncSenderPanel({ url }: { url: string }) {
 /** "Push from your pipeline": closed-by-default copy-ready push scripts for one integration
  *  (SYNC-SENDER-KIT). The scripts read the code from `POSTBOY_SYNC_CODE`, so the box never holds a
  *  secret and every member who sees the row sees it. */
-export function SyncSenderKit({ integrationKey, url }: SyncSenderKitProps) {
+export function SyncSenderKit({ projectId, integrationKey, url }: SyncSenderKitProps) {
   const [open, setOpen] = useState(false)
   const detailId = useId()
 
@@ -96,7 +100,7 @@ export function SyncSenderKit({ integrationKey, url }: SyncSenderKitProps) {
       </div>
       {open && (
         <div id={detailId} role="group" aria-label={`Push scripts for ${integrationKey}`}>
-          <SyncSenderPanel url={url} />
+          <SyncSenderPanel projectId={projectId} url={url} />
         </div>
       )}
     </div>

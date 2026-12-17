@@ -368,7 +368,7 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
             </p>
             <CopyValueButton value={url} label={`push URL for ${integration.key}`} className="opacity-100" />
           </div>
-          <SyncSenderKit integrationKey={integration.key} url={url} />
+          <SyncSenderKit projectId={projectId} integrationKey={integration.key} url={url} />
           <LastPush integration={integration} />
           <IntegrationReadiness projectId={projectId} integration={integration} />
           <SourceContracts integration={integration} projectId={projectId} isOwner={isOwner} />

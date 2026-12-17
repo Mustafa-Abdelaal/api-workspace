@@ -1,4 +1,6 @@
-export type SyncSnippetId = 'curl' | 'node' | 'python' | 'go' | 'github' | 'azure'
+import type { Environment } from '@/types/variable'
+
+export type SyncSnippetId ='curl' | 'node' | 'python' | 'go' | 'github' | 'azure'
 
 export interface SyncSnippet {
   id: SyncSnippetId
@@ -8,6 +10,21 @@ export interface SyncSnippet {
   language: string
   /** The ready-to-run script the Copy button copies. */
   code: string
+}
+
+/** The environment the two CI scripts name: `production`, else a `prod…` one, else the first. Never
+ *  a `local` one (the project code gets a 422 for it) or a name holding `$` (GitHub and Azure expand
+ *  `${{ … }}` and `$(…)` in the YAML, which could send a pipeline secret). */
+export function pickCiEnvironmentName(environments: Pick<Environment, 'name' | 'is_local'>[] | undefined): string {
+  const names = (environments ?? [])
+    .filter((environment) => !environment.is_local && !environment.name.includes('$'))
+    .map((environment) => environment.name)
+  return (
+    names.find((name) => name === 'production') ??
+    names.find((name) => name.toLowerCase().startsWith('prod')) ??
+    names[0] ??
+    'production'
+  )
 }
 
 /** Indents every non-empty line by `spaces`, to nest the cURL script inside a CI step's `run: |`. */
@@ -28,16 +45,17 @@ function indentBlock(code: string, spaces: number): string {
  * `POSTBOY_SYNC_CODE`, and `POSTBOY_ENVIRONMENT` names the environment (unset or empty means the
  * Manual push). A non-2xx reply — 401, 403, 409, 413, 422 included — prints the status and body
  * and exits 1. Wire contract: `docs/source-sync.md` §4.
+ * The two CI steps set the variable themselves, to `ciEnvironment`.
  */
-export function buildSyncSnippets(url: string): SyncSnippet[] {
+export function buildSyncSnippets(url: string, ciEnvironment = 'production'): SyncSnippet[] {
   const curl = buildCurl(url)
   return [
     { id: 'curl', label: 'cURL', language: 'shell', code: curl },
     { id: 'node', label: 'Node', language: 'javascript', code: buildNode(url) },
     { id: 'python', label: 'Python', language: 'python', code: buildPython(url) },
     { id: 'go', label: 'Go', language: 'go', code: buildGo(url) },
-    { id: 'github', label: 'GitHub Actions', language: 'yaml', code: buildGithubActions(curl) },
-    { id: 'azure', label: 'Azure Pipelines', language: 'yaml', code: buildAzurePipelines(curl) },
+    { id: 'github', label: 'GitHub Actions', language: 'yaml', code: buildGithubActions(curl, ciEnvironment) },
+    { id: 'azure', label: 'Azure Pipelines', language: 'yaml', code: buildAzurePipelines(curl, ciEnvironment) },
   ]
 }
 
@@ -289,20 +307,20 @@ func main() {
 }`
 }
 
-function buildGithubActions(curl: string): string {
+function buildGithubActions(curl: string, environment: string): string {
   return `- name: Push the API contract to Postboy
   env:
     POSTBOY_SYNC_CODE: \${{ secrets.POSTBOY_SYNC_CODE }}
-    POSTBOY_ENVIRONMENT: production
+    POSTBOY_ENVIRONMENT: ${JSON.stringify(environment)}
   run: |
 ${indentBlock(curl, 4)}`
 }
 
-function buildAzurePipelines(curl: string): string {
+function buildAzurePipelines(curl: string, environment: string): string {
   return `- script: |
 ${indentBlock(curl, 4)}
   displayName: Push the API contract to Postboy
   env:
     POSTBOY_SYNC_CODE: $(POSTBOY_SYNC_CODE)
-    POSTBOY_ENVIRONMENT: production`
+    POSTBOY_ENVIRONMENT: ${JSON.stringify(environment)}`
 }

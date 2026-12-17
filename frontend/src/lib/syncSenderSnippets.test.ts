@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSyncSnippets } from './syncSenderSnippets'
+import { buildSyncSnippets, pickCiEnvironmentName } from './syncSenderSnippets'
 
 const URL = 'http://localhost:8000/api/integrations/pms/sync'
 
@@ -54,5 +54,36 @@ describe('buildSyncSnippets', () => {
     expect(azure).toContain('displayName: Push the API contract to Postboy')
     expect(azure).toContain('- script: |')
     expect(azure).toContain('    status=$(push true)')
+  })
+
+  it('writes the CI environment name quoted into both CI scripts and leaves the other four alone', () => {
+    for (const snippet of buildSyncSnippets(URL, 'qa: "EU" #1')) {
+      if (snippet.id === 'github' || snippet.id === 'azure') {
+        expect(snippet.code).toContain('POSTBOY_ENVIRONMENT: "qa: \\"EU\\" #1"')
+      } else {
+        expect(snippet.code).toBe(snippets.find((other) => other.id === snippet.id)!.code)
+      }
+    }
+  })
+})
+
+describe('pickCiEnvironmentName', () => {
+  const shared = (name: string) => ({ name, is_local: false })
+  const local = { name: 'local', is_local: true }
+
+  it('picks production, then a prod-like name, then the first', () => {
+    expect(pickCiEnvironmentName([shared('staging'), shared('production')])).toBe('production')
+    expect(pickCiEnvironmentName([shared('prod-eu'), shared('production')])).toBe('production')
+    expect(pickCiEnvironmentName([shared('staging'), shared('Prod-EU')])).toBe('Prod-EU')
+    expect(pickCiEnvironmentName([shared('pre-prod'), shared('qa')])).toBe('pre-prod')
+  })
+
+  it('skips local and $ names and falls back to production', () => {
+    expect(pickCiEnvironmentName([local, shared('qa')])).toBe('qa')
+    expect(pickCiEnvironmentName([shared('${{ secrets.X }}'), shared('qa')])).toBe('qa')
+    expect(pickCiEnvironmentName([shared('prod-$(TOKEN)'), shared('qa')])).toBe('qa')
+    expect(pickCiEnvironmentName(undefined)).toBe('production')
+    expect(pickCiEnvironmentName([])).toBe('production')
+    expect(pickCiEnvironmentName([local])).toBe('production')
   })
 })
