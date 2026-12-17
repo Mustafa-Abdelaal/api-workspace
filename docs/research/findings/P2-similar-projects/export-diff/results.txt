@@ -1,0 +1,7 @@
+files: postman=1 (164509 bytes, 5078 lines); per-endpoint yaml=132 files
+s1 postman: 1+/1- (longest changed line 216 chars) | yaml: 1+/1- in 1 file(s)
+s2 postman: 45+/45- (longest changed line 300 chars) | yaml: 1+/1- in 1 file(s)
+s4 postman: 1+/1- (longest changed line 335 chars) | yaml: 1+/0- in 1 file(s)
+s5 postman: 8+/8- (longest changed line 300 chars) | yaml: 2+/2- in 2 file(s)
+concurrent add, postman: CONFLICT (1 file)
+concurrent add, files: clean

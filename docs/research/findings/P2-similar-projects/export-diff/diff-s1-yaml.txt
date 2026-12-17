@@ -1,0 +1,7 @@
+diff --git a/files/orders/put-orders-0.E0_0.yaml b/files/orders/put-orders-0.E0_0.yaml
+index 696c218..8cb69a1 100644
+--- a/files/orders/put-orders-0.E0_0.yaml
++++ b/files/orders/put-orders-0.E0_0.yaml
+@@ -11 +11 @@ body:
+-  stock_1: 753
++  renamed_field: 753

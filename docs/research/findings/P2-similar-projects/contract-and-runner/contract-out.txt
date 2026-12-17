@@ -1,0 +1,70 @@
+ FAIL  order ⏲ 0.048s ⬆ 0 bytes ⬇ 0 bytes
+
+Summary
+
+  ✕ get order failed after 0.047s
+
+● order › get order
+
+Request  HTTP 
+
+GET http://127.0.0.1:18080/orders/1 HTTP/1.1
+
+Response
+
+HTTP/1.1 200 OK
+content-type: application/json
+date: Thu 17 Dec 2026 13:11:46 GMT
+connection: close
+content-length: 65
+
+{"id":1,"total":"200","status":"paid","extra_internal_flag":true}
+
+Checks
+
+✕ JSON Schema
+
+Expected
+
+{
+  "type": "object",
+  "required": [
+    "id",
+    "total",
+    "currency",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "total": {
+      "type": "integer"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    }
+  }
+}
+
+Given
+
+{
+  "id": 1,
+  "total": "200",
+  "status": "paid",
+  "extra_internal_flag": true
+}
+
+✔ Status
+
+Tests: 1 failed, 0 passed, 1 total
+Steps: 1 failed, 0 skipped, 0 passed, 1 total
+Time:  0.372s, estimated 0s
+CO2:   0.00002g
+
+Workflow failed after 0.372s
+Give us your feedback on https://step.ci/feedback
