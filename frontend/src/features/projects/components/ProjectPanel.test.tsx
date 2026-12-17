@@ -92,8 +92,8 @@ describe('ProjectPanel', () => {
       http.get(`${API}/projects`, () =>
         HttpResponse.json({
           data: [
-            { ...mockProjects[0], name: 'Bookshop', owner_name: 'Sara Ali' },
-            { ...mockProjects[1], name: 'Bookshop', owner_name: 'Omar Nabil' },
+            { ...mockProjects[0], name: 'Bookshop', owner_name: 'Sara Ali', my_role: 'backend' },
+            { ...mockProjects[1], name: 'Bookshop', owner_name: 'Omar Nabil', my_role: 'backend' },
           ],
         }),
       ),
@@ -104,6 +104,32 @@ describe('ProjectPanel', () => {
     expect(screen.getByRole('menuitem', { name: 'Bookshop (by Sara Ali)' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Bookshop (by Omar Nabil)' })).toBeInTheDocument()
     expect(screen.getByText('by Omar Nabil')).toBeInTheDocument()
+  })
+
+  it('says by you for your own same-named project, in the row, tooltip and screen-reader names', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockProjects[0], name: 'Bookshop', owner_name: 'Test User' },
+            { ...mockProjects[1], name: 'Bookshop', owner_name: 'Omar Nabil', my_role: 'backend' },
+          ],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderPanel()
+
+    const current = await screen.findByRole('button', { name: 'Switch project, current Bookshop (by you)' })
+    expect(current).toHaveAttribute('title', 'Bookshop — by you')
+    expect(screen.getByRole('button', { name: 'Open settings for Bookshop (by you)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Bookshop (by you)' })).toBeInTheDocument()
+
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (by you)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (by Omar Nabil)' })).toBeInTheDocument()
+    expect(screen.queryByText(/Test User/)).not.toBeInTheDocument()
   })
 
   it('renders hints for same-named projects and no suffix for uniquely named ones', async () => {

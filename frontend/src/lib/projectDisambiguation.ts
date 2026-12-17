@@ -10,7 +10,8 @@ function truncate(text: string): string {
  *
  * Hint rule per colliding group:
  * - If every project in the group has a different owner (names compared
- *   case-insensitively), the hint is `by <owner name>` (name cut to 24 chars + "…").
+ *   case-insensitively), the hint is `by <owner name>` (name cut to 24 chars + "…"),
+ *   or `by you` for the project the current user owns.
  * - Otherwise, if every project in the group has a non-empty description and all those
  *   descriptions (trimmed, cut to 24 chars + "…") differ from each other, use
  *   the description as the hint.
@@ -40,7 +41,7 @@ export function projectHints(projects: Project[]): Map<string, string> {
     const owners = group.map((p) => p.owner_name.trim())
     if (owners.every((o) => o !== '') && new Set(owners.map((o) => o.toLowerCase())).size === group.length) {
       for (let i = 0; i < group.length; i++) {
-        hints.set(group[i].id, `by ${truncate(owners[i])}`)
+        hints.set(group[i].id, group[i].my_role === 'owner' ? 'by you' : `by ${truncate(owners[i])}`)
       }
       continue
     }

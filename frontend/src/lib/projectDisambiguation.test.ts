@@ -10,7 +10,7 @@ function project(overrides: Partial<Project> = {}): Project {
     base_url: null,
     default_auth_type: 'none',
     default_auth_config: null,
-    my_role: 'owner',
+    my_role: 'backend',
     my_can_edit: true,
     is_official: false,
     owner_name: 'Sara Ali',
@@ -39,6 +39,26 @@ describe('projectHints', () => {
     const hints = projectHints(projects)
     expect(hints.get('1')).toBe('by Sara Ali')
     expect(hints.get('2')).toBe('by Omar Nabil')
+  })
+
+  it('says by you for your own project', () => {
+    const projects = [
+      project({ id: '1', name: 'Bookshop', owner_name: 'Sara Ali', my_role: 'owner' }),
+      project({ id: '2', name: 'Bookshop', owner_name: 'Omar Nabil' }),
+    ]
+    const hints = projectHints(projects)
+    expect(hints.get('1')).toBe('by you')
+    expect(hints.get('2')).toBe('by Omar Nabil')
+  })
+
+  it('keeps the description hints when two same-named projects are both yours', () => {
+    const projects = [
+      project({ id: '1', name: 'Bookshop', my_role: 'owner', description: 'Storefront' }),
+      project({ id: '2', name: 'Bookshop', my_role: 'owner', description: 'Back office' }),
+    ]
+    const hints = projectHints(projects)
+    expect(hints.get('1')).toBe('Storefront')
+    expect(hints.get('2')).toBe('Back office')
   })
 
   it('cuts a long owner name to 24 characters plus …', () => {
