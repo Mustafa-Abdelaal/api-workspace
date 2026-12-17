@@ -1,6 +1,7 @@
 import type { ExecutionRequest, ExecutionResponse, ResponseTimings } from '@/types/execution'
 import { apiFetch, ApiError } from '@/lib/api'
 import { decodeDirectBody } from '@/lib/binaryBody'
+import { desktopGet, DesktopSendError, type DesktopResponse } from '@/lib/desktopGet'
 import { isPrivateHost } from '@/lib/urlUtils'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { getPickedFile, MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_TOTAL_BYTES } from '@/lib/multipartFiles'
@@ -182,7 +183,8 @@ function createAbortGuard(external?: AbortSignal): AbortGuard {
  * regardless of what went wrong.
  *
  * Electron has its own CORS passthrough (electron/main.js), so the desktop
- * build always fetches the target directly. The browser build fetches
+ * build sends to the target directly (through fetch; a GET with a body goes
+ * through the main process, since fetch refuses one). The browser build fetches
  * localhost/private-network targets directly too — the backend proxy can't
  * reach the user's own network anyway, and its SSRF guard would reject them —
  * so only public targets route through the backend proxy (POST
@@ -214,10 +216,12 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   // syntax — normalizing would percent-encode those braces away before the check ever
   // runs, so the original string is threaded through separately just for that lookup.
   const normalized: ExecutionRequest = { ...request, url: normalizeUrl(request.url) }
-  // A browser's fetch refuses a GET with a body, so one to a public host goes through the Postboy
-  // server's proxy even from the desktop app (which otherwise sends straight); a private host has no other way out.
+  // fetch refuses a GET with a body. The desktop app sends one from its main process (electron/httpGet.js),
+  // whatever the host: the Postboy server can't reach a local or company host name, and isPrivateHost only
+  // reads the address text. Without that sender, a public host goes through the server's proxy.
   const getWithBody = normalized.method === 'GET' && (normalized.body !== null || !!normalized.multipart?.length || !!normalized.binary)
-  const viaProxy = (!window.electronAPI || getWithBody) && !isPrivateHost(normalized.url)
+  const viaDesktop = getWithBody && !!window.electronAPI?.sendGetWithBody
+  const viaProxy = !viaDesktop && (!window.electronAPI || getWithBody) && !isPrivateHost(normalized.url)
   // The proxy refuses a file over 10 MB (20 MB in all): said here in plain words, not as its field-path validation text.
   if (viaProxy) {
     const sizes = requestFiles(request).map((f) => f.size)
@@ -227,7 +231,7 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
       return { request, response: { status: 0, statusText: message, headers: {}, body: '', durationMs: 0 } }
     }
   }
-  if (!viaProxy && getWithBody) {
+  if (getWithBody && !viaDesktop && !viaProxy) {
     return {
       request,
       response: { status: 0, statusText: GET_BODY_DIRECT_MESSAGE, headers: {}, body: '', durationMs: 0 },
@@ -236,7 +240,7 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   const guard = createAbortGuard(options.signal)
   try {
     return !viaProxy
-      ? await dispatchDirect(normalized, request.url, guard)
+      ? await dispatchDirect(normalized, request.url, guard, viaDesktop)
       : await dispatchViaProxy(normalized, request.url, guard)
   } finally {
     guard.dispose()
@@ -244,7 +248,7 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
 }
 
 const GET_BODY_DIRECT_MESSAGE =
-  'A GET with a body can’t be sent directly to this address. Remove the body.'
+  'A GET with a body can’t be sent directly to this address from a browser. Use the desktop app, or remove the body.'
 
 /** Time outside the phases below this is rounding noise, not worth an "Other" row. */
 const OTHER_TIMING_MIN_MS = 5
@@ -286,7 +290,44 @@ async function readDirectTimings(url: string, start: number, durationMs: number)
   return { ...phases, ...(other > OTHER_TIMING_MIN_MS ? { other } : {}), direct: true }
 }
 
-async function dispatchDirect(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
+/** One send with the renderer's own fetch, shaped like the desktop main process's answer. */
+async function fetchDirect(url: string, init: RequestInit): Promise<DesktopResponse> {
+  // The browser's timing buffer holds 250 entries and drops new ones once API calls and asset loads
+  // fill it, so make room for this send's own. Not from a `resourcetimingbufferfull` handler: Node's
+  // `performance` (the test environment) loops forever when that handler clears the buffer.
+  performance.clearResourceTimings()
+  const res = await fetch(url, init)
+  // Bytes survive only through arrayBuffer(): text() would replace every invalid sequence.
+  const bytes = new Uint8Array(await res.arrayBuffer())
+
+  const headers: Record<string, string> = {}
+  res.headers.forEach((value, key) => {
+    headers[key] = value
+  })
+
+  return { status: res.status, statusText: res.statusText, headers, bytes }
+}
+
+function describeDirectFailure(err: unknown, url: string): string {
+  const message = err instanceof Error ? err.message : 'Network Error'
+  if (err instanceof DesktopSendError) {
+    if (err.reason === 'connect') return describeConnectionFailure(url, true)
+    if (err.reason === 'certificate') {
+      return `Could not verify the server’s certificate (${message}). A GET with a body is only sent over HTTPS with a trusted certificate — use http://, or remove the body`
+    }
+    return message
+  }
+  return OPAQUE_FETCH_FAILURES.includes(message)
+    ? describeConnectionFailure(url, Boolean(window.electronAPI))
+    : message
+}
+
+async function dispatchDirect(
+  request: ExecutionRequest,
+  originalUrl: string,
+  guard: AbortGuard,
+  viaDesktop: boolean,
+): Promise<DispatchResult> {
   const start = performance.now()
 
   const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal }
@@ -309,28 +350,20 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   }
 
   try {
-    // The browser's timing buffer holds 250 entries and drops new ones once API calls and asset loads
-    // fill it, so make room for this send's own. Not from a `resourcetimingbufferfull` handler: Node's
-    // `performance` (the test environment) loops forever when that handler clears the buffer.
-    performance.clearResourceTimings()
-    const res = await fetch(request.url, init)
-    // Bytes survive only through arrayBuffer(): text() would replace every invalid sequence.
-    const bytes = new Uint8Array(await res.arrayBuffer())
-    const { body, bodyBase64 } = decodeDirectBody(bytes, res.headers.get('content-type'))
+    const res = viaDesktop
+      ? await desktopGet(request.url, request.headers, init.body as BodyInit, guard.signal)
+      : await fetchDirect(request.url, init)
+    const { body, bodyBase64 } = decodeDirectBody(res.bytes, res.headers['content-type'] ?? null)
     const durationMs = Math.round(performance.now() - start)
-    const timings = await readDirectTimings(request.url, start, durationMs)
-
-    const responseHeaders: Record<string, string> = {}
-    res.headers.forEach((value, key) => {
-      responseHeaders[key] = value
-    })
+    // The main process's send leaves no Resource Timing entry.
+    const timings = viaDesktop ? undefined : await readDirectTimings(request.url, start, durationMs)
 
     return {
       request,
       response: {
         status: res.status,
         statusText: res.statusText,
-        headers: responseHeaders,
+        headers: res.headers,
         body,
         ...(bodyBase64 ? { bodyBase64 } : {}),
         durationMs,
@@ -339,19 +372,12 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
     }
   } catch (err) {
     const durationMs = Math.round(performance.now() - start)
-    const message = err instanceof Error ? err.message : 'Network Error'
-    const isCorsLikely = OPAQUE_FETCH_FAILURES.includes(message)
 
     return {
       request,
       response: {
         status: 0,
-        statusText:
-          guard.describe() ??
-          describeUnresolvedUrl(originalUrl) ??
-          (isCorsLikely
-            ? describeConnectionFailure(request.url, Boolean(window.electronAPI))
-            : message),
+        statusText: guard.describe() ?? describeUnresolvedUrl(originalUrl) ?? describeDirectFailure(err, request.url),
         headers: {},
         body: '',
         durationMs,

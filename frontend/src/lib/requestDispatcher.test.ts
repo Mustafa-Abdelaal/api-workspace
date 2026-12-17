@@ -6,6 +6,8 @@ import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS, PROXY_UNREAC
 const URL = 'https://api.example.com/dispatch-test'
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — must match src/test/handlers.ts.
 const PROXY_API = 'http://localhost:8000/api'
+const GET_BODY_REFUSED_MESSAGE =
+  'A GET with a body can’t be sent directly to this address from a browser. Use the desktop app, or remove the body.'
 
 function mockElectron(): void {
   window.electronAPI = {
@@ -33,7 +35,7 @@ describe('dispatch — electron (direct fetch)', () => {
     vi.restoreAllMocks()
   })
 
-  it('hands a GET with a body to a public host to the proxy, since fetch refuses to send it', async () => {
+  it('without its own sender, hands a GET with a body to a public host to the proxy', async () => {
     let sent: unknown = null
     server.use(
       http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
@@ -48,11 +50,11 @@ describe('dispatch — electron (direct fetch)', () => {
     expect(sent).toEqual({ method: 'GET', url: URL, headers: {}, body: '{"q":"a"}' })
   })
 
-  it('says why a GET with a body cannot go straight to a private host from the desktop app', async () => {
+  it('without its own sender, says why a GET with a body cannot go to a private host', async () => {
     const result = await dispatch({ method: 'GET', url: 'http://localhost:4000/search', headers: {}, body: '{"q":"a"}' })
 
     expect(result.response.status).toBe(0)
-    expect(result.response.statusText).toMatch(/GET with a body can’t be sent directly/)
+    expect(result.response.statusText).toBe(GET_BODY_REFUSED_MESSAGE)
   })
 
   it('returns status, body, and headers for a 200 response', async () => {
@@ -715,7 +717,7 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
     const result = await dispatch({ method: 'GET', url: LOCAL_URL, headers: {}, body: '{"q":"a"}' })
 
     expect(result.response.status).toBe(0)
-    expect(result.response.statusText).toMatch(/GET with a body can’t be sent directly/)
+    expect(result.response.statusText).toBe(GET_BODY_REFUSED_MESSAGE)
     expect(fetchSpy).not.toHaveBeenCalled()
     fetchSpy.mockRestore()
   })

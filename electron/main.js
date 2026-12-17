@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, ipcMain, dialog, session } = require('electron')
 const path = require('path')
+const { sendGetWithBody } = require('./httpGet')
 
 // Accepted self-signed cert fingerprints (persisted per session only).
 const acceptedCertFingerprints = new Set()
@@ -197,6 +198,26 @@ ipcMain.on('accept-certificate', (_event, fingerprint) => {
   if (typeof fingerprint === 'string' && fingerprint.length > 0) {
     acceptedCertFingerprints.add(fingerprint)
   }
+})
+
+// ── GET with a body ───────────────────────────────────────────────────────────
+// The renderer's fetch refuses one, so it is sent from here (httpGet.js). Keyed by sender
+// and the renderer's own request id, so Stop and the send timeout can cancel it.
+const pendingGets = new Map()
+
+ipcMain.handle('http:get-with-body', async (event, id, request) => {
+  const key = `${event.sender.id}:${id}`
+  const controller = new AbortController()
+  pendingGets.set(key, controller)
+  try {
+    return await sendGetWithBody(request, controller.signal)
+  } finally {
+    pendingGets.delete(key)
+  }
+})
+
+ipcMain.on('http:abort', (event, id) => {
+  pendingGets.get(`${event.sender.id}:${id}`)?.abort()
 })
 
 // ── OAuth2 sign-in window ─────────────────────────────────────────────────────
