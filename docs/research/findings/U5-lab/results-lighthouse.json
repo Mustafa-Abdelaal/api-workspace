@@ -1,0 +1,53 @@
+{
+  "version": "13.9.0",
+  "score": 0.51,
+  "failing": [
+    "aria-hidden-focus",
+    "aria-prohibited-attr",
+    "aria-required-attr",
+    "aria-required-children",
+    "aria-required-parent",
+    "button-name",
+    "color-contrast",
+    "html-has-lang",
+    "image-alt",
+    "label-content-name-mismatch",
+    "label",
+    "tabindex",
+    "target-size"
+  ],
+  "byNode": {
+    "div#root > main > section > button": [
+      "aria-hidden-focus",
+      "button-name",
+      "color-contrast",
+      "label-content-name-mismatch",
+      "tabindex"
+    ],
+    "div#root > main > section > span.dot": [
+      "aria-prohibited-attr"
+    ],
+    "div#root > main > section > input": [
+      "aria-required-attr",
+      "label"
+    ],
+    "div#root > main > section > div": [
+      "aria-required-children"
+    ],
+    "main > section > div > div": [
+      "aria-required-parent"
+    ],
+    "div#root > main > section > p": [
+      "color-contrast"
+    ],
+    "D31": [
+      "html-has-lang"
+    ],
+    "div#root > main > section > img": [
+      "image-alt"
+    ],
+    "main > section > div > button": [
+      "target-size"
+    ]
+  }
+}

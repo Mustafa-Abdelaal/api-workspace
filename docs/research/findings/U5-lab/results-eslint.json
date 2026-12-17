@@ -1,0 +1,54 @@
+{
+  "recommended": {
+    "D05": [
+      "jsx-a11y/click-events-have-key-events",
+      "jsx-a11y/no-static-element-interactions"
+    ],
+    "D06": [
+      "jsx-a11y/tabindex-no-positive"
+    ],
+    "D11": [
+      "jsx-a11y/role-has-required-aria-props"
+    ],
+    "D14": [
+      "jsx-a11y/alt-text"
+    ],
+    "D16": [
+      "jsx-a11y/heading-has-content"
+    ],
+    "D29": [
+      "jsx-a11y/anchor-is-valid",
+      "jsx-a11y/click-events-have-key-events",
+      "jsx-a11y/no-static-element-interactions"
+    ]
+  },
+  "strict": {
+    "D05": [
+      "jsx-a11y/click-events-have-key-events",
+      "jsx-a11y/no-static-element-interactions"
+    ],
+    "D06": [
+      "jsx-a11y/tabindex-no-positive"
+    ],
+    "D11": [
+      "jsx-a11y/role-has-required-aria-props"
+    ],
+    "D14": [
+      "jsx-a11y/alt-text"
+    ],
+    "D16": [
+      "jsx-a11y/heading-has-content"
+    ],
+    "D21": [
+      "jsx-a11y/no-noninteractive-element-interactions"
+    ],
+    "D29": [
+      "jsx-a11y/anchor-is-valid",
+      "jsx-a11y/click-events-have-key-events",
+      "jsx-a11y/no-static-element-interactions"
+    ],
+    "P3": [
+      "jsx-a11y/no-noninteractive-element-to-interactive-role"
+    ]
+  }
+}

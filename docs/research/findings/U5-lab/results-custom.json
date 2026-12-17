@@ -1,0 +1,65 @@
+{
+  "moving": [
+    {
+      "case": "D17",
+      "name": "flash",
+      "iterations": null,
+      "duration": 200
+    },
+    {
+      "case": "D18",
+      "name": "marquee",
+      "iterations": null,
+      "duration": 6000
+    },
+    {
+      "case": "D22",
+      "name": "spin",
+      "iterations": null,
+      "duration": 1000
+    }
+  ],
+  "trap": "D19",
+  "weak": [
+    "D09:none",
+    "D24:1.26"
+  ],
+  "stops": [
+    "D06",
+    "D01",
+    "D02",
+    "D07",
+    "D08",
+    "D08",
+    "D08",
+    "D09",
+    "D10",
+    "D11",
+    "D12",
+    "D12",
+    "D15",
+    "D19",
+    "D23",
+    "D24",
+    "D27",
+    "D28",
+    "D30",
+    "P1",
+    "P1",
+    "P1",
+    "P3",
+    "CLEAN-Tabs",
+    "CLEAN-Tabs",
+    "CLEAN-Tabs",
+    "CLEAN-Tabs",
+    "CLEAN-Menu",
+    "CLEAN-Dialog",
+    "CLEAN-Select",
+    "CLEAN-Checkbox",
+    "CLEAN-Combobox",
+    "CLEAN-Tooltip",
+    "CLEAN-Live",
+    "CLEAN-Drag",
+    "CLEAN-Drag"
+  ]
+}

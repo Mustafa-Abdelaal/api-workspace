@@ -1,0 +1,968 @@
+{
+ "closed": {
+  "default": {
+   "label": "default",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D07"
+    },
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D26"
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D11"
+    },
+    {
+     "rule": "aria-required-children",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "P1"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D10"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D25"
+    },
+    {
+     "rule": "button-name",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D01"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D03"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D30"
+    },
+    {
+     "rule": "empty-heading",
+     "impact": "minor",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "D16"
+    },
+    {
+     "rule": "html-has-lang",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag311"
+     ],
+     "case": "D31"
+    },
+    {
+     "rule": "image-alt",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag111"
+     ],
+     "case": "D14"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "tags": [
+      "wcag21a",
+      "wcag253"
+     ],
+     "case": "D27"
+    },
+    {
+     "rule": "label",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D15"
+    },
+    {
+     "rule": "nested-interactive",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D12"
+    },
+    {
+     "rule": "tabindex",
+     "impact": "serious",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "D06"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    }
+   ]
+  },
+  "wcag2a+aa, 21a+aa, 22aa": {
+   "label": "wcag2a+aa, 21a+aa, 22aa",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D07"
+    },
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D26"
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D11"
+    },
+    {
+     "rule": "aria-required-children",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "P1"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D10"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D25"
+    },
+    {
+     "rule": "button-name",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D01"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D03"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D30"
+    },
+    {
+     "rule": "html-has-lang",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag311"
+     ],
+     "case": "D31"
+    },
+    {
+     "rule": "image-alt",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag111"
+     ],
+     "case": "D14"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "tags": [
+      "wcag21a",
+      "wcag253"
+     ],
+     "case": "D27"
+    },
+    {
+     "rule": "label",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D15"
+    },
+    {
+     "rule": "nested-interactive",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D12"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    }
+   ]
+  },
+  "same + best-practice": {
+   "label": "same + best-practice",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D07"
+    },
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D26"
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D11"
+    },
+    {
+     "rule": "aria-required-children",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "P1"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D10"
+    },
+    {
+     "rule": "aria-required-parent",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag131"
+     ],
+     "case": "D25"
+    },
+    {
+     "rule": "button-name",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D01"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D03"
+    },
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "tags": [
+      "wcag2aa",
+      "wcag143"
+     ],
+     "case": "D30"
+    },
+    {
+     "rule": "empty-heading",
+     "impact": "minor",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "D16"
+    },
+    {
+     "rule": "html-has-lang",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag311"
+     ],
+     "case": "D31"
+    },
+    {
+     "rule": "image-alt",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag111"
+     ],
+     "case": "D14"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "tags": [
+      "wcag21a",
+      "wcag253"
+     ],
+     "case": "D27"
+    },
+    {
+     "rule": "label",
+     "impact": "critical",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D15"
+    },
+    {
+     "rule": "nested-interactive",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "D12"
+    },
+    {
+     "rule": "tabindex",
+     "impact": "serious",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "D06"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "tags": [
+      "wcag22aa",
+      "wcag258"
+     ],
+     "case": "D08"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    }
+   ]
+  }
+ },
+ "open": {
+  "Menu": {
+   "label": "Menu open",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "PORTAL"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "aria-hidden-focus",
+     "case": "D07"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Dialog"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "target-size",
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "target-size",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "target-size",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "target-size",
+     "case": "PORTAL"
+    }
+   ]
+  },
+  "Select": {
+   "label": "Select open",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "PORTAL"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "aria-hidden-focus",
+     "case": "D07"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Select"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "CLEAN-Select"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "D18"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "target-size",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "target-size",
+     "case": "PORTAL"
+    }
+   ]
+  },
+  "Combobox": {
+   "label": "Combobox open",
+   "axe": "4.14.1",
+   "violations": [
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Tabs"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Menu"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Dialog"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Select"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Tooltip"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Live"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "impact": "serious",
+     "tags": [
+      "wcag2a",
+      "wcag412"
+     ],
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "tags": [
+      "best-practice"
+     ],
+     "case": "PORTAL"
+    }
+   ],
+   "incomplete": [
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "target-size",
+     "case": "CLEAN-Combobox"
+    }
+   ]
+  },
+  "Dialog": {
+   "label": "Dialog open",
+   "axe": "4.14.1",
+   "violations": [],
+   "incomplete": [
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "aria-hidden-focus",
+     "case": "PORTAL"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    }
+   ]
+  },
+  "Tooltip": {
+   "label": "Tooltip open",
+   "axe": "4.14.1",
+   "violations": [],
+   "incomplete": [
+    {
+     "rule": "aria-valid-attr-value",
+     "case": "D15"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "color-contrast",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Checkbox"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    },
+    {
+     "rule": "label-content-name-mismatch",
+     "case": "CLEAN-Drag"
+    }
+   ]
+  }
+ }
+}

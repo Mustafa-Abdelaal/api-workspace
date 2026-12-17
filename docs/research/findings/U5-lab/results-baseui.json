@@ -1,0 +1,73 @@
+{
+  "tabs": {
+    "arrowMovesFocus": true,
+    "selectedOnFocus": false,
+    "selectedAfterEnter": true,
+    "endKey": "Body",
+    "wrapsAround": true,
+    "tabIndexes": [
+      0,
+      -1,
+      -1
+    ],
+    "panelLinked": true
+  },
+  "menu": {
+    "openFocusesFirstItem": "Profile",
+    "typeaheadS": "Sign out",
+    "triggerExpanded": "true",
+    "escapeReturnsFocus": true
+  },
+  "dialog": {
+    "initialFocus": {
+      "role": "input",
+      "name": "",
+      "id": "dialog-name"
+    },
+    "focusStaysInside": true,
+    "modal": null,
+    "labelledby": true,
+    "describedby": true,
+    "escapeReturnsFocus": true
+  },
+  "select": {
+    "openFocusesOption": {
+      "role": "option",
+      "name": "Development",
+      "id": ""
+    },
+    "choseWithKeyboard": "Production",
+    "focusBackOnTrigger": true,
+    "hiddenInputs": [
+      {
+        "tabIndex": -1,
+        "inert": false,
+        "type": "text"
+      },
+      {
+        "tabIndex": -1,
+        "inert": false,
+        "type": "checkbox"
+      },
+      {
+        "tabIndex": -1,
+        "inert": false,
+        "type": "text"
+      }
+    ]
+  },
+  "combobox": {
+    "expanded": "true",
+    "activedescendant": "base-ui-_r_j_-0",
+    "controls": "_r_k_",
+    "autocomplete": "list",
+    "activeOptionAfterTwoDowns": "token",
+    "focusStaysInInput": true
+  },
+  "tooltip": {
+    "shownOnFocus": true,
+    "popupRole": "presentation",
+    "describedby": null,
+    "escapeCloses": true
+  }
+}
