@@ -55,6 +55,7 @@ import {
 import type { RequestSnapshot } from '@/lib/requestChanges'
 import type { HistoryAuthMode, HistorySendMode } from '@/lib/historySettings'
 import { clearLastProject, clearPersistedDrafts, countTabsWithTypedSecrets, persistDrafts, persistLastProject, readLastProject, readPersistedDrafts, refillRedacted, type RedactionMarks, type ServerValues } from '@/lib/tabDraftPersistence'
+import { persistWorkflowViews, readPersistedWorkflowViews } from '@/lib/workflowViewPersistence'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -2794,7 +2795,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set({ scenarioDrafts: next, saveStatus: nextStatus })
   },
 
-  activeScenarioTabViewMode: {},
+  activeScenarioTabViewMode: readPersistedWorkflowViews(_activeUserId),
   setScenarioTabViewMode: (tabId, mode) => {
     set((s) => ({ activeScenarioTabViewMode: { ...s.activeScenarioTabViewMode, [tabId]: mode } }))
   },
@@ -2862,6 +2863,13 @@ useUIStore.subscribe((state, prev) => {
   if (state.split !== prev.split) persistSplit(_activeUserId, state.split)
 })
 
+// Remembers which Workflow tabs were left on Run, per user like the open tabs (UX-restore-workflow-view).
+useUIStore.subscribe((state, prev) => {
+  if (state.activeScenarioTabViewMode !== prev.activeScenarioTabViewMode) {
+    persistWorkflowViews(_activeUserId, state.activeScenarioTabViewMode)
+  }
+})
+
 /** How many open tabs hold an unsaved secret the person typed, which a reload or a logout will leave
  *  blank (`persistDrafts` never saves a secret). Read when the page is about to go, not subscribed to. */
 export function countUnsavedSecretDraftTabs(): number {
@@ -2898,6 +2906,7 @@ export function loadUIStoreForUser(userId: string): void {
     openTabs,
     activeTabId,
     split: readPersistedSplit(userId, openTabs, activeTabId),
+    activeScenarioTabViewMode: readPersistedWorkflowViews(userId),
     tabViewModes: {},
     selectedProjectId: _restoreSelectedProject(userId, openTabs, activeTabId),
     ...drafts,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useUIStore, resetUIStore } from './store'
+import { useUIStore, resetUIStore, clearSessionOnLogout, loadUIStoreForUser } from './store'
 
 // Saved Workflow tabs come back after a reload, like endpoint tabs (UX-restore-workflow-tabs).
 // A saved Workflow id is a ULID; an unsaved create tab carries a client-made dashed UUID.
@@ -45,5 +45,31 @@ describe('saved Workflow tab persistence across a reload', () => {
     const { useUIStore: reloadedStore } = await import('./store')
 
     expect(reloadedStore.getState().openTabs.map((t) => t.id)).not.toContain(SAVED_WF_ID)
+  })
+
+  it('a Workflow tab left on Run reopens on Run, one switched back to Edit reopens on Edit', async () => {
+    const first = '01HZ0000000000000000000000'
+    const second = '01HZ0000000000000000000001'
+    useUIStore.getState().openTab({ type: 'scenario', id: first, endpointId: '', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'scenario', id: second, endpointId: '', projectId: 'proj-1' })
+    useUIStore.getState().setScenarioTabViewMode(first, 'run')
+    useUIStore.getState().setScenarioTabViewMode(second, 'run')
+    useUIStore.getState().setScenarioTabViewMode(second, 'edit')
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().activeScenarioTabViewMode).toEqual({ [first]: 'run' })
+  })
+
+  it('each person gets their own Run or Edit view back', async () => {
+    const id = '01HZ0000000000000000000002'
+    loadUIStoreForUser('user-1')
+    useUIStore.getState().setScenarioTabViewMode(id, 'run')
+    clearSessionOnLogout()
+    loadUIStoreForUser('user-2')
+    expect(useUIStore.getState().activeScenarioTabViewMode[id]).toBeUndefined()
+    loadUIStoreForUser('user-1')
+    expect(useUIStore.getState().activeScenarioTabViewMode[id]).toBe('run')
   })
 })
