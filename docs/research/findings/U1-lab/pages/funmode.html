@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><div id=root></div>
+<link rel=stylesheet href=fun-mode.css>
+<style>@layer utilities{.transition-all{transition-property:all;transition-duration:.15s}}</style>
+<script type=module>
+import { buildWorkspace } from './workspace.js'
+const q = new URLSearchParams(location.search)
+document.documentElement.classList.add('dark')
+if (q.get('fun') !== '0') document.documentElement.classList.add('fun-mode')
+const app = buildWorkspace()
+for (const b of app.querySelectorAll('.btn')) { b.classList.add('transition-all'); b.style.transition = '' }
+// The workspace stand-in sets .btn{transition:all}; take it out so only the app's own rules compete.
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.btn{transition:none}' }))
+const btn = app.querySelector('.btn')
+window.__transition = getComputedStyle(btn).transitionProperty
+if (q.get('crazy')) {
+  // triggerCrazyMode from funMode.ts, as written (without the toast).
+  const targets = Array.from(document.querySelectorAll('[class]'))
+  targets.forEach((el) => { el.style.transition = 'background-color 150ms ease' })
+  let tick = 0
+  setInterval(() => { tick++; targets.forEach((el, i) => { el.style.backgroundColor = `hsla(${(tick * 27 + i * 11) % 360}, 95%, 60%, 0.35)` }) }, 150)
+  window.__targets = targets.length
+}
+</script>

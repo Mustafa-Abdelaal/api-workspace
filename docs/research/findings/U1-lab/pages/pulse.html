@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><div id=root></div>
+<style>
+@keyframes env-picker-pulse{from{box-shadow:0 0 0 0 rgba(194,65,12,.7)}to{box-shadow:0 0 0 6px transparent}}
+.pulse-a{animation:env-picker-pulse .9s ease-out 2}
+/* B: the same ring as a pseudo-element, scaled and faded (transform + opacity only) */
+.env{position:relative}
+.env::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 6px rgba(194,65,12,.7);opacity:0;transform:scale(.92);pointer-events:none}
+.pulse-b::after{animation:env-ring .9s ease-out 2}
+@keyframes env-ring{from{opacity:1;transform:scale(.92)}to{opacity:0;transform:scale(1.06)}}
+</style>
+<script type=module>
+import { buildWorkspace } from './workspace.js'
+const mode = new URLSearchParams(location.search).get('mode') ?? 'a'
+const app = buildWorkspace()
+const env = app.querySelector('.top .btn:nth-child(6)')
+env.classList.add('env')
+// The pulse plays twice (1.8 s), as TopBar does; restart it every 2 s.
+const cls = 'pulse-' + mode
+setInterval(() => { env.classList.remove(cls); void env.offsetWidth; env.classList.add(cls) }, 2000)
+env.classList.add(cls)
+</script>

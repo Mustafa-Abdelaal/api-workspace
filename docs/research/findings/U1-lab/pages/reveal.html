@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><div id=root></div>
+<script type=module>
+import { buildWorkspace } from './workspace.js'
+const mode = new URLSearchParams(location.search).get('mode') ?? 'width'
+const app = buildWorkspace({ reveal: mode })
+const rows = app.querySelectorAll('.side .row')
+let i = 0, last
+// A pointer moving down the tree: a new row is hovered every 200 ms.
+setInterval(() => { last?.classList.remove('hover'); last = rows[i++ % 30]; last.classList.add('hover') }, 200)
+</script>

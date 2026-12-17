@@ -1,0 +1,129 @@
+<!doctype html><meta charset=utf-8>
+<!-- A copy of the Duelist sign-in stage's field and warp tunnel (DuelistBackdrop.tsx), without React,
+     Tailwind or the scenery above the canvas. mode=today | nofield (field layers removed) |
+     still (field kept, not animated) | opaque (nofield, canvas {alpha:false}) -->
+<style>
+html,body{margin:0;height:100%;background:#04060D}
+@keyframes nebula-drift-a{from{transform:translate(0,0) scale(1)}to{transform:translate(70px,40px) scale(1.15)}}
+@keyframes nebula-drift-b{from{transform:translate(0,0) scale(1)}to{transform:translate(-60px,-50px) scale(1.1)}}
+@keyframes spin-slow{to{transform:rotate(360deg)}}
+@keyframes bolt-twinkle{0%,100%{opacity:.25}50%{opacity:.9}}
+@keyframes holo-sweep{0%{translate:0 0}45%,100%{translate:500% 0}}
+.stage{position:absolute;inset:0;z-index:1;background:radial-gradient(circle at 50% 34%,#0A1130 0%,#04060D 70%);overflow:hidden}
+.abs{position:absolute}
+.grid{inset:0;z-index:0;opacity:.14;background-image:repeating-linear-gradient(60deg,rgba(99,230,255,.5) 0 1px,transparent 1px 46px),repeating-linear-gradient(-60deg,rgba(99,230,255,.5) 0 1px,transparent 1px 46px),repeating-linear-gradient(0deg,rgba(99,230,255,.35) 0 1px,transparent 1px 46px)}
+.neb{border-radius:9999px;z-index:0}
+.still *{animation:none!important}
+canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%}
+.sweep{top:-20%;left:-60%;z-index:2;height:140%;width:36%;rotate:8deg;background:linear-gradient(100deg,transparent,rgba(153,230,255,.11),transparent);animation:holo-sweep 13s ease-in-out infinite}
+</style>
+<div class=stage id=stage></div>
+<script>
+const q = new URLSearchParams(location.search), mode = q.get('mode') ?? 'today', batch = q.get('batch') === '1'
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+const stage = document.getElementById('stage')
+let h = ''
+if (mode === 'today' || mode === 'still') {
+  h += '<div class="field' + (mode === 'still' ? ' still' : '') + '">'
+  h += '<div class="abs grid"></div>'
+  h += '<div class="abs neb" style="left:-8%;top:4%;width:340px;height:340px;background:radial-gradient(circle,rgba(99,230,255,.24),transparent 70%);animation:nebula-drift-a 70s ease-in-out infinite alternate"></div>'
+  h += '<div class="abs neb" style="bottom:2%;right:-10%;width:280px;height:280px;background:radial-gradient(circle,rgba(150,110,255,.2),transparent 70%);animation:nebula-drift-b 85s ease-in-out infinite alternate"></div>'
+  h += '<div class="abs neb" style="left:55%;top:40%;width:220px;height:220px;background:radial-gradient(circle,rgba(99,230,255,.14),transparent 70%);animation:nebula-drift-a 95s ease-in-out infinite alternate-reverse"></div>'
+  h += '<svg viewBox="0 0 200 200" class=abs style="bottom:-70px;right:-70px;z-index:1;width:400px;height:400px;opacity:.24;animation:spin-slow 100s linear infinite"><circle cx=100 cy=100 r=90 fill=none stroke="#63E6FF" stroke-width=1.5 stroke-dasharray="2 10"/><circle cx=100 cy=100 r=70 fill=none stroke="#63E6FF"/><polygon points="100,20 165,60 165,140 100,180 35,140 35,60" fill=none stroke="#63E6FF"/></svg>'
+  h += '<svg viewBox="0 0 200 200" class=abs style="left:-80px;top:-60px;z-index:1;width:260px;height:260px;opacity:.16;animation:spin-slow 140s linear infinite reverse"><circle cx=100 cy=100 r=85 fill=none stroke="#63E6FF" stroke-width=1.5 stroke-dasharray="3 8"/><circle cx=100 cy=100 r=55 fill=none stroke="#63E6FF"/></svg>'
+  h += '<div class=abs style="inset:0;z-index:1">'
+  for (let i = 0; i < 190; i++) {
+    const s = 1 + rnd() * 1.8, l = rnd() * 100, t = rnd() * 100, d = 0.9 + rnd() * 1.6, dl = rnd() * 3
+    h += `<div class=abs style="border-radius:9999px;background:#63E6FF;width:${s}px;height:${s}px;left:${l}%;top:${t}%;${i % 8 ? 'opacity:.6' : `animation:bolt-twinkle ${d}s steps(5) infinite;animation-delay:${dl}s`}"></div>`
+  }
+  h += '</div></div>'
+}
+h += '<canvas id=c></canvas><div class="abs sweep"></div>'
+stage.innerHTML = h
+const canvas = document.getElementById('c')
+const width = stage.clientWidth, height = stage.clientHeight
+canvas.width = width; canvas.height = height
+const ctx = canvas.getContext('2d', mode === 'opaque' ? { alpha: false } : undefined)
+const cx = width / 2, cy = height * 0.3, maxDist = Math.max(width, height) * 0.85
+const stars = Array.from({ length: 260 }, () => ({ angle: rnd() * Math.PI * 2, dist: rnd() * maxDist, speed: 3 + rnd() * 7 }))
+// The same tunnel with the strokes grouped into 8 bands of distance: one path, one colour and one
+// width per band instead of per star (MDN "Optimizing canvas": batch calls, avoid state changes).
+const BANDS = 8
+function drawBatched(steps) {
+  ctx.fillStyle = `rgba(4,6,13,${1 - 0.7 ** steps})`
+  ctx.fillRect(0, 0, width, height)
+  const paths = Array.from({ length: BANDS }, () => new Path2D())
+  for (const star of stars) {
+    let prev = star.dist
+    star.dist += star.speed * steps
+    if (star.dist > maxDist) { star.dist = 0; star.angle = rnd() * Math.PI * 2; star.speed = 3 + rnd() * 7; prev = 0 }
+    const b = Math.min(BANDS - 1, Math.floor((star.dist / maxDist) * BANDS))
+    const c = Math.cos(star.angle), s = Math.sin(star.angle)
+    paths[b].moveTo(cx + c * prev, cy + s * prev)
+    paths[b].lineTo(cx + c * star.dist, cy + s * star.dist)
+  }
+  for (let b = 0; b < BANDS; b++) {
+    const t = (b + 0.5) / BANDS
+    ctx.strokeStyle = `rgba(140,225,255,${0.15 + t * 0.75})`
+    ctx.lineWidth = 0.5 + t * 2.4
+    ctx.stroke(paths[b])
+  }
+}
+function drawFrame(steps) {
+  if (batch) return drawBatched(steps)
+  ctx.fillStyle = `rgba(4,6,13,${1 - 0.7 ** steps})`
+  ctx.fillRect(0, 0, width, height)
+  for (const star of stars) {
+    let prev = star.dist
+    star.dist += star.speed * steps
+    if (star.dist > maxDist) { star.dist = 0; star.angle = rnd() * Math.PI * 2; star.speed = 3 + rnd() * 7; prev = 0 }
+    const t = star.dist / maxDist
+    ctx.strokeStyle = `rgba(140,225,255,${0.15 + t * 0.75})`
+    ctx.lineWidth = 0.5 + t * 2.4
+    ctx.beginPath()
+    ctx.moveTo(cx + Math.cos(star.angle) * prev, cy + Math.sin(star.angle) * prev)
+    ctx.lineTo(cx + Math.cos(star.angle) * star.dist, cy + Math.sin(star.angle) * star.dist)
+    ctx.stroke()
+  }
+}
+if (mode === 'opaque') { ctx.fillStyle = '#04060D'; ctx.fillRect(0, 0, width, height) }
+let drawn = false, frames = 0
+;(function tick() { drawn = !drawn; if (drawn) { drawFrame(2); frames++ } requestAnimationFrame(tick) })()
+// How much of what is under the canvas can still show: the lowest canvas alpha, sampled on a grid.
+window.minAlpha = () => {
+  const d = ctx.getImageData(0, 0, width, height).data
+  let min = 255, n = 0, under255 = 0
+  for (let y = 0; y < height; y += 7) for (let x = 0; x < width; x += 7) { const a = d[(y * width + x) * 4 + 3]; min = Math.min(min, a); n++; if (a < 255) under255++ }
+  return { frames, min, pctUnder255: +(100 * under255 / n).toFixed(2) }
+}
+
+// Theme switch as on the sign-in disc (AuthLayout.tsx switchTheme): every 1.5 s, flip a class that
+// changes the page, either through a View Transition with a growing clip-path circle (today, 700 ms),
+// a View Transition with the browser's default cross-fade, or with no transition.
+const sw = q.get('switch')
+if (sw) {
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
+    .alt .stage{filter:none;background:radial-gradient(circle at 50% 34%,#f4e3c8 0%,#d9b98a 70%)}
+    .alt canvas{opacity:.15}
+    .circle::view-transition-old(root),.circle::view-transition-new(root){animation:none;mix-blend-mode:normal}` }))
+  const x = 720, y = 450, r = Math.hypot(720, 450)
+  setInterval(() => {
+    const root = document.documentElement
+    if (sw === 'none' || !document.startViewTransition) { root.classList.toggle('alt'); return }
+    if (sw === 'disc') {
+      // A disc in the new theme's colour grows by transform from the button, the theme flips under
+      // it, and the disc fades out: transform and opacity only, no snapshot of the page.
+      const d = document.createElement('div'), size = 2 * r
+      d.style.cssText = `position:fixed;left:${x - r}px;top:${y - r}px;width:${size}px;height:${size}px;border-radius:50%;z-index:9;pointer-events:none;background:${root.classList.contains('alt') ? '#04060D' : '#e9cfa6'};transform:scale(0)`
+      document.body.appendChild(d)
+      const grow = d.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 500, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' })
+      grow.finished.then(() => { root.classList.toggle('alt'); return d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished }).then(() => d.remove())
+      return
+    }
+    if (sw === 'circle') root.classList.add('circle')
+    const t = document.startViewTransition(() => root.classList.toggle('alt'))
+    if (sw === 'circle') t.ready.then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' }))
+    t.finished.finally(() => root.classList.remove('circle'))
+  }, 1500)
+}
+</script>

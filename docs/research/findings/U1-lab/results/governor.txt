@@ -1,0 +1,9 @@
+Governor prototype (pages/governor.js) on the real Sakuga engine, dark theme, level anime, 12 s each,
+Chromium 158 headless shell, SwiftShader (no GPU), 1440x900. Rule: step down one level after two
+1-second windows in a row where more than 25% of frames took over 20 ms. Run 2026-12-17.
+send anime, 1x   stayed anime, no step
+fail anime, 4x   stayed anime, no step
+fail anime, 6x   stayed anime, no step
+send anime, 6x   stayed anime, no step
+fail anime, 10x  stayed anime, no step
+fail anime, 20x  anime -> crazy at 6.3 s (62% slow frames) -> bold at 8.5 s (82%) -> subtle at 10.8 s (45%)

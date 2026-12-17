@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><div id=root></div>
+<style>@keyframes sh{0%,100%{transform:translate(0,0)}12%{transform:translate(-6px,2.4px)}30%{transform:translate(6px,-2.4px)}48%{transform:translate(-4.2px,1.8px)}66%{transform:translate(3px,-1.2px)}84%{transform:translate(-1.5px,0)}}
+.go{animation:sh .4s linear both}
+.small{width:300px;height:200px;background:#c2410c}</style>
+<script type=module>
+import { buildWorkspace } from './workspace.js'
+const q = new URLSearchParams(location.search)
+let el
+if (q.get('what') === 'full') { el = document.getElementById('root').appendChild(Object.assign(document.createElement('div'), { className: 'small' })); el.style.cssText = 'width:100vw;height:100vh' }
+else if (q.get('what') === 'small') { el = document.getElementById('root').appendChild(Object.assign(document.createElement('div'), { className: 'small' })) }
+else el = buildWorkspace({ rows: Number(q.get('rows') ?? 400) })
+if (q.get('wc')) el.style.willChange = 'transform'
+if (q.get('nocq')) document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.side{container-type:normal!important}' }))
+if (q.get('nooverflow')) document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.side,.edit,.resp{overflow:hidden!important}' }))
+setInterval(() => { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go') }, 1200)
+</script>

@@ -1,0 +1,35 @@
+<!doctype html><meta charset=utf-8>
+<style>body{margin:0;background:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes dash{to{stroke-dashoffset:-112}}
+@keyframes glint{0%,90%,100%{fill:#7A1A1A}94%{fill:#FF2A2A}}
+@keyframes blink{0%{opacity:1}20%,100%{opacity:.1}}
+.box{width:120px;height:120px;background:#c2410c;margin:40px}
+.div-linear{animation:spin 7s linear infinite}
+.g-linear{animation:spin 7s linear infinite;transform-box:fill-box;transform-origin:center}
+.g-steps{animation:spin 7s steps(42) infinite;transform-box:fill-box;transform-origin:center}
+.g-opacity{animation:blink 1.4s linear infinite}
+.dash-linear{animation:dash 2.6s linear infinite}
+.dash-steps{animation:dash 2.6s steps(26) infinite}
+.fill{animation:glint 1s ease-in-out infinite}
+</style>
+<div id=host></div>
+<script>
+const mode = new URLSearchParams(location.search).get('mode')
+const host = document.getElementById('host')
+// The same picture each time: a detailed SVG (120 paths) so a repaint costs something.
+let paths = ''
+for (let i = 0; i < 120; i++) paths += `<path d="M${i*3} 10 Q ${i*3+40} ${80+i%30} ${i*3+5} 300" fill="none" stroke="#a85f33" stroke-width="1"/>`
+const svg = (inner) => `<svg width=600 height=400 viewBox="0 0 600 400">${paths}${inner}</svg>`
+const shape = '<rect x=200 y=100 width=120 height=120 fill="#c2410c"/>'
+host.innerHTML = {
+  none: svg(shape),
+  'div-linear': svg(shape) + '<div class="box div-linear"></div>',
+  'g-linear': svg(`<g class="g-linear">${shape}</g>`),
+  'g-steps': svg(`<g class="g-steps">${shape}</g>`),
+  'g-opacity': svg(`<g class="g-opacity">${shape}</g>`),
+  'dash-linear': svg('<circle cx=260 cy=160 r=60 fill=none stroke="#63E6FF" stroke-width=3 stroke-dasharray="8 6" class="dash-linear"/>'),
+  'dash-steps': svg('<circle cx=260 cy=160 r=60 fill=none stroke="#63E6FF" stroke-width=3 stroke-dasharray="8 6" class="dash-steps"/>'),
+  'fill': svg('<rect x=200 y=100 width=120 height=120 class="fill"/>'),
+}[mode]
+</script>
