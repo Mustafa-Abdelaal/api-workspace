@@ -1973,10 +1973,16 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## Proposed 2026-12-02: follow-ups from UX-file-upload-body slice 3 (not promoted)
 
 ### UX-enrich-upgrade-to-form-data Let the enrich import switch an Urlencoded endpoint to Form-data
+**✅ SHIPPED 2026-12-09** (`6159568b`): the enrich import now switches a saved Urlencoded endpoint to Form-data when the Postman request has file fields, keeping its old fields as Text rows; Form and Raw bodies still stay as saved.
 **Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-c`. **Level:** P3. **Size:** S.
 **Recommended shape:** when the Postman request has file fields, the enrich import switches an Urlencoded endpoint to **Form-data**, so endpoints imported before slice 3 get their File rows back.
 
+### UX-enrich-form-data-content-type-header Turn off the old Content-Type header when the enrich import switches a body to Form-data
+**Status:** Proposed 2026-12-17 (Opus review of `UX-enrich-upgrade-to-form-data`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** an endpoint the enrich import switches to Form-data keeps an enabled `Content-Type: application/x-www-form-urlencoded` header row. The send is right (Content-Type is removed from a Form-data send), but the Headers tab misleads. **Shape:** turn that saved header off when the body switches.
+
 ### UX-form-data-to-urlencoded-switch Switching Form-data to Urlencoded reads the part list as one key
+**✅ SHIPPED 2026-12-17** (`8bb872f1`): switching Form-data to **Urlencoded** now carries the Text rows over (names, values, on/off), leaves File rows out, and no longer reads the saved part list as one key.
 **Status:** Proposed 2026-12-02. **Found:** while building `UX-file-upload-body-c`, by reading the code (not reproduced). **Level:** P3. **Size:** S.
 **Problem:** switching a Form-data tab to **Urlencoded** with no Urlencoded rows yet reads the saved JSON list of parts as one key (`setBodyMode` in `lib/store.ts`).
 
@@ -2153,6 +2159,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** restoring an Urlencoded recording with a repeated field name (`tags=red&tags=blue`) gives two rows the same id, so editing one edits both and deleting one deletes both. The Form-data restore now uses each of the tab's own rows once; the Urlencoded path still matches by name without using a row up. **Shape:** the same pairing the Form-data restore uses (`spare.splice`), with a test for two fields of one name.
 
 ### UX-link-resource-paginated-extra-keys Link an existing Resource on a paginator body with extra root keys
+**✅ SHIPPED 2026-12-17** (`69b40ac1`).
 **Status:** proposed 2026-12-07 (Opus review of `UX-contract-save-paginated-extra-keys`; not promoted). **Level:** P3. **Size:** S.
 **Pain:** Save as Resource now links a paginator body with extra root keys (such as `success`) as Paginated and saves those keys on the endpoint, but **Use existing resource** still needs a body with only `data`, `links` and `meta`, so the same response behaves differently on the two paths. **Shape:** offer Paginated on the link path too and save the extra keys on the endpoint, as Save as Resource now does.
 

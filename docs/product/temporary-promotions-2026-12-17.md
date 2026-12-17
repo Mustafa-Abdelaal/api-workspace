@@ -35,7 +35,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | REQUEST-WAIT-TIME | parked: low memory | |
 | UX-compare-environments-b | parked: commit refused | |
 | UX-curl-import-binary-body | parked: commit refused | |
-| UX-form-data-to-urlencoded-switch | stopped mid-check | |
+| UX-form-data-to-urlencoded-switch | stopped mid-check | built, `8bb872f1` |
 | UX-restore-workflow-view-r | parked: checks failed after a rebase | |
 | UX-shipped-features-discoverability | parked: low memory | |
 | UX-sidebar-double-click-keeps-tab | parked: low memory | |
@@ -43,7 +43,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | LOGIN-STAGE-MOTION-pulse-finish | queued, never started | |
 | SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | |
 | UX-get-body-desktop-direct | queued, never started | |
-| UX-link-resource-paginated-extra-keys | queued, never started | |
+| UX-link-resource-paginated-extra-keys | queued, never started | built, `69b40ac1` |
 | UX-login-rename-box-shown-name | queued, never started | |
 | UX-logout-dialog-save-endpoints | queued, never started | |
 | UX-path-param-metadata | queued, never started | |

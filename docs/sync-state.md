@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-17 (docs writer, night run 20261207-202833): NOT advanced, still a3217fd, since the older range was not
+     rechecked here. Wrote the README, handbook (user-guide and technical endpoints, project-management), features,
+     backlog (three shipped, one Proposed) and temporary-promotions edits for 8bb872f1
+     (UX-form-data-to-urlencoded-switch), 6159568b (UX-enrich-upgrade-to-form-data) and 69b40ac1
+     (UX-link-resource-paginated-extra-keys). -->
 <!-- 2026-12-08 (docs writer, night run 20261207-202833, third batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README, handbook (user-guide folders and visual-guide-folders; technical folders),
      features, feedback, priorities, backlog (one Proposed entry) and stale-screenshots edits for fa24b632
