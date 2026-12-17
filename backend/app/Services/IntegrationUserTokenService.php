@@ -114,6 +114,12 @@ class IntegrationUserTokenService extends BaseService
         $userToken->delete();
     }
 
+    /** The ids of everyone who holds a personal code, for the daily iSupply recheck (ADR 040 §7). */
+    public function holderIds(): \Illuminate\Support\Collection
+    {
+        return $this->getQuery()->distinct()->pluck('user_id');
+    }
+
     /** Every personal code the member holds, in any project: IAM refused their access (ADR 040 §7). */
     public function revokeAllFor(User $user): void
     {

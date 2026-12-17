@@ -193,8 +193,11 @@ Run Laravel's scheduler every minute. `schedule:run` is **required**: it prunes
 expired session tokens daily (`sanctum:prune-expired`) and, every hour, permanently
 deletes each member's private `local` environment, with its local-only endpoints and
 Resources, once 24 hours have passed since their last personal push
-(`environments:prune-local`, ADR 037 §4). Without it neither happens, and stale local
-environments pile up. Add one cron entry for the user PHP-FPM runs as:
+(`environments:prune-local`, ADR 037 §4). It also rechecks, daily, the iSupply access
+of anyone who holds personal sync codes and has no live session (`iam:recheck-sync-codes`,
+ADR 040 §7). Without it none of this happens: stale local environments pile up, and the
+codes of someone who lost access and never opens Postboy keep working. Add one cron entry
+for the user PHP-FPM runs as:
 
 ```bash
 echo '* * * * * cd /var/www/api-workspace/backend && php artisan schedule:run >> /dev/null 2>&1' | \
@@ -337,7 +340,7 @@ ssh <deploy-user>@your-server
 sudo systemctl status php8.2-fpm nginx
 tail -f /var/www/api-workspace/backend/storage/logs/laravel.log
 curl -I https://your-domain.example/api/... # any known route
-cd /var/www/api-workspace/backend && php artisan schedule:list   # sanctum:prune-expired daily, environments:prune-local hourly
+cd /var/www/api-workspace/backend && php artisan schedule:list   # sanctum:prune-expired and iam:recheck-sync-codes daily, environments:prune-local hourly
 ```
 
 ### 11. The official "Postboy API" project (created once per instance; the deploy keeps it set up)

@@ -1,6 +1,7 @@
 # Everything the project needs to run and test, with nothing installed on the host but Docker:
 #   app        Laravel API (php artisan serve)          http://localhost:8010
-#   scheduler  Laravel scheduler (prunes expired local environments and old tokens)
+#   scheduler  Laravel scheduler (prunes expired local environments and old tokens,
+#              rechecks idle iSupply code holders)
 #   mysql      database (dev data + a separate PHPUnit database)
 #   frontend   Vite dev server (Node 26, same as CI)    http://localhost:5173
 #   frontend-check  one-off lint / type-check / unit-test runs for scripts/verify.sh (memory-capped, no ports):

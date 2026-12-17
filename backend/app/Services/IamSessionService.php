@@ -7,6 +7,7 @@ use App\Models\IamSession;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Revocation by refresh (ADR 040 §7): a Login with iSupply session lives only while IAM keeps
@@ -112,16 +114,74 @@ class IamSessionService extends BaseService
         }
 
         try {
-            // IAM rotates the refresh token on every use, so only one request may spend it.
-            return Cache::lock("iam-refresh:{$token->getKey()}", self::LOCK_SECONDS)
-                ->block(self::LOCK_WAIT_SECONDS, fn () => $this->refresh($user, $token));
+            return $this->refreshUnderLock($user, $token);
         } catch (LockTimeoutException) {
             // Another request is still asking IAM. Inside the grace this one goes on.
             return $this->isPastGrace($session) ? IamSessionEnd::Unavailable : null;
         }
     }
 
-    private function refresh(User $user, PersonalAccessToken $token): ?IamSessionEnd
+    /**
+     * One refresh for each person who holds personal sync codes and has no live session, so the
+     * codes of someone who lost access and never opens Postboy again still go (ADR 040 §7). Run
+     * daily. A person with no stored session is skipped: there is no refresh token to try.
+     *
+     * @return int how many sessions ended
+     */
+    public function recheckIdleSyncCodeHolders(): int
+    {
+        $ended = 0;
+
+        foreach ($this->integrationUserTokenService->holderIds() as $userId) {
+            try {
+                $ended += $this->recheckPerson($userId) === null ? 0 : 1;
+            } catch (LockTimeoutException) {
+                // A request of theirs is asking IAM right now.
+            } catch (Throwable $e) {
+                // One broken session must not leave everyone after it unchecked.
+                report($e);
+            }
+        }
+
+        return $ended;
+    }
+
+    /** Null when nothing ended. Only the session holding the freshest refresh token is tried. */
+    private function recheckPerson(string $userId): ?IamSessionEnd
+    {
+        /** @var Collection<int, IamSession> $sessions */
+        $sessions = $this->getQuery()
+            ->whereIn('personal_access_token_id', $this->personalAccessToken->newQuery()
+                ->where('tokenable_type', (new User)->getMorphClass())
+                ->where('tokenable_id', $userId)
+                ->select('id'))
+            ->latest('updated_at')
+            ->get();
+
+        $newest = $sessions->first();
+
+        if (! $newest || $sessions->contains(fn (IamSession $session) => $session->refresh_due_at->isFuture())) {
+            return null;
+        }
+
+        /** @var PersonalAccessToken $token */
+        $token = $this->personalAccessToken->newQuery()->with('tokenable')->findOrFail($newest->personal_access_token_id);
+        /** @var User $user */
+        $user = $token->tokenable;
+
+        // An idle session is always past the grace, so an IAM outage must not end it here: that
+        // would sign everyone out at once, and they would never be checked again.
+        return $this->refreshUnderLock($user, $token, endWhenUnavailable: false);
+    }
+
+    /** IAM rotates the refresh token on every use, so only one caller may spend it. */
+    private function refreshUnderLock(User $user, PersonalAccessToken $token, bool $endWhenUnavailable = true): ?IamSessionEnd
+    {
+        return Cache::lock("iam-refresh:{$token->getKey()}", self::LOCK_SECONDS)
+            ->block(self::LOCK_WAIT_SECONDS, fn () => $this->refresh($user, $token, $endWhenUnavailable));
+    }
+
+    private function refresh(User $user, PersonalAccessToken $token, bool $endWhenUnavailable): ?IamSessionEnd
     {
         // Reread under the lock: the request that held it may have refreshed or ended the session.
         $session = $this->findForToken($token);
@@ -160,7 +220,9 @@ class IamSessionService extends BaseService
             'error' => $response?->json('error'),
         ]);
 
-        return $this->isPastGrace($session) ? $this->end($user, $token, IamSessionEnd::Unavailable) : null;
+        return $endWhenUnavailable && $this->isPastGrace($session)
+            ? $this->end($user, $token, IamSessionEnd::Unavailable)
+            : null;
     }
 
     private function requestRefresh(string $refreshToken): ?Response

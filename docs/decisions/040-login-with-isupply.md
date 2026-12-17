@@ -20,6 +20,7 @@ Every Postboy account is created and removed by hand, so a person who leaves iSu
 5. **Switch:** `IAM_SSO_ENABLED` is false by default. Off means no button and a 404 on the exchange route.
 6. **Linked users lose password and raw-token login** while the switch is on.
 7. **Revocation within about an hour**, with 15 minutes of grace when IAM is down. A refused refresh deletes the Sanctum token and the person's personal sync codes (`pbu_`).
+   *Added 2026-12-17:* a daily job (`iam:recheck-sync-codes`) also tries one refresh, on the freshest session, for each person who holds personal sync codes and has no live session, so the codes of someone who never opens Postboy again still go. A refusal and a 30-day-old token end it as above. An unusable answer never ends a session from the job, since an idle session is always past the grace and one IAM outage would sign everyone out. A person with no stored session keeps their codes: there is no refresh token to try. A code holder's idle session therefore no longer expires after 30 days.
 8. **Logout** revokes the token, removes its `iam_sessions` row and ends the IAM session through `GET {IAM_BASE_URL}/oauth/logout`.
 9. `regenerateToken` keeps the IAM link; Profile shows no raw token for an SSO session and no change-password form for an account with no password; the desktop app signs in through its own `persist:iam` partition.
 
