@@ -1,0 +1,1926 @@
+[
+ {
+  "kind": "personal",
+  "label": "email and phone",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "personal",
+  "label": "card number (Luhn-valid test card)",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "personal",
+  "label": "national id style number",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "access_token field (control)",
+  "postboy": true,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "refreshToken camelCase (control)",
+  "postboy": true,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "AWS STS: AccessKeyId",
+  "postboy": false,
+  "gitleaks": [
+   "aws-access-token"
+  ],
+  "gitleaksNoGeneric": [
+   "aws-access-token"
+  ],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "AWS STS: SecretAccessKey",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": [
+   "aws"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "AWS STS: SessionToken",
+  "postboy": true,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "JWT under \"jwt\"",
+  "postboy": false,
+  "gitleaks": [
+   "jwt"
+  ],
+  "gitleaksNoGeneric": [
+   "jwt"
+  ],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "GitHub PAT under \"key\"",
+  "postboy": false,
+  "gitleaks": [
+   "github-pat"
+  ],
+  "gitleaksNoGeneric": [
+   "github-pat"
+  ],
+  "secretlint": [
+   "github"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "Stripe live key under \"secret_key\"",
+  "postboy": false,
+  "gitleaks": [
+   "stripe-access-token"
+  ],
+  "gitleaksNoGeneric": [
+   "stripe-access-token"
+  ],
+  "secretlint": [
+   "stripe"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "Slack bot token under \"value\"",
+  "postboy": false,
+  "gitleaks": [
+   "slack-bot-token"
+  ],
+  "gitleaksNoGeneric": [
+   "slack-bot-token"
+  ],
+  "secretlint": [
+   "slack"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "Slack webhook URL",
+  "postboy": false,
+  "gitleaks": [
+   "slack-webhook-url"
+  ],
+  "gitleaksNoGeneric": [
+   "slack-webhook-url"
+  ],
+  "secretlint": [
+   "slack"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "DB URL with password",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": [
+   "database-connection-string"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "RSA private key under \"private_key\"",
+  "postboy": false,
+  "gitleaks": [
+   "private-key"
+  ],
+  "gitleaksNoGeneric": [
+   "private-key"
+  ],
+  "secretlint": [
+   "privatekey"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "SendGrid key under \"credential\"",
+  "postboy": false,
+  "gitleaks": [
+   "sendgrid-api-token"
+  ],
+  "gitleaksNoGeneric": [
+   "sendgrid-api-token"
+  ],
+  "secretlint": [
+   "sendgrid"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "OpenAI key in \"config.llm\"",
+  "postboy": false,
+  "gitleaks": [
+   "openai-api-key"
+  ],
+  "gitleaksNoGeneric": [
+   "openai-api-key"
+  ],
+  "secretlint": [
+   "openai"
+  ]
+ },
+ {
+  "kind": "secret",
+  "label": "Opaque token under \"sid\"",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "Bearer token the response returns in a headers object",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "secret",
+  "label": "token= in a plain-text body",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "uuids and timestamps",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "commit and etag hashes",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "pagination cursors",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "csrf and request ids",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "tiny base64 image",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "public ids and keys",
+  "postboy": false,
+  "gitleaks": [
+   "generic-api-key"
+  ],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "prose",
+  "postboy": false,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ },
+ {
+  "kind": "benign",
+  "label": "already masked or templated",
+  "postboy": true,
+  "gitleaks": [],
+  "gitleaksNoGeneric": [],
+  "secretlint": []
+ }
+]

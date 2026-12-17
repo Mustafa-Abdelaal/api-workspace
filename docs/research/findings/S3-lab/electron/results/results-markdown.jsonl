@@ -1,0 +1,4 @@
+{"src":"main-observer","event":"start","mode":"markdown","electron":"45.8.0","chrome":"156.0.8078.149"}
+{"src":"main-observer","event":"window","url":"http://localhost:5173/","preload":null,"sandbox":true,"contextIsolation":true,"nodeIntegration":false,"partition":"default"}
+{"src":"main-observer","event":"window","url":"http://127.0.0.1:18100/evil.html?via=markdown-link","preload":null,"sandbox":true,"contextIsolation":true,"nodeIntegration":false,"partition":"default"}
+{"src":"main-observer","event":"end"}

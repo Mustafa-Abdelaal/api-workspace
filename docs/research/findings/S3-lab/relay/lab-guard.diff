@@ -1,0 +1,5 @@
+492a493,496
+>         // LAB ONLY: treat 127.0.0.2-127.0.0.9 as public so loopback can stand in for the internet.
+>         if (preg_match('/^127\.0\.0\.[2-9]$/', $ip)) {
+>             return;
+>         }
