@@ -1,0 +1,29 @@
+{
+  "id": "01JLAB0000000000000000WF01",
+  "project_id": "01JLAB0000000000000000PR01",
+  "created_by": "lab",
+  "name": "Coupon redeemed once",
+  "description": null,
+  "thread_count": 1,
+  "delay_ms": 0,
+  "created_at": "2026-12-17T00:00:00Z",
+  "updated_at": "2026-12-17T00:00:00Z",
+  "steps": [
+    {
+      "id": "s1", "label": "Log in", "method": "POST", "url": "/login",
+      "headers": null, "path_params": null, "body": { "email": "{{email}}", "password": "{{password}}" },
+      "assertions": { "perThread": [ { "type": "status", "operator": "eq", "expected": 200 }, { "type": "field", "path": "data.token", "operator": "exists" } ] },
+      "extract": [ { "jsonPath": "data.token", "variableKey": "token", "scope": "workflow" } ],
+      "thread_count": 1, "delay_ms": 0, "auth_type": "none", "auth_config": null,
+      "blocking": true, "enabled": true
+    },
+    {
+      "id": "s2", "label": "Redeem WELCOME 50 times at once", "method": "POST", "url": "/coupons/WELCOME/redeem",
+      "headers": null, "path_params": null, "body": null,
+      "assertions": { "batch": [ { "type": "statusDistribution", "rules": [ { "status": 200, "count": { "operator": "eq", "expected": 1 } }, { "status": 409, "count": { "operator": "eq", "expected": 49 } } ] } ] },
+      "extract": null, "thread_count": 50, "delay_ms": 0,
+      "auth_type": "bearer", "auth_config": { "type": "bearer", "token": "{{token}}" },
+      "blocking": true, "enabled": true
+    }
+  ]
+}

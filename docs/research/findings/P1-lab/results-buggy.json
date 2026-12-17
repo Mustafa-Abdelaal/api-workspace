@@ -1,0 +1,576 @@
+{
+  "format": "postboy-workflow-run",
+  "version": 1,
+  "workflow": "Coupon redeemed once",
+  "run_id": "cli",
+  "environment": "Lab",
+  "run_by": "CI",
+  "started_at": "2026-12-17T13:04:45.819Z",
+  "finished_at": "2026-12-17T13:04:46.128Z",
+  "outcome": "assertions_failed",
+  "thread_variables": {
+    "token": "[redacted]"
+  },
+  "steps": [
+    {
+      "stepId": "s1",
+      "label": "Log in",
+      "blocking": true,
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/login"
+      },
+      "threads": [
+        {
+          "threadIndex": 0,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"token\":\"[redacted]\",\"user\":{\"email\":\"qa@example.test\"}}}",
+          "durationMs": 99,
+          "firedAtMs": 1.6371540000000024,
+          "firedAtEpochMs": 1797512685820.6372
+        }
+      ],
+      "assertionResults": {
+        "perThread": [
+          [
+            {
+              "pass": true,
+              "label": "Expected status to be 200 — got 200"
+            },
+            {
+              "pass": true,
+              "label": "Expected data.token to exist"
+            }
+          ]
+        ],
+        "batch": []
+      }
+    },
+    {
+      "stepId": "s2",
+      "label": "Redeem WELCOME 50 times at once",
+      "blocking": true,
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/coupons/WELCOME/redeem"
+      },
+      "threads": [
+        {
+          "threadIndex": 0,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 187,
+          "firedAtMs": 102.98224400000001,
+          "firedAtEpochMs": 1797512685921.9822
+        },
+        {
+          "threadIndex": 1,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 104.80276600000002,
+          "firedAtEpochMs": 1797512685923.8027
+        },
+        {
+          "threadIndex": 2,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 105.815584,
+          "firedAtEpochMs": 1797512685924.8157
+        },
+        {
+          "threadIndex": 3,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 106.714279,
+          "firedAtEpochMs": 1797512685925.7144
+        },
+        {
+          "threadIndex": 4,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 107.61904900000002,
+          "firedAtEpochMs": 1797512685926.6191
+        },
+        {
+          "threadIndex": 5,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 108.29414600000001,
+          "firedAtEpochMs": 1797512685927.2942
+        },
+        {
+          "threadIndex": 6,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 109.24590700000002,
+          "firedAtEpochMs": 1797512685928.2458
+        },
+        {
+          "threadIndex": 7,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 110.20095700000002,
+          "firedAtEpochMs": 1797512685929.201
+        },
+        {
+          "threadIndex": 8,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 184,
+          "firedAtMs": 111.624481,
+          "firedAtEpochMs": 1797512685930.6245
+        },
+        {
+          "threadIndex": 9,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 184,
+          "firedAtMs": 112.21361900000002,
+          "firedAtEpochMs": 1797512685931.2136
+        },
+        {
+          "threadIndex": 10,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 112.67277800000002,
+          "firedAtEpochMs": 1797512685931.6729
+        },
+        {
+          "threadIndex": 11,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 113.12773900000002,
+          "firedAtEpochMs": 1797512685932.1277
+        },
+        {
+          "threadIndex": 12,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 113.581368,
+          "firedAtEpochMs": 1797512685932.5813
+        },
+        {
+          "threadIndex": 13,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 113.768755,
+          "firedAtEpochMs": 1797512685932.7688
+        },
+        {
+          "threadIndex": 14,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 113.90090800000002,
+          "firedAtEpochMs": 1797512685932.901
+        },
+        {
+          "threadIndex": 15,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 114.107124,
+          "firedAtEpochMs": 1797512685933.1072
+        },
+        {
+          "threadIndex": 16,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 114.24655800000002,
+          "firedAtEpochMs": 1797512685933.2466
+        },
+        {
+          "threadIndex": 17,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 183,
+          "firedAtMs": 114.35342700000001,
+          "firedAtEpochMs": 1797512685933.3535
+        },
+        {
+          "threadIndex": 18,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 114.55132700000001,
+          "firedAtEpochMs": 1797512685933.5513
+        },
+        {
+          "threadIndex": 19,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 114.65810200000001,
+          "firedAtEpochMs": 1797512685933.6582
+        },
+        {
+          "threadIndex": 20,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 114.76343800000001,
+          "firedAtEpochMs": 1797512685933.7634
+        },
+        {
+          "threadIndex": 21,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 114.85508200000001,
+          "firedAtEpochMs": 1797512685933.855
+        },
+        {
+          "threadIndex": 22,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 114.95701300000002,
+          "firedAtEpochMs": 1797512685933.957
+        },
+        {
+          "threadIndex": 23,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.048719,
+          "firedAtEpochMs": 1797512685934.0488
+        },
+        {
+          "threadIndex": 24,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.14149600000002,
+          "firedAtEpochMs": 1797512685934.1416
+        },
+        {
+          "threadIndex": 25,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.30801200000002,
+          "firedAtEpochMs": 1797512685934.308
+        },
+        {
+          "threadIndex": 26,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.50731100000002,
+          "firedAtEpochMs": 1797512685934.5073
+        },
+        {
+          "threadIndex": 27,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.62589,
+          "firedAtEpochMs": 1797512685934.626
+        },
+        {
+          "threadIndex": 28,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.72817500000002,
+          "firedAtEpochMs": 1797512685934.7283
+        },
+        {
+          "threadIndex": 29,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 115.83200100000002,
+          "firedAtEpochMs": 1797512685934.832
+        },
+        {
+          "threadIndex": 30,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 115.92419800000002,
+          "firedAtEpochMs": 1797512685934.9243
+        },
+        {
+          "threadIndex": 31,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 116.01183400000002,
+          "firedAtEpochMs": 1797512685935.0117
+        },
+        {
+          "threadIndex": 32,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 116.25609600000001,
+          "firedAtEpochMs": 1797512685935.256
+        },
+        {
+          "threadIndex": 33,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 116.709258,
+          "firedAtEpochMs": 1797512685935.7092
+        },
+        {
+          "threadIndex": 34,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 185,
+          "firedAtMs": 116.88534700000002,
+          "firedAtEpochMs": 1797512685935.8853
+        },
+        {
+          "threadIndex": 35,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 116.99557100000001,
+          "firedAtEpochMs": 1797512685935.9956
+        },
+        {
+          "threadIndex": 36,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.089585,
+          "firedAtEpochMs": 1797512685936.0896
+        },
+        {
+          "threadIndex": 37,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.18176200000002,
+          "firedAtEpochMs": 1797512685936.1816
+        },
+        {
+          "threadIndex": 38,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.28298600000002,
+          "firedAtEpochMs": 1797512685936.283
+        },
+        {
+          "threadIndex": 39,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.41053500000001,
+          "firedAtEpochMs": 1797512685936.4106
+        },
+        {
+          "threadIndex": 40,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.532037,
+          "firedAtEpochMs": 1797512685936.532
+        },
+        {
+          "threadIndex": 41,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.638014,
+          "firedAtEpochMs": 1797512685936.638
+        },
+        {
+          "threadIndex": 42,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.73071900000002,
+          "firedAtEpochMs": 1797512685936.7307
+        },
+        {
+          "threadIndex": 43,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.82817500000002,
+          "firedAtEpochMs": 1797512685936.8281
+        },
+        {
+          "threadIndex": 44,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.91272700000002,
+          "firedAtEpochMs": 1797512685936.9128
+        },
+        {
+          "threadIndex": 45,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 117.99823700000002,
+          "firedAtEpochMs": 1797512685936.9983
+        },
+        {
+          "threadIndex": 46,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 118.08094600000001,
+          "firedAtEpochMs": 1797512685937.081
+        },
+        {
+          "threadIndex": 47,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 118.160425,
+          "firedAtEpochMs": 1797512685937.1604
+        },
+        {
+          "threadIndex": 48,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 118.23997200000002,
+          "firedAtEpochMs": 1797512685937.24
+        },
+        {
+          "threadIndex": 49,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 186,
+          "firedAtMs": 118.32895100000002,
+          "firedAtEpochMs": 1797512685937.3289
+        }
+      ],
+      "assertionResults": {
+        "perThread": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "batch": [
+          {
+            "pass": false,
+            "label": "Expected exactly 1 response with status 200 — got 50"
+          },
+          {
+            "pass": false,
+            "label": "Expected exactly 49 responses with status 409 — got 0"
+          }
+        ]
+      }
+    }
+  ]
+}

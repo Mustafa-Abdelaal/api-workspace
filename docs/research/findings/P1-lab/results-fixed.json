@@ -1,0 +1,576 @@
+{
+  "format": "postboy-workflow-run",
+  "version": 1,
+  "workflow": "Coupon redeemed once",
+  "run_id": "cli",
+  "environment": "Lab",
+  "run_by": "CI",
+  "started_at": "2026-12-17T13:04:52.202Z",
+  "finished_at": "2026-12-17T13:04:52.456Z",
+  "outcome": "passed",
+  "thread_variables": {
+    "token": "[redacted]"
+  },
+  "steps": [
+    {
+      "stepId": "s1",
+      "label": "Log in",
+      "blocking": true,
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/login"
+      },
+      "threads": [
+        {
+          "threadIndex": 0,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"token\":\"[redacted]\",\"user\":{\"email\":\"qa@example.test\"}}}",
+          "durationMs": 67,
+          "firedAtMs": 1.2847650000000002,
+          "firedAtEpochMs": 1797512692203.2847
+        }
+      ],
+      "assertionResults": {
+        "perThread": [
+          [
+            {
+              "pass": true,
+              "label": "Expected status to be 200 — got 200"
+            },
+            {
+              "pass": true,
+              "label": "Expected data.token to exist"
+            }
+          ]
+        ],
+        "batch": []
+      }
+    },
+    {
+      "stepId": "s2",
+      "label": "Redeem WELCOME 50 times at once",
+      "blocking": true,
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/coupons/WELCOME/redeem"
+      },
+      "threads": [
+        {
+          "threadIndex": 0,
+          "status": "success",
+          "responseStatus": 200,
+          "responseBody": "{\"data\":{\"redeemed\":true}}",
+          "durationMs": 181,
+          "firedAtMs": 70.072324,
+          "firedAtEpochMs": 1797512692272.0723
+        },
+        {
+          "threadIndex": 1,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 30,
+          "firedAtMs": 70.93857,
+          "firedAtEpochMs": 1797512692272.9385
+        },
+        {
+          "threadIndex": 2,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 71.338632,
+          "firedAtEpochMs": 1797512692273.3386
+        },
+        {
+          "threadIndex": 3,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 71.74489799999999,
+          "firedAtEpochMs": 1797512692273.7449
+        },
+        {
+          "threadIndex": 4,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 72.07168899999999,
+          "firedAtEpochMs": 1797512692274.0718
+        },
+        {
+          "threadIndex": 5,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 72.981808,
+          "firedAtEpochMs": 1797512692274.9817
+        },
+        {
+          "threadIndex": 6,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 74.197335,
+          "firedAtEpochMs": 1797512692276.1973
+        },
+        {
+          "threadIndex": 7,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 31,
+          "firedAtMs": 75.00837,
+          "firedAtEpochMs": 1797512692277.0083
+        },
+        {
+          "threadIndex": 8,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 32,
+          "firedAtMs": 75.918934,
+          "firedAtEpochMs": 1797512692277.919
+        },
+        {
+          "threadIndex": 9,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 32,
+          "firedAtMs": 76.322892,
+          "firedAtEpochMs": 1797512692278.323
+        },
+        {
+          "threadIndex": 10,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 76.737964,
+          "firedAtEpochMs": 1797512692278.738
+        },
+        {
+          "threadIndex": 11,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 77.138819,
+          "firedAtEpochMs": 1797512692279.139
+        },
+        {
+          "threadIndex": 12,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 77.286031,
+          "firedAtEpochMs": 1797512692279.2861
+        },
+        {
+          "threadIndex": 13,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 77.478568,
+          "firedAtEpochMs": 1797512692279.4785
+        },
+        {
+          "threadIndex": 14,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 77.575493,
+          "firedAtEpochMs": 1797512692279.5754
+        },
+        {
+          "threadIndex": 15,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 33,
+          "firedAtMs": 78.321446,
+          "firedAtEpochMs": 1797512692280.3215
+        },
+        {
+          "threadIndex": 16,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 32,
+          "firedAtMs": 79.388499,
+          "firedAtEpochMs": 1797512692281.3884
+        },
+        {
+          "threadIndex": 17,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 32,
+          "firedAtMs": 79.614874,
+          "firedAtEpochMs": 1797512692281.615
+        },
+        {
+          "threadIndex": 18,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 32,
+          "firedAtMs": 79.774115,
+          "firedAtEpochMs": 1797512692281.7742
+        },
+        {
+          "threadIndex": 19,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 79.869733,
+          "firedAtEpochMs": 1797512692281.8696
+        },
+        {
+          "threadIndex": 20,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 79.950906,
+          "firedAtEpochMs": 1797512692281.951
+        },
+        {
+          "threadIndex": 21,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 80.02163399999999,
+          "firedAtEpochMs": 1797512692282.0217
+        },
+        {
+          "threadIndex": 22,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 80.17192899999999,
+          "firedAtEpochMs": 1797512692282.1719
+        },
+        {
+          "threadIndex": 23,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 80.298129,
+          "firedAtEpochMs": 1797512692282.298
+        },
+        {
+          "threadIndex": 24,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 34,
+          "firedAtMs": 80.374583,
+          "firedAtEpochMs": 1797512692282.3745
+        },
+        {
+          "threadIndex": 25,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.497537,
+          "firedAtEpochMs": 1797512692282.4976
+        },
+        {
+          "threadIndex": 26,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.587206,
+          "firedAtEpochMs": 1797512692282.5872
+        },
+        {
+          "threadIndex": 27,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.658365,
+          "firedAtEpochMs": 1797512692282.6584
+        },
+        {
+          "threadIndex": 28,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.728676,
+          "firedAtEpochMs": 1797512692282.7288
+        },
+        {
+          "threadIndex": 29,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.803176,
+          "firedAtEpochMs": 1797512692282.8032
+        },
+        {
+          "threadIndex": 30,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 35,
+          "firedAtMs": 80.869478,
+          "firedAtEpochMs": 1797512692282.8694
+        },
+        {
+          "threadIndex": 31,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 36,
+          "firedAtMs": 80.930297,
+          "firedAtEpochMs": 1797512692282.9302
+        },
+        {
+          "threadIndex": 32,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 36,
+          "firedAtMs": 80.993272,
+          "firedAtEpochMs": 1797512692282.9932
+        },
+        {
+          "threadIndex": 33,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 36,
+          "firedAtMs": 81.055682,
+          "firedAtEpochMs": 1797512692283.0557
+        },
+        {
+          "threadIndex": 34,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 37,
+          "firedAtMs": 81.119627,
+          "firedAtEpochMs": 1797512692283.1196
+        },
+        {
+          "threadIndex": 35,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 36,
+          "firedAtMs": 81.475025,
+          "firedAtEpochMs": 1797512692283.475
+        },
+        {
+          "threadIndex": 36,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 37,
+          "firedAtMs": 81.613533,
+          "firedAtEpochMs": 1797512692283.6135
+        },
+        {
+          "threadIndex": 37,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 37,
+          "firedAtMs": 81.69509,
+          "firedAtEpochMs": 1797512692283.695
+        },
+        {
+          "threadIndex": 38,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 37,
+          "firedAtMs": 81.78099399999999,
+          "firedAtEpochMs": 1797512692283.781
+        },
+        {
+          "threadIndex": 39,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 37,
+          "firedAtMs": 81.846326,
+          "firedAtEpochMs": 1797512692283.8464
+        },
+        {
+          "threadIndex": 40,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 38,
+          "firedAtMs": 81.909352,
+          "firedAtEpochMs": 1797512692283.9094
+        },
+        {
+          "threadIndex": 41,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 38,
+          "firedAtMs": 81.97126,
+          "firedAtEpochMs": 1797512692283.9712
+        },
+        {
+          "threadIndex": 42,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 38,
+          "firedAtMs": 82.034256,
+          "firedAtEpochMs": 1797512692284.0342
+        },
+        {
+          "threadIndex": 43,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 38,
+          "firedAtMs": 82.105267,
+          "firedAtEpochMs": 1797512692284.1052
+        },
+        {
+          "threadIndex": 44,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 39,
+          "firedAtMs": 82.170924,
+          "firedAtEpochMs": 1797512692284.171
+        },
+        {
+          "threadIndex": 45,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 39,
+          "firedAtMs": 82.231763,
+          "firedAtEpochMs": 1797512692284.2317
+        },
+        {
+          "threadIndex": 46,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 39,
+          "firedAtMs": 82.292563,
+          "firedAtEpochMs": 1797512692284.2925
+        },
+        {
+          "threadIndex": 47,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 40,
+          "firedAtMs": 82.353504,
+          "firedAtEpochMs": 1797512692284.3535
+        },
+        {
+          "threadIndex": 48,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 40,
+          "firedAtMs": 82.413737,
+          "firedAtEpochMs": 1797512692284.4138
+        },
+        {
+          "threadIndex": 49,
+          "status": "success",
+          "responseStatus": 409,
+          "responseBody": "{\"message\":\"Already redeemed\"}",
+          "durationMs": 40,
+          "firedAtMs": 82.540891,
+          "firedAtEpochMs": 1797512692284.5408
+        }
+      ],
+      "assertionResults": {
+        "perThread": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "batch": [
+          {
+            "pass": true,
+            "label": "Expected exactly 1 response with status 200 — got 1"
+          },
+          {
+            "pass": true,
+            "label": "Expected exactly 49 responses with status 409 — got 49"
+          }
+        ]
+      }
+    }
+  ]
+}

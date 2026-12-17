@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Coupon redeemed once" tests="2" failures="1" errors="0" skipped="0" time="0.309">
+  <testsuite name="Coupon redeemed once (Lab)" tests="2" failures="1" errors="0" skipped="0" time="0.309" timestamp="2026-12-17T13:04:45.819Z">
+    <testcase name="1. Log in" classname="Coupon redeemed once" time="0.099">
+      <system-out>POST http://127.0.0.1:8787/login
+Responses: 1 × 200</system-out>
+    </testcase>
+    <testcase name="2. Redeem WELCOME 50 times at once" classname="Coupon redeemed once" time="0.187">
+      <failure message="Expected exactly 1 response with status 200 — got 50">Expected exactly 1 response with status 200 — got 50
+Expected exactly 49 responses with status 409 — got 0</failure>
+      <system-out>POST http://127.0.0.1:8787/coupons/WELCOME/redeem
+Responses: 50 × 200</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
