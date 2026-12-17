@@ -1,0 +1,10 @@
+--- s1-real/tsconfig.app.orig.json	2026-12-17 13:47:17.640623141 +0000
++++ /dev/fd/63	2026-12-17 14:48:03.543288352 +0000
+@@ -23,7 +23,6 @@
+ 
+     /* Path aliases */
+     "ignoreDeprecations": "6.0",
+-    "baseUrl": ".",
+     "paths": {
+       "@/*": ["./src/*"]
+     }

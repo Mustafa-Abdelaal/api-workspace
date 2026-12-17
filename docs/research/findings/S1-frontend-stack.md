@@ -1,6 +1,6 @@
 # S1 Should any piece of the frontend stack change
 
-Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It replaces the first pass of 2026-12-16, which is still in git history. Labels: **verified** (I read the primary source or ran it), **reported** (a source says so; not reproduced), **guess** (my judgment). The lab is in `S1-lab/`: scripts and raw results from headless Chromium 158, and from Oxlint 1.98 and Biome 2.6 over `frontend/src`. Real timings of this frontend (tsc, ESLint, Vitest, bundle) are still missing, because they need the packages in `frontend/package.json` installed. That needs the owner's yes, which I asked for on 2026-12-17.
+Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It replaces the first pass of 2026-12-16, which is still in git history. Labels: **verified** (I read the primary source or ran it), **reported** (a source says so; not reproduced), **guess** (my judgment). The lab is in `S1-lab/`: scripts and raw results from headless Chromium 158, from Oxlint 1.98 and Biome 2.6 over `frontend/src`, and, in `S1-lab/repo/`, timings of this frontend's own tsc, ESLint, Vitest and build, and a React Compiler trial. Those ran on 2026-12-17 against `frontend/` at `9ace387`, on 4 cores with Node 22, after the owner said yes to installing its packages.
 
 **Corrections to the first pass:**
 - TypeScript 7 rejects only `baseUrl`. `ignoreDeprecations: "6.0"` is accepted, though it no longer does anything.
@@ -9,13 +9,15 @@ Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It repl
 - Per-row `content-visibility` has a measured 250x slowdown.
 - The React Compiler flags React Hook Form's `watch()`, not `useForm`.
 - The compiler has a stable Babel path, besides the experimental Rust one.
+- The React Compiler leaves the top three: compiling the whole app failed 30 tests (my run).
+- First load is about 478 kB of gzip JS now, not 348 kB.
 
 ## Answer in five lines
 
 1. Keep the app's stack: React, TanStack Query, Zustand, shadcn on Base UI, Tailwind, lucide and Vite all stay. No framework or library swap pays for itself at 92k lines of app code and 111k lines of tests (verified count).
-2. Change the tooling. TypeScript 7 for `tsc -b` is still the biggest cheap win (reported 9x to 12x). Oxlint now has native versions of every rule the repo's ESLint config uses, and it linted all 983 files in under a second (verified, my run). It could run before ESLint to fail fast, not replace it.
-3. Vitest 5.1 gives the agents' loop a disk cache on by default. It also records which modules each test really loaded, so `--changed` catches dynamic imports such as the Sakuga engine, which `vitest related` misses today.
-4. Try the React Compiler on the run screen first, through the documented Babel path, because the Rust path's pinned version has a known crash. Measure with React Performance Tracks.
+2. Change the tooling. TypeScript 7 runs this repo's `tsc -b` in 3.8 s instead of 31 s, with the same result, once `baseUrl` goes (verified, my run). Oxlint lints the frontend in about 1 s against ESLint's 48 s. It can run first to fail fast, not replace ESLint.
+3. Change how tests are picked and split. One file, `WorkspacePage.test.tsx`, takes 118 s of a 264 s full run. Vitest 5.1 passes all 7,570 tests unchanged, and after a one-component edit its `--sinceLastRun` ran 98 tests in 15 s, where today's `vitest related` ran 454 in 121 s (verified, my runs).
+4. Hold the React Compiler. Compiling the whole app failed 30 tab-bar tests, made the build 18x slower and the main chunk half again as big (verified, my run). The tab bar reads the TanStack cache during render, which the compiler caches. Fix that first, then try one screen.
 5. If a big JSON body is slow to open, put `content-visibility: auto` on each node's children block, never on each row. That cut a 20,000-row tree from 1.0 s to 0.08 s (verified, plain DOM), but off-screen rows leave the accessibility tree.
 
 ## What I found
@@ -32,6 +34,10 @@ Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It repl
   - Experimental: `react({ compiler: … })` in plugin-react 6.1 or later uses the Rust port `oxc-transform-react`. Version 6.3.1 accepts only `>=0.152.0 <0.157.0` (verified, npm [R2]). Version 0.156 still reads `account.id` during render when `account` is null; 0.157 fixed it, and a PR to widen the range is open (reported, [R29]). Oxc says the port is over 10x faster than Babel and matches its output on more than 100 repos, measured against an experimental compiler build (reported, [R3]).
 - **What it skips.** The compiler skips React Hook Form's `useForm().watch`, TanStack Table's `useReactTable` and TanStack Virtual's `useVirtualizer` (verified, source [R4]). The repo uses none of them.
 - **Zustand risk.** An open issue shows list items going stale when a store function reads `get()` during render (reported, [R28]). My grep of the 10 stores found `get()` only inside actions, so the risk looks low (verified grep; that it covers every case is a guess).
+- **Measured on this repo** (verified, `S1-lab/repo/compiler-summary.txt`). Setup: plugin-react 6.0.2, `@rolldown/plugin-babel` 0.2.4 (6.0.2 rejects 0.3), compiler 1.0.0, whole app.
+  - It compiled 619 functions in 335 files and skipped 42. Of those, 19 have an `eslint-disable` that turns off a React rule (`WorkspacePage.tsx` is one), 15 use a `try` shape it can't compile, and 8 are other cases.
+  - 30 of 7,570 tests failed: 29 in the tab bar's tests, 1 in `FolderRow.test.tsx`. Tab labels stayed "Loading…". `TabBar.tsx` reads `queryClient.getQueryData` during render (lines 909 to 925), and the compiler caches that read, so data that arrives later never shows. Non-test `.tsx` files make 7 such calls (verified grep; that each one breaks is a guess).
+  - `vite build` went from 1.5 s to 27 s, and the main chunk from 240 to 363 kB gzip.
 - **The compiler's rules are already on.** `eslint-plugin-react-hooks` 7.1.1 `recommended` includes them (`purity`, `refs`, `immutability`, `set-state-in-effect`, `incompatible-library` and others), and the repo uses it (verified). One trap: an `eslint-disable` line can hide `incompatible-library` while the compiler silently skips that component (reported, [R28b]).
 - **React 19.3** (2026-09-09) renders Transitions independently. It also fixes `useSyncExternalStore`, which Zustand uses, missing updates while an `<Activity>` tree is hidden (verified, changelog [R5]). The latest is 19.3.1 (2026-10-14); the repo is on 19.2.6. Performance Tracks (19.2) are the tool to measure a live run (reported, [R6]).
 
@@ -120,8 +126,9 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
   - `rollup-plugin-visualizer` 7.3.0 works with Vite 8.4 [R36b].
   - Vite 8.3 and later add an experimental built-in `devtools` build analysis [R36].
   - Compare built chunk sizes, because per-module gzip overstates cost (first pass: lucide 31.9 kB per module versus 8.2 kB real).
-- **Lazy loading.** Sakuga is a dynamic import. The sign-in stage (91 KB of non-test source in `components/auth/`) loads eagerly, and its built cost is unmeasured (verified).
-- **Budget.** First load is 348 kB gzip (verified, backlog 2026-10-16). Russell's 2026 budget for a JS-heavy page to load in 3 s is 0.62 MiB of JS (verified, [R19]). Target (guess): stay at or under 350 kB gzip, with a size check in CI.
+- **Lazy loading.** Sakuga is a dynamic import. The sign-in stage (91 KB of non-test source in `components/auth/`) loads eagerly inside the main chunk, so its own built cost is still unmeasured (verified).
+- **Measured** (verified, my run, Vite 8.4.1): `vite build` takes 1.5 s. The first page loads 7 scripts, about 478 kB gzip: the main chunk 240 kB, vendor 126 kB, React 73 kB and four small ones. CSS adds 62 kB. The backlog's 348 kB (2026-10-16) is out of date.
+- **Budget.** Russell's 2026 budget for a JS-heavy page to load in 3 s is 0.62 MiB of JS (verified, [R19]). Target (guess): hold today's size with a check in CI, then split the main chunk.
 
 ### 7. Styling and components
 
@@ -136,11 +143,19 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
 ### 8. Testing speed
 
 - **Today** (verified):
-  - `verify.sh` runs ESLint, then `tsc -b`, then Vitest, one after another, in an 8 GB container.
+  - `verify.sh` runs ESLint, then `tsc -b`, then Vitest, one after another, in a memory-capped container: 8 GB for the main checkout, 2 GB for a lane, which allows 2 Vitest workers.
   - For changed code it runs `vitest related`.
   - CI runs one `vitest run` job (`cicd/azure/pipeline-templates/test.yml`).
   - The shared project uses `isolate: false`. The 85 files that call `vi.mock` are isolated.
   - `pool` is unset, so it defaults to `forks`.
+- **Measured on this repo** (verified, `S1-lab/repo/`; 4 cores, Node 22, no memory cap):
+  - Full run, Vitest 4.1.12, forks: 264 s, then 252 s with the results cache warm. That's 7,570 tests in 426 files.
+  - `WorkspacePage.test.tsx` alone takes 118 s for its 161 tests, and `WorkspacePage.historySettings.test.tsx` takes 61 s. The median file takes 0.16 s.
+  - Run alone, the shared project takes 126 s and the isolated one 107 s. Their sum is close to the full run, so the two barely overlap.
+  - `--pool=threads`: 223 s, 15% faster. But one process peaked at 3.6 GB, above a lane's cap, and one test failed in one of two runs.
+  - Vitest 5.1.2 with no config change: all tests pass, in 246 s cold and 236 s warm (7% faster).
+  - A one-line edit to `ImportPreviewDialog.tsx`: `vitest related` ran 454 tests in 121 s, probably mostly `WorkspacePage.test.tsx` (guess, from its 118 s). 5.1's `--sinceLastRun`, after one priming full run, ran 98 tests in 15 s. An edit to `lib/utils.ts` makes `related` run 4,013 tests in 236 s.
+  - A trap: `verify.sh` mounts `node_modules` read-only and puts `.vite` on a throwaway tmpfs (lines 302 to 312). Vitest 5's module cache (`node_modules/.vitest-cache`, 28 MB here) and its recorded dependencies need a kept, writable path, or every run starts cold (verified config; the fix is a guess).
 - **What the Vitest docs say (5.1.2):**
   - `forks` can be "slightly slower" than `threads`.
   - jsdom costs about 200 to 500 ms per import, happy-dom about 90 to 200 ms.
@@ -164,10 +179,13 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
   - 7.0 has no API. 7.1, which adds one, has been at RC since 2026-12-04 [R33].
   - `typescript@latest` is now 7.0.2, but `typescript-eslint` 8.76.0 accepts only `<6.1.0`. A plain `npm i typescript` would break ESLint, so the alias pattern is required (verified, npm [R34]).
   - The repo's only blocker is `baseUrl` (error TS5102), and its `paths` already start with `./` (verified, scratch test).
+  - **Measured on this repo** (verified, my run). With `baseUrl` deleted, TypeScript 7.0.2 runs `tsc -b` in 3.8 to 4.0 s, against 6.0.3's 29 to 33 s, about 8x. Neither reports an error, both catch a planted one, and both peak near 1.2 GB.
+  - Every run is a full check today. The configs lack `incremental`, and `verify.sh` throws the build info away on tmpfs anyway. With `incremental` added, an unchanged tree takes 0.4 s, but any edit is back to 27 to 29 s on 6.0.3 and 3.7 s on 7.0.2.
+  - The alias target `@typescript/typescript6` is at 6.0.2, one patch behind the repo's 6.0.3 (verified, npm).
 - **Oxlint** (verified, my run in `S1-lab/lint/`):
   - Coverage: the repo's ESLint config uses no type-aware rules (`tseslint.configs.recommended`, react-hooks, react-refresh). Oxlint 1.98 has native versions of all of them; react-hooks and react-refresh live in its `react` plugin [R25].
-  - Speed: it linted 983 files in 0.55 to 0.98 s on 4 cores.
-  - Differences: it reported 26 problems where ESLint passes. That ESLint passes is inferred from the commit hook. Examples are 11 `no-unsafe-optional-chaining` on `(x?.y as T).f()` in tests, 3 more `exhaustive-deps` and 2 `jsx-key`. These rule differences need triage before Oxlint gates anything.
+  - Speed: it linted the frontend in 0.7 to 1.3 s on 4 cores. `eslint .` took 46 to 49 s with the repo's config, about 45x slower. A repeat with `--cache` took 1 s (verified, my runs). `verify.sh` lints only changed files except in full mode.
+  - Differences: ESLint ends with 0 errors and 9 warnings (verified). Oxlint reported 26 problems it doesn't. Examples are 11 `no-unsafe-optional-chaining` on `(x?.y as T).f()` in tests and 2 `jsx-key` in a test file. These rule differences need triage before Oxlint gates anything.
   - `eslint-plugin-react-hooks` also runs as an Oxlint JS plugin, which is still alpha (reported, [R26][R43]).
   - Type-aware Oxlint (tsgolint, stable since 2026-07-22) covers 59 of typescript-eslint's 61 type-aware rules [R32]. The repo doesn't use those rules today.
 - **Biome 2.6.11** linted the same files in 0.63 s, but its recommended set raised 985 diagnostics. Most are accessibility and style, such as 114 `useButtonType` and 88 `useSemanticElements` (verified, `biome-summary.txt`). Adopting it would change the rules, not just the tool.
@@ -177,11 +195,11 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
 | Piece | Verdict | What it gives (evidence) | Cost (team-weeks, guess) | Risk, and rule broken |
 |:--|:--|:--|:--|:--|
 | React 19.2.6 | Keep; bump to 19.3.1 | Activity and Transition fixes [R5] | 0.1 | Low |
-| React Compiler | Change: trial on one screen | Interaction gains [R1][R30]; stable Babel path [R27] | 0.5 to 1 | Medium: stale renders; Rust path bug [R29] |
-| TypeScript 6 | Change `tsc -b` to 7 | 9 to 12x [R24]; one config line | 0.2 | Low; alias needed for typescript-eslint |
-| ESLint 10 | Keep as the gate; Oxlint first | Under 1 s for all files (my run) | 0.3 | Low; 26 differences to triage |
+| React Compiler | Hold; fix render-time cache reads first | 30 failing tests, 18x slower build, main chunk +51% (my run) | 0.5 to 1 | High today: stale renders |
+| TypeScript 6 | Change `tsc -b` to 7 | 31 s to 3.8 s here (my run); one config line | 0.2 | Low; alias needed for typescript-eslint |
+| ESLint 10 | Keep as the gate; Oxlint first | 48 s against about 1 s (my run) | 0.3 | Low; 26 differences to triage |
 | Biome | Reject for now | 985 new diagnostics (my run) | 1+ | Rule churn |
-| Vite 8 | Keep; bump; add a size check | Already Rolldown | 0.2 | Low |
+| Vite 8 | Keep; bump; add a size check | 1.5 s build; first load 478 kB gzip (my run) | 0.2 | Low |
 | TanStack Query + Zustand | Keep | 0 whole-store reads | 0 | None |
 | Virtual lists | Keep none | Breaks DOM-row keyboard code, dnd-kit | 1 to 2 per list | High; Rule 9 |
 | `content-visibility` per block | Change only where measured slow | 7 to 13x to second frame, 5k to 20k rows (my run) | 0.2 | Medium: off-screen rows leave the a11y tree |
@@ -190,38 +208,38 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
 | Framework swap | Keep React | About 1.4x CPU gap [R14] | 30 to 60 | Very high |
 | Base UI | Keep; bump to 1.9 | 8 KB gap to React Aria [R21] | 0 | None |
 | lucide-react | Keep | Tree-shaken, 8.2 kB | 0 | None |
-| Vitest 4 | Change: `doctor`, then 5.1 | Disk cache, real dependency tracking [R23][R35] | 0.5 | Low to medium: new defaults |
+| Vitest 4 | Change: split the 118 s file, then 5.1 | One-file edit 121 s to 15 s (my runs) [R35] | 0.5 to 1 | Low to medium: experimental flag; cache path in `verify.sh` |
 | Signals or Jotai | Reject | Finer updates, not needed | n/a | Breaks "UI state only in Zustand" |
 | Electron 45 | Keep; plan 46 | 45 supported until about 2027-04-27 [R37] | 0.2 per bump | Low |
 
 ## Recommendation and the cheapest test to prove it
 
-1. **TypeScript 7 for type-checking.** Cheapest proof, about an hour:
-   - On a branch, delete `baseUrl` from `tsconfig.app.json`.
+1. **TypeScript 7 for type-checking.** I ran the core of the proof: 31 s down to 3.8 s on this repo, with the same result. What's left is about an hour:
+   - On a branch, delete `baseUrl` from `tsconfig.app.json` (`S1-lab/repo/ts7-tsconfig.diff`).
    - Add `"typescript": "npm:@typescript/typescript6@^6.0.2"` and `"@typescript/native": "npm:typescript@^7.0.2"`.
-   - Time the 7.0 `tsc -b` against today's in `frontend-check`.
-   - Ship if the errors are identical and the time drops by over half.
+   - Time both inside `frontend-check` (Node 26, capped), and check that both report the same errors.
    - Changing `verify.sh` is a gate change, so it needs the owner (CLAUDE.md §1a.7).
-2. **Vitest: measure, then upgrade.** Cheapest proof, about a morning:
-   - On a branch with Vitest 5.1, run `npx vitest doctor` once.
-   - Then make three full runs at the same worker count: 4.1 `forks` against 5.1 `threads` with `recordDependencies`.
-   - Keep a change only if every test passes.
-   - Then check that `--changed` picks up a Sakuga test after a Sakuga-only edit.
-3. **React Compiler on the Workflow run screen.** Cheapest proof, about a day:
-   - Add `babel({ presets: [reactCompilerPreset({ compilationMode: 'annotation' })] })` via `@rolldown/plugin-babel`, and `"use memo"` on the run screen.
-   - Record a 50-thread run with Performance Tracks before and after, and run the full suite.
-   - Keep it if commits or interaction times drop over 20% with no failures.
+2. **Split the slowest test file, then move to Vitest 5.1.** Cheapest proof, about a day:
+   - Split `WorkspacePage.test.tsx` (161 tests, 118 s) into about four files along its `describe` blocks. Time a full run at a lane's 2 workers before and after. Keep it if every test passes.
+   - On a branch, upgrade to 5.1.2; no config change was needed here. Point its module cache and recorded dependencies at a kept, writable volume in `verify.sh`.
+   - For a week, run `--sinceLastRun` beside `vitest related` on real edits. Count misses: a test the full run fails that `--sinceLastRun` didn't pick. Switch only if there are none.
+3. **Oxlint before ESLint.** Cheapest proof, about two hours:
+   - Triage the 26 findings: fix the real ones, turn off the rules that disagree with ESLint on purpose.
+   - Run `oxlint` as the first step of `verify.sh --full` and of CI, and keep ESLint as the gate.
+
+Not yet: the React Compiler. First replace the render-time `getQueryData` reads in the tab bar with `useQuery` selectors, then rerun the full suite with `S1-lab/repo/compiler-trial.diff`. If it passes, try `compilationMode: 'annotation'` with `"use memo"` on the Workflow run screen. Keep it if Performance Tracks show commits over 20% faster on a 50-thread run, and the build cost is acceptable.
 
 Next, only if a body over 100 KB is reported slow: add the per-block class to `JsonTreeNode`'s children `div`. Time opening a 300 KB body, with a text selection present, before and after. Ship it only if the owner accepts the screen-reader cost.
 
 ## What I could not find out
 
-- This repo's real tsc, ESLint, Vitest and bundle timings. They wait on the owner's yes to install its packages.
+- How these timings change inside `frontend-check` (Node 26, 2 to 8 GB cap, 2 workers in a lane). I ran Node 22 on 4 cores with no cap.
+- Which test failed once under `--pool=threads`. A second run passed.
+- Whether `--sinceLastRun` ever skips a test that should run. One edit is not enough to tell.
 - The gzip cost of the sign-in stage, and whether splitting it beats the 2% saved by the route split that was reverted.
 - How React's per-row work changes the `content-visibility` numbers. The lab used plain DOM.
 - Whether Chrome's real find bar, as opposed to `window.find()`, triggers the per-row cliff. A plain selection does.
 - What a screen reader announces in a per-block tree. Headless Chrome has none.
-- A primary source for Oxlint's "50 to 100x faster than ESLint". ESLint's time on this repo is also unknown.
 
 ## Sources
 
@@ -273,4 +291,4 @@ Checked 2026-12-16 to 2026-12-17. Dates in the table are the source's own.
 | R43 | https://oxc.rs/docs/guide/usage/linter/js-plugins | JS plugins alpha |
 | npm | https://registry.npmjs.org (2026-12-17) | Every other version and release date |
 | Repo | `frontend/`, `scripts/verify.sh`, `cicd/`, `docs/backlog.md` at `5f1a302` | Counts, config, past measurements |
-| Lab | `S1-lab/` (2026-12-17) | Every "my run" number |
+| Lab | `S1-lab/` (2026-12-17); `S1-lab/repo/` against `frontend/` at `9ace387` | Every "my run" number |

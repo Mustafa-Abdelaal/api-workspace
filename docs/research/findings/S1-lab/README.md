@@ -1,6 +1,6 @@
 # S1 lab
 
-Scratch tests behind `../S1-frontend-stack.md`, run on 2026-12-17 on a 4-core 2.3 GHz Xeon cloud machine (15 GB RAM, Node 22.23.5). Nothing here touches the app; nothing from `frontend/package.json` was installed.
+Scratch tests behind `../S1-frontend-stack.md`, run on 2026-12-17 on a 4-core 2.3 GHz Xeon cloud machine (15 GB RAM, Node 22.23.5). Nothing here touches the app. `browser/` and `lint/` installed nothing from `frontend/package.json`. `repo/` did, in scratch copies, after the owner said yes on 2026-12-17.
 
 ## browser/: headless Chromium 158
 
@@ -40,3 +40,22 @@ biome lint --config-path=. --max-diagnostics=0 --reporter=summary <repo>/fronten
 ```
 
 `oxlintrc.json` approximates the repo's `eslint.config.js` (ESLint recommended, typescript-eslint recommended without type information, react-hooks, react-refresh) with Oxlint's built-in rules. `biome.json` is Biome's own recommended set plus its React domain, to show how far Biome's defaults are from the repo's current rules. ESLint itself was not run, because it is listed in the frontend's `package.json`.
+
+## repo/: this frontend's own tools, timed
+
+Run on 2026-12-17 against `frontend/` at `9ace387`, in scratch copies outside the repo, same machine. Each copy ran `npm ci --ignore-scripts` (493 packages). Every row in `results.jsonl` came from `python3 -I t.py <label> <command>`: wall time, CPU time and peak memory of the command and its children.
+
+| Labels | What ran |
+|:--|:--|
+| `tsc6-*` | `npx tsc -b` (TypeScript 6.0.3). `cold` removes `node_modules/.tmp` first. |
+| `tsc7-*` | `tsc -b` from `typescript@7.0.2`, installed in its own folder. `asis` is the repo's config (fails on `baseUrl`); `nobaseurl` applies `ts7-tsconfig.diff`. |
+| `*-incr-*` | Both tsconfigs with `"incremental": true` added, to see whether a second run can skip work. |
+| `eslint-*`, `oxlint-*` | `npx eslint .` (the repo's config); `oxlint -c ../lint/oxlintrc.json .` (1.98.0). |
+| `vitest4-*` | The repo's `vitest.config.ts`, Vitest 4.1.12, forks unless the label says threads, default worker count. `related-*` is `vitest related --run <file>`. |
+| `vitest5-*` | A copy with `vitest@5.1.2` and `@vitest/coverage-v8@5.1.2`, no config change. `sincelastrun-*` uses `--sinceLastRun` after one priming run. |
+| `vite-build-*` | `npx vite build`. `-compiler-` is a copy with `compiler-trial.diff` applied (`@rolldown/plugin-babel@0.2.4`, `@babel/core@7.29.7`, `babel-plugin-react-compiler@1.0.0`). |
+| `vitest4-compiler-full` | The full suite with the same compiler preset added to `vitest.config.ts`. |
+
+Files: `vitest-slowest-files.txt` (per-file times from a JSON-reporter run), `compiler-summary.txt` (what the compiler compiled, skipped and broke). The tests read `backend/tests/Fixtures`, so that folder was copied beside each scratch `frontend/`.
+
+Limits: Node 22.23.5 on 4 cores with no memory cap. `verify.sh` runs Node 26 in a capped container (2 GB and 2 Vitest workers in a lane), so its times will be longer. One run per row unless the labels number them.
