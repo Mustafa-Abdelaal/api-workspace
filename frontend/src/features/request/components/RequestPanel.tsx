@@ -625,7 +625,7 @@ export function RequestPanel({
         if (tryTriggerEasterEgg(draftUrl ?? '')) return
         handleSend()
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'e' && !isHistoryTab) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'e' && !isHistoryTab) {
         const target = e.target as Element
         const inRequestArea = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
         if (inRequestArea) {
@@ -639,7 +639,7 @@ export function RequestPanel({
         e.preventDefault()
         onCopyCurlShortcut()
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
         // Always prevent the browser's own Save Page dialog in this workspace, even
         // when there's nothing pending — matches the affordance the Save button gives.
         e.preventDefault()

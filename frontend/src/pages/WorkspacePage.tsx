@@ -702,9 +702,11 @@ export function WorkspacePage() {
       }
 
       if (!(e.metaKey || e.ctrlKey)) return
+      // Caps Lock flips the letter's case, so only `shiftKey` says whether Shift is down.
+      const key = e.key.toLowerCase()
 
       // Ctrl+K — focus sidebar endpoint search
-      if (!e.shiftKey && e.key === 'k') {
+      if (!e.shiftKey && key === 'k') {
         e.preventDefault()
         leaveFullScreenForChrome()
         triggerSidebarSearch()
@@ -712,7 +714,7 @@ export function WorkspacePage() {
       }
 
       // Ctrl+Shift+K — open Search everywhere (also Shift twice, below)
-      if (e.shiftKey && e.key === 'K') {
+      if (e.shiftKey && key === 'k') {
         e.preventDefault()
         triggerCommandPalette()
         return
@@ -720,7 +722,7 @@ export function WorkspacePage() {
 
       // Ctrl+Shift+V — toggle Variables panel. In a text field it is the browser's "paste as
       // plain text", so it is left alone there (the braces icon opens the panel from a field).
-      if (e.shiftKey && e.key === 'V') {
+      if (e.shiftKey && key === 'v') {
         if (isEditableTarget(e.target)) return
         e.preventDefault()
         toggleGlobalVariablesPanel()
@@ -728,7 +730,7 @@ export function WorkspacePage() {
       }
 
       // Ctrl+Shift+S — scroll the sidebar to the Workflows section
-      if (e.shiftKey && e.key === 'S') {
+      if (e.shiftKey && key === 's') {
         e.preventDefault()
         leaveFullScreenForChrome()
         triggerScenarioPanel()
@@ -736,35 +738,35 @@ export function WorkspacePage() {
       }
 
       // Ctrl+Shift+R — open + run the active workflow
-      if (e.shiftKey && e.key === 'R') {
+      if (e.shiftKey && key === 'r') {
         e.preventDefault()
         triggerRunActiveScenarioSuite()
         return
       }
 
       // Ctrl/Cmd+L — focus the URL bar
-      if (!e.shiftKey && e.key === 'l') {
+      if (!e.shiftKey && key === 'l') {
         e.preventDefault()
         triggerUrlBarFocus()
         return
       }
 
       // Ctrl/Cmd+O — open Import (Postman / OpenAPI), as in Postman
-      if (!e.shiftKey && !e.altKey && e.key === 'o') {
+      if (!e.shiftKey && !e.altKey && key === 'o') {
         e.preventDefault()
         triggerImportEntrypoint()
         return
       }
 
       // Ctrl+Shift+F — format (pretty-print) the active tab's JSON request body
-      if (e.shiftKey && e.key === 'F') {
+      if (e.shiftKey && key === 'f') {
         e.preventDefault()
         if (activeTabId) formatDraftBody(activeTabId)
         return
       }
 
       // Ctrl+Shift+E — cycle to the next environment for the active project
-      if (e.shiftKey && e.key === 'E') {
+      if (e.shiftKey && key === 'e') {
         e.preventDefault()
         if (environments.length === 0) return
         const currentIndex = environments.findIndex((env) => env.id === activeEnvironmentId)

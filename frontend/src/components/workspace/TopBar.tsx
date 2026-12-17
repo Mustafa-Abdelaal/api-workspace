@@ -195,7 +195,7 @@ export function TopBar() {
         setShortcutsOpen((o) => !o)
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'U') {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'u') {
         e.preventDefault()
         setCurlImportOpen(!curlImportOpen)
       }

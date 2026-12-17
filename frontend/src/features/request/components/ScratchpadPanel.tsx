@@ -123,7 +123,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
         e.preventDefault()
         send()
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'e' && !inDialog) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'e' && !inDialog) {
         const target = e.target as Element
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
           e.preventDefault()

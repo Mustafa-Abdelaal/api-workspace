@@ -251,6 +251,22 @@ describe('ScratchpadPanel — cURL actions', () => {
     expect(await screen.findByRole('tab', { name: 'Params' })).toBeInTheDocument()
   })
 
+  it('Ctrl+E with Caps Lock on opens the cURL editor', async () => {
+    renderWithProviders(<ScratchpadPanel />)
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Request URL' }), { key: 'E', ctrlKey: true })
+
+    expect(await screen.findByRole('textbox', { name: 'Edit as cURL' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+Shift+E leaves the cURL editor closed', () => {
+    renderWithProviders(<ScratchpadPanel />)
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Request URL' }), { key: 'E', ctrlKey: true, shiftKey: true })
+
+    expect(screen.queryByRole('textbox', { name: 'Edit as cURL' })).not.toBeInTheDocument()
+  })
+
   it('Apply & Exit replaces the draft with the edited command, a -u login as its Basic header', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ScratchpadPanel />)
