@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-17 (docs writer, night run 20261207-202833, fourth batch of the day): NOT advanced, still a3217fd, since the
+     older range was not rechecked here. Wrote the README, handbook (user-guide endpoints, scenario-suite and
+     auth-accounts; technical scenario-suite and auth-accounts), features, feedback, priorities, backlog (three shipped,
+     two Proposed) and temporary-promotions edits for a8b62cbb (UX-logout-dialog-save-endpoints), 454eb39c
+     (UX-restore-workflow-view-r) and c37c821c (IAM-SSO-revoke-idle). No stale screenshot was added. -->
 <!-- 2026-12-17 (docs writer, night run 20261207-202833, third batch of the day): NOT advanced, still a3217fd, since the
      older range was not rechecked here. Wrote the handbook (user-guide and technical endpoints and project-management),
      features, backlog (three shipped, two Proposed) and temporary-promotions edits for 4996335c

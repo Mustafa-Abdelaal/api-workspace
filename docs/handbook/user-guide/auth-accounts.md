@@ -53,6 +53,8 @@ While Login with iSupply is on, a linked account signs in only that way. Its pas
 | **Signed out: iSupply session expired** | The session went unused for 30 days or more. | Kept. | Sign in again. |
 | **Signed out: iSupply unreachable** | iSupply didn't answer for 15 minutes past the check. Until then you stay signed in. | Kept. | Sign in again in a few minutes. |
 
+**With personal sync codes, Postboy also checks once a day** while you aren't using it. That keeps the session it checks alive, so it doesn't expire after 30 unused days (your other idle devices still can). The daily check never signs you out just because iSupply didn't answer. If it does end your session, you don't get one of the notices above: your next visit shows **"Your session expired. Sign in again."**, and if iSupply refused, your personal sync codes are already deleted. If you have no signed-in session left (for example, you logged out), there is nothing to check and your codes are kept.
+
 ---
 
 ## Your Profile

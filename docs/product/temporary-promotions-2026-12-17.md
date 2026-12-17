@@ -18,7 +18,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-raw-body-beautify | S | new idea | Beautify button for a Raw JSON body | |
 | UX-variables-filter | S | new idea | Filter the Variables panel by name | |
 | FOLDER-DUPLICATE | M | new idea | Duplicate a folder with everything in it | |
-| IAM-SSO-revoke-idle | S | proposed, not promoted | Daily job revokes sync codes of people who left | |
+| IAM-SSO-revoke-idle | S | proposed, not promoted | Daily job revokes sync codes of people who left | built, `c37c821c` |
 | UX-bug-report-size-cap | S | proposed, not promoted | Cap bug report bodies by characters too | |
 | UX-folder-check-send-body | S | proposed, not promoted | Check folder sends a GET's saved body | |
 | UX-postman-query-param-masking | S | proposed, not promoted | Stop masking ordinary query params such as keyword | |
@@ -36,7 +36,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-compare-environments-b | parked: commit refused | |
 | UX-curl-import-binary-body | parked: commit refused | |
 | UX-form-data-to-urlencoded-switch | stopped mid-check | built, `8bb872f1` |
-| UX-restore-workflow-view-r | parked: checks failed after a rebase | |
+| UX-restore-workflow-view-r | parked: checks failed after a rebase | built, `454eb39c` |
 | UX-shipped-features-discoverability | parked: low memory | |
 | UX-sidebar-double-click-keeps-tab | parked: low memory | |
 | UX-workflow-file-upload-b | parked: low memory | |
@@ -45,7 +45,7 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-get-body-desktop-direct | queued, never started | built, `4996335c` |
 | UX-link-resource-paginated-extra-keys | queued, never started | built, `69b40ac1` |
 | UX-login-rename-box-shown-name | queued, never started | built, `82d310f2` |
-| UX-logout-dialog-save-endpoints | queued, never started | |
+| UX-logout-dialog-save-endpoints | queued, never started | built, `a8b62cbb` |
 | UX-path-param-metadata | queued, never started | built, `6273af37` |
 | UX-response-image-preview | queued, never started | built, `20babeea` |
 | UX-shortcuts-caps-lock | queued, never started | built, `8e13378a` |

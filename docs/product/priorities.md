@@ -29,7 +29,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | 8 | DYNAMIC-VARIABLES | P2 | M | A Postman habit that is missing. |
 | 9 | REQUEST-WAIT-TIME | P2 | M | Slow exports time out. |
 | 10 | UX-shipped-features-discoverability | P3 | S–M | The owner could not find shipped features. |
-| 11 | Small ones: UX-restore-workflow-view, UX-sidebar-double-click-keeps-tab, OFFICIAL-WORKFLOW-DEMO-CLEANUP, SYNC-READINESS-FILTER-TREE | P3 | S each | Owner ticked all four. |
+| 11 | Small ones: UX-restore-workflow-view, UX-sidebar-double-click-keeps-tab, OFFICIAL-WORKFLOW-DEMO-CLEANUP, SYNC-READINESS-FILTER-TREE | P3 | S each | Owner ticked all four. ✅ UX-restore-workflow-view shipped 2026-12-17 (`454eb39c`). |
 | 12 | The 16 ready review follow-ups (listed in the backlog) | P3 | S–M each | Ready, no decision needed. |
 
 **Tasks** (audits and checks the owner calls by name, never in a night queue) are listed in the same backlog section; `UX-fullscreen-layout-audit` goes first.
@@ -49,7 +49,7 @@ Out of scope until the owner promotes them (CLAUDE.md §1). In the order I would
 | CONCURRENCY-DESKTOP-SENDER | P2 | L | The owner said the desktop app *must* send past 6 at once. Needs an ADR first (load testing is out of Phase 8). Research briefs C1, C3 and C5 in `docs/research/` come first. |
 | CONCURRENCY-SERVER-RELAY | P3 | L | Needs an ADR. Research briefs C1 and C2: the relay already exists for single requests, so the cap may be only the browser-to-Postboy hop. |
 | CONCURRENCY-LOCAL-HELPER | P3 | L | After the desktop sender. Research brief C4. |
-| IAM-SSO-revoke-idle | P2 | S | Codes of people who left and never open Postboy keep working. |
+| IAM-SSO-revoke-idle | P2 | S | ✅ Shipped 2026-12-17 (`c37c821c`), built under the one-night temporary promotion. |
 | UX-bug-report-size-cap, UX-folder-check-send-body | P3 | S each | Follow-ups from the night run reviews. |
 
 ## Waiting on the owner

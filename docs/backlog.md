@@ -187,7 +187,7 @@ Not promoted.
 
 Not promoted.
 
-- `IAM-SSO-revoke-idle` (P2, S): a daily scheduled job tries one refresh for each person who has personal sync codes but no live iSupply session. Today the check only runs when that person uses Postboy, so the codes of someone who left and never opens it again keep working.
+- `IAM-SSO-revoke-idle` (P2, S): a daily scheduled job tries one refresh for each person who has personal sync codes but no live iSupply session. Today the check only runs when that person uses Postboy, so the codes of someone who left and never opens it again keep working. **✅ SHIPPED 2026-12-17** (`c37c821c`, under the one-night temporary promotion): `iam:recheck-sync-codes` runs daily.
 - `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste.
 - `UX-folder-check-send-body` (P3, S): **Check folder** sends a GET's saved body instead of skipping the endpoint as "has a body". Today even an empty `{}`, which the endpoint tab would not send, is skipped.
 
@@ -260,7 +260,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Decided from precedent:** saved with the endpoint, never overwritten by a sync; at most 300 seconds. The server relay's fixed 30 s limit has to follow it. Migration: `implementer-hard`.
 
 #### ⚑ Small ones (all P3, S)
-- **UX-restore-workflow-view:** a reloaded Workflow tab reopens on Run or Edit, whichever was open.
+- **UX-restore-workflow-view:** a reloaded Workflow tab reopens on Run or Edit, whichever was open. **✅ SHIPPED 2026-12-17** (`454eb39c`).
 - **UX-sidebar-double-click-keeps-tab:** double-clicking a sidebar endpoint only keeps the tab, as Postman does; rename stays in the menu and F2.
 - **OFFICIAL-WORKFLOW-DEMO-CLEANUP:** "Connect a backend" ends with a step that deletes its demo project.
 - **SYNC-READINESS-FILTER-TREE:** clicking a missing-docs count filters the sidebar to those endpoints.
@@ -2144,7 +2144,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** endpoint tabs survive a reload but Workflow tabs don't. **Shape:** a saved Workflow has a real id and its address already opens it: restore those tabs and drop any whose Workflow was deleted. Unsaved new Workflows (temporary ids) stay excluded.
 
 ### UX-restore-workflow-view Restore a Workflow tab's Run or Edit view after a reload
-**Status:** proposed 2026-12-07 (Opus review of `UX-restore-workflow-tabs`; not promoted). **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`454eb39c`). Was: proposed 2026-12-07 (Opus review of `UX-restore-workflow-tabs`). **Level:** P3. **Size:** S.
 **Pain:** a restored Workflow tab always reopens in Edit view, even when it was in Run view. **Shape:** remember each saved Workflow tab's view mode across a reload, if the owner finds the reset annoying; nothing recorded asks for it yet.
 
 ### UX-get-body-desktop-direct Send a GET with a body to localhost and private hosts from the desktop app
@@ -2164,8 +2164,16 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** **Copy as cURL** now writes `--data-binary '@books.csv'` for a Binary request, but the cURL import (`parseCurl.ts`) reads it as a Raw body holding the text `@books.csv`, so a copied Binary request pastes back wrong. **Shape:** read `--data-binary @<file>` as a Binary body naming the file, the way `-F name=@file` already becomes a File row.
 
 ### UX-logout-dialog-save-endpoints Offer Save all in the log-out dialog
-**Status:** proposed 2026-12-07 (Opus review of `UX-warn-unsaved-secret-drafts`; not promoted). **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`a8b62cbb`). Was: proposed 2026-12-07 (Opus review of `UX-warn-unsaved-secret-drafts`). **Level:** P3. **Size:** S.
 **Pain:** when the **Unsaved changes** dialog warns about endpoint tabs holding a typed secret, the only ways out are **Log out anyway** (the secret comes back blank) or **Cancel** and saving each tab by hand. **Shape:** a **Save all** action in the dialog that saves the unsaved endpoint tabs first, then logs out.
+
+### IAM-SSO-recheck-end-reason Say why the daily iSupply check ended a session
+**Status:** proposed 2026-12-17 (Opus review of `IAM-SSO-revoke-idle`; not promoted). **Level:** P3. **Size:** S.
+**Pain:** when the daily check ends a session, the next visit says "Your session expired", although the person's personal sync codes may already be deleted. **Shape:** show the real iSupply reason at that next visit.
+
+### IAM-SSO-recheck-no-session Cover code holders who have no stored iSupply session
+**Status:** proposed 2026-12-17 (Opus review of `IAM-SSO-revoke-idle`; not promoted). **Level:** P2. **Size:** M.
+**Pain:** someone who logs out and then leaves the company keeps working personal sync codes, because there is no refresh token left to check with. **Shape:** to be designed.
 
 ### UX-urlencoded-history-repeated-keys Keep repeated Urlencoded field names as separate rows when restoring from History
 **Status:** proposed 2026-12-07 (Opus review of `UX-form-data-history-rows`; not promoted). **Level:** P3. **Size:** S.
