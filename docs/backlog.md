@@ -176,6 +176,13 @@ Not promoted.
 
 - `UX-workflow-step-path-param-menu` (P3, S): Workflow step cards reuse the path-param rows but aren't given the endpoint's path-param docs, so a path enum such as `/orders/:status` is still free text there. Show the type and allowed-values menu on step cards too.
 
+## Proposed 2026-12-17: from the review of the desktop GET-with-body sender
+
+Not promoted.
+
+- `UX-desktop-get-body-accepted-certificates` (P3, S): a certificate the user accepted through the "accept this certificate" prompt is still refused when the desktop app sends a GET with a body. Honour the accepted certificate on that path too.
+- `UX-desktop-get-body-system-proxy` (P3, S): the desktop app's GET-with-body sender ignores the computer's system proxy, so it fails on a network that requires one. Use the system proxy there.
+
 ## Proposed 2026-12-08: from the night run reviews
 
 Not promoted.
@@ -2017,7 +2024,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## Proposed 2026-11-30: found by the Opus reviews of the 2026-11-29 night run (not promoted)
 
 ### UX-login-rename-box-shown-name Open the default area's rename box with the name it shows
-**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-login-label-all-endpoints-everywhere`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`82d310f2`). Was: proposed 2026-11-30. **Found:** by the Opus review of `UX-login-label-all-endpoints-everywhere`. **Level:** P3. **Size:** S.
 **Problem:** the default area reads **All endpoints** on every screen, but its rename box opens with the stored name, *Everything else*, so the box starts with a name the user never saw.
 **Recommended shape:** open the box with the name the area shows (**All endpoints**), and save nothing when that name is submitted unchanged, so the stored name stays *Everything else* until the user types another.
 
@@ -2141,7 +2148,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** a restored Workflow tab always reopens in Edit view, even when it was in Run view. **Shape:** remember each saved Workflow tab's view mode across a reload, if the owner finds the reset annoying; nothing recorded asks for it yet.
 
 ### UX-get-body-desktop-direct Send a GET with a body to localhost and private hosts from the desktop app
-**Status:** proposed 2026-12-07 (Opus review of `UX-body-mode-file-upload-question`; not promoted). **Level:** P3. **Size:** M.
+**Status:** ✅ shipped 2026-12-17 (`4996335c`). Was: proposed 2026-12-07 (Opus review of `UX-body-mode-file-upload-question`). **Level:** P3. **Size:** M.
 **Pain:** a GET body goes through the Postboy server for public addresses, but one to localhost or a private host can't be sent, because the browser's fetch refuses it. **Shape:** the desktop app sends it through Electron's main process, as Postman desktop does.
 
 ### UX-firefox-playwright-project Add a Playwright Firefox project to the e2e container
@@ -2336,7 +2343,7 @@ Not promoted: each waits for the owner.
 **Pain:** among same-named projects, your own one reads **Bookshop by <your name>**, which is slower to spot than "by you". **Shape:** show "by you" for projects you own, in the hint, tooltip and screen-reader name.
 
 ### SYNC-SENDER-KIT-ENVIRONMENT Fill the CI push scripts' environment with one of the project's own environments
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `SYNC-SENDER-KIT`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-17 (`e8349b8b`). Was: proposed 2026-11-26. **Found:** by the Opus review of `SYNC-SENDER-KIT`. **Level:** P3. **Size:** S.
 **Pain:** the GitHub Actions and Azure Pipelines scripts set `POSTBOY_ENVIRONMENT` to a hard-coded `production`, so a pasted step can create a stray environment in a project that names its environments differently. **Shape:** fill it with one of the project's own environment names.
 
 ### OFFICIAL-WORKFLOW-DEMO-CLEANUP Connect a backend leaves no demo project behind

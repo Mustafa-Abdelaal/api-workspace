@@ -41,10 +41,10 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | UX-sidebar-double-click-keeps-tab | parked: low memory | |
 | UX-workflow-file-upload-b | parked: low memory | |
 | LOGIN-STAGE-MOTION-pulse-finish | queued, never started | |
-| SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | |
-| UX-get-body-desktop-direct | queued, never started | |
+| SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | built, `e8349b8b` |
+| UX-get-body-desktop-direct | queued, never started | built, `4996335c` |
 | UX-link-resource-paginated-extra-keys | queued, never started | built, `69b40ac1` |
-| UX-login-rename-box-shown-name | queued, never started | |
+| UX-login-rename-box-shown-name | queued, never started | built, `82d310f2` |
 | UX-logout-dialog-save-endpoints | queued, never started | |
 | UX-path-param-metadata | queued, never started | built, `6273af37` |
 | UX-response-image-preview | queued, never started | built, `20babeea` |
