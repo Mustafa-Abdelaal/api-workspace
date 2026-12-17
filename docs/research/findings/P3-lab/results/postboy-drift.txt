@@ -1,0 +1,5 @@
+B4 undocumented field (internal_note) | GET /api/v1/invoices/5 -> 200 | type_mismatch data.status (expected enum, got number)
+B5 null paid_at | GET /api/v1/invoices/13 -> 200 | type_mismatch data.status (expected enum, got number); nullable_violation data.paid_at (expected non-null, got null)
+B8 second oneOf branch (wallet), correct | GET /api/v1/payments/1 -> 200 | missing_required data.method.brand; missing_required data.method.last4
+list, correct | GET /api/v1/customers -> 200 | no drift
+B3 negative amount accepted | POST /api/v1/invoices -> 201 | type_mismatch data.status (expected enum, got number)

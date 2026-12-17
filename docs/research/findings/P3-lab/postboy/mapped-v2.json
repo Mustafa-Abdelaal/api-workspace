@@ -1,0 +1,289 @@
+{
+    "endpoints": [
+        {
+            "key": "GET \/api\/v1\/invoices\/{}",
+            "request": [],
+            "resource": "schema:InvoiceResource",
+            "inline": null,
+            "shape": "single",
+            "wrapped": true,
+            "extra": [],
+            "status": 200,
+            "query": []
+        },
+        {
+            "key": "POST \/api\/v1\/invoices",
+            "request": [
+                {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "discount",
+                    "type": "number",
+                    "required": false,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "min 0",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "customer_id",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "amount",
+                    "type": "number",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "min 0",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "currency",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": [
+                        "EGP",
+                        "USD"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "note",
+                    "type": "string",
+                    "required": false,
+                    "nullable": true,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "max 255",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "items",
+                    "type": "array",
+                    "required": false,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                }
+            ],
+            "resource": "schema:InvoiceResource",
+            "inline": null,
+            "shape": "single",
+            "wrapped": true,
+            "extra": [],
+            "status": 201,
+            "query": []
+        },
+        {
+            "key": "GET \/api\/v1\/customers",
+            "request": [],
+            "resource": "schema:CustomerResource",
+            "inline": null,
+            "shape": "list",
+            "wrapped": true,
+            "extra": [
+                {
+                    "name": "meta",
+                    "type": "object",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                }
+            ],
+            "status": 200,
+            "query": [
+                {
+                    "key": "per_page",
+                    "description": "min 1 \u00b7 max 50",
+                    "type": "integer",
+                    "required": false,
+                    "enum_values": null,
+                    "enum_labels": null,
+                    "example": null,
+                    "default_value": "15",
+                    "sample": null
+                }
+            ]
+        },
+        {
+            "key": "GET \/api\/v1\/branches",
+            "request": [],
+            "resource": null,
+            "inline": {
+                "key": "response:GET \/api\/v1\/branches",
+                "fields": [
+                    {
+                        "name": "data",
+                        "type": "array",
+                        "required": true,
+                        "nullable": false,
+                        "enum_values": null,
+                        "resource_key": null,
+                        "description": null,
+                        "enum_labels": null,
+                        "example": null
+                    }
+                ]
+            },
+            "shape": "single",
+            "wrapped": true,
+            "extra": [],
+            "status": 200,
+            "query": []
+        }
+    ],
+    "resources": [
+        {
+            "key": "schema:InvoiceResource",
+            "fields": [
+                {
+                    "name": "id",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "customer_id",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "amount",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "branch_name",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "status",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": [
+                        "1",
+                        "2",
+                        "3",
+                        "4"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": [
+                        "Draft",
+                        "Paid",
+                        "Refunded",
+                        "Void"
+                    ],
+                    "example": null
+                },
+                {
+                    "name": "paid_at",
+                    "type": "string",
+                    "required": true,
+                    "nullable": true,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "format: date-time",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "items",
+                    "type": "array",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                }
+            ]
+        },
+        {
+            "key": "schema:CustomerResource",
+            "fields": [
+                {
+                    "name": "id",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="4" skipped="0" tests="4" time="1.759079">
+  <testsuite name="schemathesis" hostname="vm" errors="0" failures="4" skipped="0" tests="4" time="1.759079">
+    <testcase name="POST /api/v1/invoices" time="0.929800">
+      <failure type="failure" message="ST204">1. Test Case ID: yRL9KE
+
+- ST204 Wrong response to undeclared method
+
+    Unsupported method TRACE returned 404, expected 405 Method Not Allowed
+
+    Return 405 for methods not listed in the OpenAPI spec
+
+[404] Not Found:
+
+    `{"message":"Not found"}`
+
+Reproduce with:
+
+    curl -X TRACE -H 'Content-Type: application/json' -d '{"customer_id": 0, "amount": 0.0, "currency": "EGP", "note": "", "items": []}' http://127.0.0.1:8080/api/v1/invoices</failure>
+      <failure type="failure" message="ST101, ST103">1. Test Case ID: 2UpxfI
+
+- ST101 Server error
+
+- ST103 Undocumented status code
+
+    Received: 500
+    Documented: 201, 422
+
+[500] Internal Server Error:
+
+    `{"message":"Server Error"}`
+
+Reproduce with:
+
+    curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/v1/invoices</failure>
+    </testcase>
+    <testcase name="GET /api/v1/customers" time="0.339521">
+      <failure type="failure" message="ST204">1. Test Case ID: 0x8dI1
+
+- ST204 Wrong response to undeclared method
+
+    Unsupported method TRACE returned 404, expected 405 Method Not Allowed
+
+    Return 405 for methods not listed in the OpenAPI spec
+
+[404] Not Found:
+
+    `{"message":"Not found"}`
+
+Reproduce with:
+
+    curl -X TRACE 'http://127.0.0.1:8080/api/v1/customers?per_page=15'</failure>
+      <failure type="failure" message="ST101, ST103">1. Test Case ID: pzK5FB
+
+- ST101 Server error
+
+- ST103 Undocumented status code
+
+    Received: 500
+    Documented: 200, 422
+
+[500] Internal Server Error:
+
+    `{"message":"Server Error"}`
+
+Reproduce with:
+
+    curl -X GET 'http://127.0.0.1:8080/api/v1/customers?per_page=0'</failure>
+    </testcase>
+    <testcase name="GET /api/v1/invoices/{invoice}" time="0.338948">
+      <failure type="failure" message="ST201">1. Test Case ID: jM1FGL
+
+- ST201 Schema-violating request accepted
+
+    Invalid data should have been rejected
+    Expected: 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 5xx
+    Invalid component: parameter `invoice` in path - value smaller than minimum
+
+[200] OK:
+
+    `{"data":{"id":0,"customer_id":7,"amount":120.5,"currency":"EGP","status":2,"paid_at":"2026-12-01T10:00:00Z","items":[{"sku":"PARA-500","quantity":2}],"internal_note":"do not show"}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/invoices/0</failure>
+    </testcase>
+    <testcase name="GET /api/v1/payments/{payment}" time="0.150810">
+      <failure type="failure" message="ST201">1. Test Case ID: 7CbqqF
+
+- ST201 Schema-violating request accepted
+
+    Invalid data should have been rejected
+    Expected: 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 5xx
+    Invalid component: parameter `payment` in path - incorrect type
+
+[200] OK:
+
+    `{"data":{"id":1,"method":{"kind":"wallet","provider":"vodafone-cash","phone":"+201000000000"}}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/payments/%20</failure>
+      <failure type="failure" message="ST108">1. Test Case ID: yps4vH
+
+- ST108 Response violates schema
+
+    -3.9087681390986873e-212 is not of type "integer"
+
+    Validated against the response schema for status code 200.
+
+    Schema at /components/schemas/PaymentResource/properties/id:
+
+        {
+            "type": "integer"
+        }
+
+    Value:
+
+        -3.9087681390986873e-212
+
+[200] OK:
+
+    `{"data":{"id":-3.9087681390986873e-212,"method":{"kind":"wallet","provider":"vodafone-cash","phone":"+201000000000"}}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/payments/-3.9087681390986873e-212</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

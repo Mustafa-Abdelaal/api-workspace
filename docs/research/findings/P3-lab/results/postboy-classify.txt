@@ -1,0 +1,16 @@
+This deploy changed the contract: 9 breaking (4 endpoints), 2 to check, 4 additive
+breaking  response-property-type-changed     GET /api/v1/invoices/{}  data.amount: number → string
+breaking  response-property-removed          GET /api/v1/invoices/{}  data.currency
+warning   response-property-enum-value-added GET /api/v1/invoices/{}  data.status: 4
+breaking  response-property-became-nullable  GET /api/v1/invoices/{}  data.paid_at
+additive  response-property-added            GET /api/v1/invoices/{}  data.branch_name
+breaking  new-required-request-property      POST /api/v1/invoices  branch_id
+additive  new-optional-request-property      POST /api/v1/invoices  discount
+breaking  response-property-type-changed     POST /api/v1/invoices  data.amount: number → string
+breaking  response-property-removed          POST /api/v1/invoices  data.currency
+warning   response-property-enum-value-added POST /api/v1/invoices  data.status: 4
+breaking  response-property-became-nullable  POST /api/v1/invoices  data.paid_at
+additive  response-property-added            POST /api/v1/invoices  data.branch_name
+breaking  request-parameter-max-decreased    GET /api/v1/customers  query per_page: 100 → 50
+breaking  endpoint-removed                   GET /api/v1/payments/{}  
+additive  endpoint-added                     GET /api/v1/branches  

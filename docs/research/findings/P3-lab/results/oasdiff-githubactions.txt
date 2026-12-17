@@ -1,0 +1,12 @@
+::error title=request-parameter-max-decreased,file=spec/v2.yaml,line=42,col=94::in API GET /api/v1/customers for the `query` request parameter `per_page`, the max was decreased from `100.00` to `50.00`
+::error title=new-required-request-property,file=spec/v2.yaml,line=98,col=9::in API POST /api/v1/invoices added the new required request property `branch_id`
+::error title=response-property-became-nullable,file=spec/v2.yaml,line=85,col=35::in API POST /api/v1/invoices the response property `data/paid_at` became nullable for the status `201`
+::error title=response-property-enum-value-added,file=spec/v2.yaml,line=74,col=23::in API POST /api/v1/invoices added the new `4.00` enum value to the `data/status` response property for the response status `201`
+::error title=response-property-type-changed,file=spec/v2.yaml,line=82,col=19::in API POST /api/v1/invoices the `data/amount` response's property `type` changed from `number` to `string` for status `201`
+::error title=response-required-property-removed,file=spec/v1.yaml::in API POST /api/v1/invoices removed the required property `data/currency` from the response with the `201` status
+::error title=response-property-became-nullable,file=spec/v2.yaml,line=85,col=35::in API GET /api/v1/invoices/{invoice} the response property `data/paid_at` became nullable for the status `200`
+::error title=response-property-enum-value-added,file=spec/v2.yaml,line=74,col=23::in API GET /api/v1/invoices/{invoice} added the new `4.00` enum value to the `data/status` response property for the response status `200`
+::error title=response-property-type-changed,file=spec/v2.yaml,line=82,col=19::in API GET /api/v1/invoices/{invoice} the `data/amount` response's property `type` changed from `number` to `string` for status `200`
+::error title=response-required-property-removed,file=spec/v1.yaml::in API GET /api/v1/invoices/{invoice} removed the required property `data/currency` from the response with the `200` status
+::error title=api-path-removed-without-deprecation,file=spec/v1.yaml::in API GET /api/v1/payments/{payment} API path removed without deprecation
+

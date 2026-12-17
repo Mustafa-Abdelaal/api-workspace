@@ -1,0 +1,33 @@
+openapi: 3.1.0
+info: { title: Importer gap probes, version: 1.0.0 }
+paths:
+  /api/probe:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Probe' }
+components:
+  schemas:
+    Probe:
+      type: object
+      required: [scramble_labels, nullable_enum_31, nullable_enum_no_null, legacy_nullable, ref_nullable_30, mixed, map, read_only, examples_31, int_enum, polymorph]
+      properties:
+        scramble_labels: { type: string, enum: [a, b], x-enumDescriptions: { a: Active, b: Blocked } }
+        nullable_enum_31: { type: [string, 'null'], enum: [a, b, null] }
+        nullable_enum_no_null: { type: [string, 'null'], enum: [a, b] }
+        legacy_nullable: { type: string, nullable: true }
+        ref_nullable_30: { allOf: [{ $ref: '#/components/schemas/Child' }], nullable: true }
+        mixed: { type: [integer, string] }
+        map: { type: object, additionalProperties: { type: integer } }
+        read_only: { type: string, readOnly: true }
+        examples_31: { type: string, examples: [hello] }
+        int_enum: { type: integer, enum: [1, 2], x-enum-varnames: [One, Two] }
+        polymorph:
+          oneOf: [{ $ref: '#/components/schemas/Child' }, { $ref: '#/components/schemas/Other' }]
+          discriminator: { propertyName: kind }
+        date: { type: string, format: date-time }
+    Child: { type: object, required: [kind, a], properties: { kind: { const: child }, a: { type: string } } }
+    Other: { type: object, required: [kind, b], properties: { kind: { const: other }, b: { type: string } } }

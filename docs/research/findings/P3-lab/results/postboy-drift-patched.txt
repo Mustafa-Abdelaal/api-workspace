@@ -1,0 +1,5 @@
+B4 undocumented field (internal_note) | GET /api/v1/invoices/5 -> 200 | undocumented data.internal_note
+B5 null paid_at | GET /api/v1/invoices/13 -> 200 | nullable_violation data.paid_at (expected non-null, got null); undocumented data.internal_note
+B8 second oneOf branch (wallet), correct | GET /api/v1/payments/1 -> 200 | missing_required data.method.brand; missing_required data.method.last4; undocumented data.method.provider; undocumented data.method.phone
+list, correct | GET /api/v1/customers -> 200 | undocumented meta
+B3 negative amount accepted | POST /api/v1/invoices -> 201 | undocumented data.internal_note
