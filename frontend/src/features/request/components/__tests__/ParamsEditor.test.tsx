@@ -362,6 +362,25 @@ describe('ParamsEditor — what the document says about each param (UX-run-query
     expect(screen.getByPlaceholderText('sample: 15')).toHaveValue('')
   })
 
+  it('gives a documented path param its type and allowed values', async () => {
+    const user = userEvent.setup()
+    const endpoint: Endpoint = {
+      ...synced,
+      path: '/orders/:status',
+      path_params: { status: '' },
+      query_params: null,
+      query_param_docs: null,
+      path_param_docs: [{ ...doc, key: 'status', type: 'enum', required: true, enum_values: ['1', '2'], enum_labels: ['Pending', 'Paid'] }],
+    }
+    seedDraft('/orders/:status')
+    renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
+    expect(screen.getByText('enum')).toBeInTheDocument()
+    const select = screen.getByRole('combobox', { name: 'Path param status value' })
+    await user.click(select)
+    await user.click(await screen.findByRole('option', { name: '1 — Pending' }))
+    expect(select).toHaveTextContent('1 — Pending')
+  })
+
   it('picks an enum param’s value from its allowed values, labelled', async () => {
     const user = userEvent.setup()
     seedDraft('/orders?status=')

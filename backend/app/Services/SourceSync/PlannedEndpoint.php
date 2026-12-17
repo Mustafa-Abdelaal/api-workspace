@@ -46,5 +46,7 @@ final class PlannedEndpoint
         public readonly mixed $responseExample = null,
         /** @var array<int, array{body: mixed, given: bool}> the documented 401, 403, 404 and 422 responses with a JSON body, by status: the document's own `example` (`given`), else one built from the schema */
         public readonly array $errorResponses = [],
+        /** @var list<array<string, mixed>> what the document says about each path param, in path order (source layer) */
+        public readonly array $pathParamDocs = [],
     ) {}
 }

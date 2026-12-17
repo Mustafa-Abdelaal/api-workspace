@@ -202,20 +202,32 @@ final class OpenApiMapper
 
             return ':'.$match[1];
         }, $operation['path']);
+        $pathParamKeys = array_values(array_unique($pathParamKeys));
 
         $queryParams = [];
         $queryParamDocs = [];
+        $documentedPathParams = [];
         foreach ($operation['parameters'] as $parameter) {
+            $schema = is_array($parameter['schema'] ?? null) ? $parameter['schema'] : [];
+            if ($parameter['in'] === 'path') {
+                $documentedPathParams[$parameter['name']] = $this->paramDoc($parameter, $schema);
+            }
             if ($parameter['in'] !== 'query') {
                 continue;
             }
-            $schema = is_array($parameter['schema'] ?? null) ? $parameter['schema'] : [];
             $queryParams[] = [
                 'key' => $parameter['name'],
                 'value' => self::stringify($parameter['example'] ?? $schema['example'] ?? $schema['default'] ?? null) ?? '',
                 'enabled' => ($parameter['required'] ?? false) === true,
             ];
-            $queryParamDocs[] = $this->queryParamDoc($parameter, $schema);
+            $queryParamDocs[] = $this->paramDoc($parameter, $schema);
+        }
+        // In path order, and only the path's own `:name` keys: a server variable is not one.
+        $pathParamDocs = [];
+        foreach ($pathParamKeys as $key) {
+            if (isset($documentedPathParams[$key])) {
+                $pathParamDocs[] = $documentedPathParams[$key];
+            }
         }
 
         [$bodyMode, $requestSchema, $typedBody] = $this->requestBody($spec);
@@ -271,7 +283,8 @@ final class OpenApiMapper
             ]),
             method: $operation['method'],
             path: $path,
-            pathParamKeys: array_values(array_unique($pathParamKeys)),
+            pathParamKeys: $pathParamKeys,
+            pathParamDocs: $pathParamDocs,
             queryParams: $queryParams,
             queryParamDocs: $queryParamDocs,
             name: $name,
@@ -832,13 +845,13 @@ final class OpenApiMapper
     }
 
     /**
-     * What the document says about a query parameter, read like a request field: the parameter's own
+     * What the document says about a query or path parameter, read like a request field: the parameter's own
      * description and example win over its schema's. A list's allowed values are its items' enum, so
      * each `status[]` row picks from them.
      *
      * @return array{key: string, description: ?string, type: string, required: bool, enum_values: list<string>|null, enum_labels: list<string|null>|null, example: ?string, default_value: ?string, sample: ?string}
      */
-    private function queryParamDoc(array $parameter, array $schema): array
+    private function paramDoc(array $parameter, array $schema): array
     {
         $property = $schema;
         if (is_string($parameter['description'] ?? null) && trim($parameter['description']) !== '') {

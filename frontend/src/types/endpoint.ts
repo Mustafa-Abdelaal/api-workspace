@@ -80,6 +80,8 @@ export interface Endpoint {
   headers: EndpointHeaderRow[] | null
   /** Values for the path's Postman-style `:name` segments, keyed by name (without the `:`). */
   path_params: Record<string, string> | null
+  /** What the document says about each `:name` path param; `null` on hand-made endpoints. Optional like `notes`. */
+  path_param_docs?: QueryParamDoc[] | null
   body: string | null
   body_mode: EndpointBodyMode | null
   /** ADR 034: saved post-request extraction rules; `null` when none were ever saved.

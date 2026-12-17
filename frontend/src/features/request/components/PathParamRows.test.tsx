@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore } from '@/lib/store'
@@ -43,6 +44,50 @@ describe('PathParamRows', () => {
 
     expect(screen.getByText(':cart')).toHaveAttribute('title', 'From the URL. Edit the URL to rename or remove it.')
     expect(screen.getByLabelText('Path param cart value')).toHaveAttribute('placeholder', 'required')
+  })
+
+  const statusDoc = {
+    key: 'status',
+    description: null,
+    type: 'enum',
+    required: true,
+    enum_values: ['1', '2'],
+    enum_labels: ['Pending', 'Paid'],
+    example: null,
+    default_value: null,
+  }
+
+  it('picks a documented enum value by its label and shows the type', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    renderWithProviders(
+      <PathParamRows keys={['status']} values={null} onChange={onChange} suggestions={[]} docs={[statusDoc]} />,
+    )
+
+    expect(screen.getByText('enum')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Path param status value' }))
+    await user.click(await screen.findByRole('option', { name: '1 — Pending' }))
+
+    expect(onChange).toHaveBeenCalledWith('status', '1')
+  })
+
+  it('warns about a value off the documented list and keeps it as typed', () => {
+    renderWithProviders(
+      <PathParamRows keys={['status']} values={{ status: '9' }} onChange={vi.fn()} suggestions={[]} docs={[statusDoc]} />,
+    )
+
+    const input = screen.getByDisplayValue('9')
+    expect(input).toHaveAccessibleDescription(/Not one of the allowed values \(1 — Pending, 2 — Paid\)/)
+  })
+
+  // Guards matching by key: matched by position, `status`'s menu would land on `:order`.
+  it('keeps the text input for a key the docs lack', () => {
+    renderWithProviders(
+      <PathParamRows keys={['order']} values={null} onChange={vi.fn()} suggestions={[]} docs={[statusDoc]} />,
+    )
+
+    expect(screen.getByLabelText('Path param order value')).toHaveAttribute('placeholder', 'required')
+    expect(screen.queryByText('enum')).not.toBeInTheDocument()
   })
 
   it('renders no inputs for an empty key list', () => {

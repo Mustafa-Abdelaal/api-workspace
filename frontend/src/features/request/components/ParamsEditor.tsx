@@ -216,6 +216,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
               values={pathParamDraft}
               onChange={updatePathParam}
               suggestions={suggestions}
+              docs={endpoint?.path_param_docs}
               gutters
             />
           </div>

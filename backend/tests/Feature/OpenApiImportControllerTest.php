@@ -211,6 +211,40 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame($folderId, $index->folder_id);
     }
 
+    public function test_a_file_import_stores_path_param_docs_and_fills_them_in_without_touching_typed_values(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $paths = [
+            '/{tenant}/api/orders/{status}' => ['get' => [
+                'parameters' => [
+                    ['name' => 'tenant', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
+                    ['name' => 'status', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'enum' => [1, 2], 'x-enum-descriptions' => ['Pending', 'Paid']]],
+                ],
+                'responses' => ['204' => ['description' => '']],
+            ]],
+        ];
+        $docs = [['key' => 'status', 'description' => null, 'type' => 'enum', 'required' => true, 'enum_values' => ['1', '2'], 'enum_labels' => ['Pending', 'Paid'], 'example' => null, 'default_value' => null, 'sample' => null]];
+
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])->assertStatus(200);
+
+        // `tenant` is a server variable, so it is no path param and gets no doc.
+        $order = Endpoint::where('source_key', 'GET /{}/api/orders/{}')->firstOrFail();
+        $this->assertEquals($docs, $order->path_param_docs);
+        $this->actingAs($this->owner)->getJson("/api/endpoints/{$order->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.path_param_docs', $docs)
+            ->assertJsonPath('data.query_param_docs', null);
+
+        // A row imported before the docs were stored, with a value someone typed since.
+        $order->update(['path_param_docs' => null, 'path_params' => ['status' => '2']]);
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec($paths)])
+            ->assertStatus(200);
+
+        $order->refresh();
+        $this->assertEquals($docs, $order->path_param_docs);
+        $this->assertSame(['status' => '2'], $order->path_params);
+    }
+
     public function test_an_unchanged_import_without_override_fills_in_samples_and_keeps_every_edit(): void
     {
         $url = "/api/projects/{$this->project->id}/openapi-import";

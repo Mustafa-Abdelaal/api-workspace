@@ -19,6 +19,8 @@ class EndpointResource extends JsonResource
         $chainRules = $endpoint->getAttribute('chain_rules');
         /** @var list<array<string, mixed>>|null $queryParamDocs the model's array cast */
         $queryParamDocs = $endpoint->getAttribute('query_param_docs');
+        /** @var list<array<string, mixed>>|null $pathParamDocs the model's array cast */
+        $pathParamDocs = $endpoint->getAttribute('path_param_docs');
 
         return [
             /** @example 01JD45TK0SCSJNJVPX4B0183GN */
@@ -64,21 +66,14 @@ class EndpointResource extends JsonResource
             // What the OpenAPI document says about each query param (source layer, written by imports
             // only); null on hand-made rows. Rebuilt in contract order, as MySQL re-sorts object keys.
             /** @example [] */
-            'query_param_docs' => $queryParamDocs === null ? null : array_map(fn (array $doc): array => [
-                'key' => $doc['key'],
-                'description' => $doc['description'] ?? null,
-                'type' => $doc['type'] ?? null,
-                'required' => (bool) ($doc['required'] ?? false),
-                'enum_values' => $doc['enum_values'] ?? null,
-                'enum_labels' => $doc['enum_labels'] ?? null,
-                'example' => $doc['example'] ?? null,
-                'default_value' => $doc['default_value'] ?? null,
-                'sample' => $doc['sample'] ?? null,
-            ], $queryParamDocs),
+            'query_param_docs' => $this->paramDocs($queryParamDocs),
             /** @example [{"key":"Accept","value":"application/json","enabled":true}] */
             'headers' => $this->headers,
             /** @example [{"key":"id","value":"01JD5Z8Q3K7M2N4P6R8T0V2X4Y"}] */
             'path_params' => $this->path_params,
+            // The same for each `:name` path param, in path order (source layer too).
+            /** @example [] */
+            'path_param_docs' => $this->paramDocs($pathParamDocs),
             /** @example quantity=2&sku=ABC-123 */
             'body' => $this->body,
             /** @example form */
@@ -105,5 +100,24 @@ class EndpointResource extends JsonResource
             /** @example 2026-11-24T09:30:00.000000Z */
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>|null  $docs
+     * @return list<array{key: string, description: string|null, type: string|null, required: bool, enum_values: list<string>|null, enum_labels: list<string|null>|null, example: string|null, default_value: string|null, sample: string|null}>|null
+     */
+    private function paramDocs(?array $docs): ?array
+    {
+        return $docs === null ? null : array_map(fn (array $doc): array => [
+            'key' => $doc['key'],
+            'description' => $doc['description'] ?? null,
+            'type' => $doc['type'] ?? null,
+            'required' => (bool) ($doc['required'] ?? false),
+            'enum_values' => $doc['enum_values'] ?? null,
+            'enum_labels' => $doc['enum_labels'] ?? null,
+            'example' => $doc['example'] ?? null,
+            'default_value' => $doc['default_value'] ?? null,
+            'sample' => $doc['sample'] ?? null,
+        ], $docs);
     }
 }
