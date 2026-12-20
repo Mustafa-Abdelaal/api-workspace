@@ -1,0 +1,37 @@
+--- a/frontend/src/App.tsx	2026-12-20 00:59:14.199763450 +0000
++++ b/frontend/src/App.tsx	2026-12-20 00:59:14.212239742 +0000
+@@ -5,20 +5,21 @@
+ import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+ import { ToastEffects } from '@/components/ToastEffects'
+ import { useMe, useSessionEndHandler } from '@/features/auth/queries/useAuthMutations'
+-import { LoginPage } from '@/pages/LoginPage'
+-import { RegisterPage } from '@/pages/RegisterPage'
++import { lazy, Suspense } from 'react'
++const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })))
++const RegisterPage = lazy(() => import('@/pages/RegisterPage').then((m) => ({ default: m.RegisterPage })))
+ import { WorkspacePage } from '@/pages/WorkspacePage'
+ import { ProfilePage } from '@/pages/ProfilePage'
+ import { AdminUsersPage } from '@/pages/AdminUsersPage'
+ import { AdminProjectsPage } from '@/pages/AdminProjectsPage'
+-import { ActivatePasswordPage } from '@/pages/ActivatePasswordPage'
++const ActivatePasswordPage = lazy(() => import('@/pages/ActivatePasswordPage').then((m) => ({ default: m.ActivatePasswordPage })))
+ 
+ function AppRoutes() {
+   useSessionEndHandler()
+   useMe()
+ 
+   return (
+-    <Routes>
++    <Suspense fallback={null}><Routes>
+       {/* Public — redirect authenticated users to workspace */}
+       <Route element={<GuestGuard />}>
+         <Route path="/login" element={<LoginPage />} />
+@@ -37,7 +38,7 @@
+       {/* Fallbacks */}
+       <Route path="/" element={<Navigate to="/workspace" replace />} />
+       <Route path="*" element={<Navigate to="/login" replace />} />
+-    </Routes>
++    </Routes></Suspense>
+   )
+ }
+ 

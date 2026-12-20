@@ -2,6 +2,12 @@
 
 Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It replaces the first pass of 2026-12-16, which is still in git history. Labels: **verified** (I read the primary source or ran it), **reported** (a source says so; not reproduced), **guess** (my judgment). The lab is in `S1-lab/`: scripts and raw results from headless Chromium 158, from Oxlint 1.98 and Biome 2.6 over `frontend/src`, and, in `S1-lab/repo/`, timings of this frontend's own tsc, ESLint, Vitest and build, and a React Compiler trial. Those ran on 2026-12-17 against `frontend/` at `9ace387`, on 4 cores with Node 22, after the owner said yes to installing its packages.
 
+**Third pass, 2026-12-20.** The owner said yes again, so I filled the gaps the second pass left, on the same code (`frontend/` unchanged since `05b7bb0`, 2026-12-11), 4 cores, Node 22. New numbers are marked *(3rd pass)*; raw results are in `S1-lab/repo3/`. What changed:
+- Lazy-loading the sign-in pages takes 20.4 kB gzip off the main chunk, about 8.5% (measured; it was unknown).
+- At 2 Vitest workers, a lane's setting, the full run takes 315 s with forks and 360 s with threads. On the same machine at 4 workers, forks took 258 s and threads 266 s. The second pass's "threads 15% faster" did not reproduce, and threads used 2 to 3 times the memory.
+- Splitting `WorkspacePage.test.tsx` into four files does not speed up a lane's runs, and it exposed 4 tests that fail when another file shares their worker. So splitting moves out of the top three; `--sinceLastRun` stays.
+- The one threads failure did not come back in two more runs.
+
 **Corrections to the first pass:**
 - TypeScript 7 rejects only `baseUrl`. `ignoreDeprecations: "6.0"` is accepted, though it no longer does anything.
 - The framework table now uses the official Chrome 158 run.
@@ -16,7 +22,7 @@ Second pass, researched 2026-12-17; repo read at `5f1a302` (2026-12-17). It repl
 
 1. Keep the app's stack: React, TanStack Query, Zustand, shadcn on Base UI, Tailwind, lucide and Vite all stay. No framework or library swap pays for itself at 92k lines of app code and 111k lines of tests (verified count).
 2. Change the tooling. TypeScript 7 runs this repo's `tsc -b` in 3.8 s instead of 31 s, with the same result, once `baseUrl` goes (verified, my run). Oxlint lints the frontend in about 1 s against ESLint's 48 s. It can run first to fail fast, not replace ESLint.
-3. Change how tests are picked and split. One file, `WorkspacePage.test.tsx`, takes 118 s of a 264 s full run. Vitest 5.1 passes all 7,570 tests unchanged, and after a one-component edit its `--sinceLastRun` ran 98 tests in 15 s, where today's `vitest related` ran 454 in 121 s (verified, my runs).
+3. Change how tests are picked. Vitest 5.1 passes all 7,570 tests unchanged, and after a one-component edit its `--sinceLastRun` ran 98 tests in 15 s, where today's `vitest related` ran 454 in 121 s (verified, my runs). At a lane's 2 workers, neither the threads pool nor splitting the slowest file made runs faster *(3rd pass)*.
 4. Hold the React Compiler. Compiling the whole app failed 30 tab-bar tests, made the build 18x slower and the main chunk half again as big (verified, my run). The tab bar reads the TanStack cache during render, which the compiler caches. Fix that first, then try one screen.
 5. If a big JSON body is slow to open, put `content-visibility: auto` on each node's children block, never on each row. That cut a 20,000-row tree from 1.0 s to 0.08 s (verified, plain DOM), but off-screen rows leave the accessibility tree.
 
@@ -126,7 +132,10 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
   - `rollup-plugin-visualizer` 7.3.0 works with Vite 8.4 [R36b].
   - Vite 8.3 and later add an experimental built-in `devtools` build analysis [R36].
   - Compare built chunk sizes, because per-module gzip overstates cost (first pass: lucide 31.9 kB per module versus 8.2 kB real).
-- **Lazy loading.** Sakuga is a dynamic import. The sign-in stage (91 KB of non-test source in `components/auth/`) loads eagerly inside the main chunk, so its own built cost is still unmeasured (verified).
+- **Lazy loading.** Sakuga's engine is a dynamic import (14.1 kB gzip, loaded only when effects are on). The sign-in stage loads eagerly inside the main chunk *(3rd pass, verified, `S1-lab/repo3/build-sizes.txt`)*:
+  - Putting `LoginPage`, `RegisterPage` and `ActivatePasswordPage` behind `React.lazy` (`lazy-signin.diff`, 3 imports and a `Suspense`) shrinks the main chunk from 240.5 to 220.1 kB gzip, 8.5% of it and about 4% of first load.
+  - The sign-in screen then fetches 4 more chunks, 23.4 kB gzip in all, one round trip after the main chunk. The top bar's `BoltDartIcon` stays in the main chunk.
+  - That beats the 2% the reverted Admin and Profile split saved. Whether the extra round trip shows on the sign-in screen, and whether its animation needs a fallback other than `null`, is untested (guess: it needs one, so the stage doesn't pop in).
 - **Measured** (verified, my run, Vite 8.4.1): `vite build` takes 1.5 s. The first page loads 7 scripts, about 478 kB gzip: the main chunk 240 kB, vendor 126 kB, React 73 kB and four small ones. CSS adds 62 kB. The backlog's 348 kB (2026-10-16) is out of date.
 - **Budget.** Russell's 2026 budget for a JS-heavy page to load in 3 s is 0.62 MiB of JS (verified, [R19]). Target (guess): hold today's size with a check in CI, then split the main chunk.
 
@@ -152,9 +161,14 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
   - Full run, Vitest 4.1.12, forks: 264 s, then 252 s with the results cache warm. That's 7,570 tests in 426 files.
   - `WorkspacePage.test.tsx` alone takes 118 s for its 161 tests, and `WorkspacePage.historySettings.test.tsx` takes 61 s. The median file takes 0.16 s.
   - Run alone, the shared project takes 126 s and the isolated one 107 s. Their sum is close to the full run, so the two barely overlap.
-  - `--pool=threads`: 223 s, 15% faster. But one process peaked at 3.6 GB, above a lane's cap, and one test failed in one of two runs.
+  - `--pool=threads`: 223 s, 15% faster. But one process peaked at 3.6 GB, above a lane's cap, and one test failed in one of two runs. *3rd pass, same machine for both:* at 4 workers, forks 258 s and threads 266 s; at 2 workers, forks 315 s and threads 360 s. Peak memory: forks 1.3 to 1.6 GB, threads 3.0 to 3.6 GB. Both threads runs passed every test. So the 15% gain did not reproduce, and threads is slower at a lane's setting.
   - Vitest 5.1.2 with no config change: all tests pass, in 246 s cold and 236 s warm (7% faster).
-  - A one-line edit to `ImportPreviewDialog.tsx`: `vitest related` ran 454 tests in 121 s, probably mostly `WorkspacePage.test.tsx` (guess, from its 118 s). 5.1's `--sinceLastRun`, after one priming full run, ran 98 tests in 15 s. An edit to `lib/utils.ts` makes `related` run 4,013 tests in 236 s.
+  - A one-line edit to `ImportPreviewDialog.tsx`: `vitest related` ran 454 tests in 121 s. 5.1's `--sinceLastRun`, after one priming full run, ran 98 tests in 15 s. An edit to `lib/utils.ts` makes `related` run 4,013 tests in 236 s.
+- **Splitting the slowest file** *(3rd pass, verified, `S1-lab/repo3/`)*:
+  - At 2 workers, `WorkspacePage.test.tsx` takes 82 s inside the full run and 88 s alone. Its time is spread over 14 `describe` blocks, the largest being "History tab Send" at 26 s.
+  - Split into four files along those blocks (`split-workspace-test.py`), the 161 tests take 64 s alone, but the `ImportPreviewDialog.tsx` edit's `vitest related` run went from 122 s to 133 s. At 2 workers the run is bound by total test time (240 s of CPU), not by one long file, so there is nothing to win in a lane.
+  - With `isolate: false`, 4 "History tabs" tests failed when their file shared a worker with another split file. Each split file passes alone and with `VITEST_ISOLATE=1`. So those tests depend on state another file leaves behind, which the single file hides today. A real split needs that leak fixed first.
+  - Also: each split file would need its unused imports removed, or `tsc -b` and ESLint fail (41 errors).
   - A trap: `verify.sh` mounts `node_modules` read-only and puts `.vite` on a throwaway tmpfs (lines 302 to 312). Vitest 5's module cache (`node_modules/.vitest-cache`, 28 MB here) and its recorded dependencies need a kept, writable path, or every run starts cold (verified config; the fix is a guess).
 - **What the Vitest docs say (5.1.2):**
   - `forks` can be "slightly slower" than `threads`.
@@ -208,7 +222,8 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
 | Framework swap | Keep React | About 1.4x CPU gap [R14] | 30 to 60 | Very high |
 | Base UI | Keep; bump to 1.9 | 8 KB gap to React Aria [R21] | 0 | None |
 | lucide-react | Keep | Tree-shaken, 8.2 kB | 0 | None |
-| Vitest 4 | Change: split the 118 s file, then 5.1 | One-file edit 121 s to 15 s (my runs) [R35] | 0.5 to 1 | Low to medium: experimental flag; cache path in `verify.sh` |
+| Vitest 4 | Change: 5.1 with `--sinceLastRun`; keep forks | One-file edit 121 s to 15 s (my runs) [R35]; threads and splitting gave nothing at 2 workers *(3rd pass)* | 0.5 to 1 | Low to medium: experimental flag; cache path in `verify.sh` |
+| Sign-in pages | Change: lazy-load | Main chunk 240.5 to 220.1 kB gzip *(3rd pass)* | 0.1 | Low: one more round trip on the sign-in screen |
 | Signals or Jotai | Reject | Finer updates, not needed | n/a | Breaks "UI state only in Zustand" |
 | Electron 45 | Keep; plan 46 | 45 supported until about 2027-04-27 [R37] | 0.2 per bump | Low |
 
@@ -219,8 +234,7 @@ Measured in Chromium 158 (verified, `results-worker.jsonl`, medians). "Stall" is
    - Add `"typescript": "npm:@typescript/typescript6@^6.0.2"` and `"@typescript/native": "npm:typescript@^7.0.2"`.
    - Time both inside `frontend-check` (Node 26, capped), and check that both report the same errors.
    - Changing `verify.sh` is a gate change, so it needs the owner (CLAUDE.md §1a.7).
-2. **Split the slowest test file, then move to Vitest 5.1.** Cheapest proof, about a day:
-   - Split `WorkspacePage.test.tsx` (161 tests, 118 s) into about four files along its `describe` blocks. Time a full run at a lane's 2 workers before and after. Keep it if every test passes.
+2. **Move to Vitest 5.1 and pick tests with `--sinceLastRun`.** Cheapest proof, about a day. *(3rd pass: splitting `WorkspacePage.test.tsx` came out of this step, because it gave no gain at 2 workers and exposed 4 order-dependent tests.)*
    - On a branch, upgrade to 5.1.2; no config change was needed here. Point its module cache and recorded dependencies at a kept, writable volume in `verify.sh`.
    - For a week, run `--sinceLastRun` beside `vitest related` on real edits. Count misses: a test the full run fails that `--sinceLastRun` didn't pick. Switch only if there are none.
 3. **Oxlint before ESLint.** Cheapest proof, about two hours:
@@ -233,10 +247,11 @@ Next, only if a body over 100 KB is reported slow: add the per-block class to `J
 
 ## What I could not find out
 
-- How these timings change inside `frontend-check` (Node 26, 2 to 8 GB cap, 2 workers in a lane). I ran Node 22 on 4 cores with no cap.
-- Which test failed once under `--pool=threads`. A second run passed.
+- How these timings change inside `frontend-check` with Node 26 and a memory cap. The third pass ran a lane's 2 workers, but on Node 22 with no cap.
+- Which test failed once under `--pool=threads`. Three later runs passed, so it stays unnamed.
 - Whether `--sinceLastRun` ever skips a test that should run. One edit is not enough to tell.
-- The gzip cost of the sign-in stage, and whether splitting it beats the 2% saved by the route split that was reverted.
+- Whether lazy-loading the sign-in pages makes the sign-in screen visibly slower to appear. The size saving is measured; the screen was not opened in a browser.
+- Which state the 4 order-dependent "History tabs" tests pick up from another file.
 - How React's per-row work changes the `content-visibility` numbers. The lab used plain DOM.
 - Whether Chrome's real find bar, as opposed to `window.find()`, triggers the per-row cliff. A plain selection does.
 - What a screen reader announces in a per-block tree. Headless Chrome has none.

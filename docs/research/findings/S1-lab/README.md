@@ -59,3 +59,18 @@ Run on 2026-12-17 against `frontend/` at `9ace387`, in scratch copies outside th
 Files: `vitest-slowest-files.txt` (per-file times from a JSON-reporter run), `compiler-summary.txt` (what the compiler compiled, skipped and broke). The tests read `backend/tests/Fixtures`, so that folder was copied beside each scratch `frontend/`.
 
 Limits: Node 22.23.5 on 4 cores with no memory cap. `verify.sh` runs Node 26 in a capped container (2 GB and 2 Vitest workers in a lane), so its times will be longer. One run per row unless the labels number them.
+
+## repo3/: third pass, 2026-12-20
+
+Same machine type (4 cores, 15 GB, Node 22.23.5), a fresh scratch copy of `frontend/` at `05b7bb0` (unchanged since 2026-12-11) after `npm ci --ignore-scripts`, with the owner's yes of 2026-12-20. Rows in `results.jsonl` come from `python3 -I t.py <label> <command>`.
+
+| File or label | What ran |
+|:--|:--|
+| `vitest4-forks-w2`, `vitest4-threads-w2` | The full suite at `--maxWorkers=2`, a lane's worker count, forks and threads. |
+| `vitest4-forks-w4`, `vitest4-threads-w4-run1` | The full suite at the default 4 workers, to compare both pools on one machine. |
+| `related-importpreview-w2-before`, `-after` | `vitest related --run --maxWorkers=2 src/components/workspace/ImportPreviewDialog.tsx`, before and after the split. |
+| `workspace-orig-only-w2`, `workspace-split-only-w2` | `WorkspacePage.test.tsx` alone, then its four split files alone. |
+| `split-workspace-test.py`, `split-failure.txt` | The script that split the file, and the 4 failures the split run showed. |
+| `lazy-signin.diff`, `build-sizes.txt` | The `React.lazy` change to `App.tsx` and `vite build` chunk sizes with and without it. |
+
+`rollup-plugin-visualizer@7.3.0` was installed with `--no-save` for the per-folder size breakdown. Node 26 and the container's memory cap were not reproduced.
