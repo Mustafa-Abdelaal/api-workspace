@@ -4,6 +4,8 @@
 
 For each row, decide: keep, change, or revert (built), or promote or demote (not built). The last column is for the outcome and the commit.
 
+**2026-12-22:** the owner re-approved every unbuilt row below for the resumed night run (`20261207-202833`). They are promoted until that run closes.
+
 ## Promoted for 24 hours (new tonight)
 
 | Item | Size | Before tonight | What it is | Outcome |

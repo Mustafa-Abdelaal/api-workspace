@@ -4,7 +4,9 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## ⏳ Temporarily promoted 2026-12-17 (ends 2026-12-18 00:30)
+## ⚑ Temporarily promoted 2026-12-17, re-approved 2026-12-22
+
+**2026-12-22:** the first window ended on 2026-12-18 00:30 with 17 of these unbuilt. The owner re-approved all of them for the night run resumed on 2026-12-22 (run `20261207-202833`), so they are promoted until that run closes.
 
 The owner promoted these for 24 hours so the night run can build them, and re-checks them afterwards. Anything not built by then is **not promoted** any more. Status and outcomes: [temporary-promotions-2026-12-17](product/temporary-promotions-2026-12-17.md).
 
