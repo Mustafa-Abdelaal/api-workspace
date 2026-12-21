@@ -110,7 +110,7 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('keeps the setting after a reload', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     expect(localStorage.getItem('animeEffects')).toBe('subtle')
     store.useUIStore.getState().setAnimeLevel('crazy')
     store.useUIStore.getState().setAnimeSound(true)
@@ -131,15 +131,6 @@ describe('sakuga settings and playEffect', () => {
     }
   })
 
-  it('the one-switch form keeps a louder level and turns off to off', () => {
-    const { setAnimeEffects, setAnimeLevel } = store.useUIStore.getState()
-    setAnimeLevel('bold')
-    setAnimeEffects(true)
-    expect(store.useUIStore.getState().animeLevel).toBe('bold')
-    setAnimeEffects(false)
-    expect(store.useUIStore.getState().animeLevel).toBe('off')
-  })
-
   it('with it off, never loads the engine and mounts no canvas', async () => {
     const button = document.createElement('button')
     document.body.appendChild(button)
@@ -151,7 +142,7 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('with reduced motion, no kind plays or shakes', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
 
     for (const kind of ['send-ok', 'send-fail', 'save'] as const) {
@@ -168,7 +159,7 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('with it on, plays on one canvas and stops when the effect ends', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
     const button = document.createElement('button')
     document.body.appendChild(button)
@@ -185,13 +176,13 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('does not play when the setting is turned off while the engine is loading', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
     const button = document.createElement('button')
     document.body.appendChild(button)
 
     const playing = sakuga.playEffect(button, 'send-ok')
-    store.useUIStore.getState().setAnimeEffects(false)
+    store.useUIStore.getState().setAnimeLevel('off')
     await playing
 
     expect(document.querySelector('canvas')).toBeNull()
@@ -199,7 +190,7 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('a failed send shakes its target; a good send and a save do not', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
 
     const failed = document.createElement('button')
@@ -217,7 +208,7 @@ describe('sakuga settings and playEffect', () => {
   })
 
   it('a failed run shakes its target; run-pass, run-charge, toast, tick and theme do not', async () => {
-    store.useUIStore.getState().setAnimeEffects(true)
+    store.useUIStore.getState().setAnimeLevel('subtle')
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
 
     const failed = document.createElement('button')
