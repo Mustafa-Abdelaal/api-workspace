@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Info, Variable } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastApiError } from '@/lib/toastError'
@@ -15,6 +15,9 @@ import {
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { useUIStore } from '@/lib/store'
 import type { ChainRuleScope } from '@/types/chain'
 
 interface UseAsVariableButtonProps {
@@ -27,6 +30,10 @@ interface UseAsVariableButtonProps {
   iconSize?: number
   /** Told when the popover opens or closes, so a parent that mounts this button only on hover can keep it mounted while the popover is open. */
   onOpenChange?: (open: boolean) => void
+  /** The JSON path of the value (e.g. `data.items[0].id`). Only offered with a tab id. */
+  path?: string
+  /** The tab whose Extractions tab gets the rule when "Update on every send" is ticked. */
+  tabId?: string
 }
 
 const SCOPE_LABELS: Record<ChainRuleScope, string> = {
@@ -51,6 +58,8 @@ export function UseAsVariableButton({
   className,
   iconSize = 10,
   onOpenChange,
+  path,
+  tabId,
 }: UseAsVariableButtonProps) {
   const availableScopes: ChainRuleScope[] = [
     ...(environmentId ? (['env'] as const) : []),
@@ -61,7 +70,10 @@ export function UseAsVariableButton({
   const [open, setOpen] = useState(false)
   const [key, setKey] = useState(() => sanitizeKey(suggestedKey))
   const [scope, setScope] = useState<ChainRuleScope>(availableScopes[0] ?? 'global')
+  const [updateOnEverySend, setUpdateOnEverySend] = useState(false)
   const keyInputRef = useRef<HTMLInputElement>(null)
+  const checkboxId = useId()
+  const checkboxHintId = useId()
 
   const upsertProjectVariable = useUpsertProjectVariable(projectId ?? null)
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null, projectId ?? null)
@@ -74,6 +86,7 @@ export function UseAsVariableButton({
     if (next) {
       setKey(sanitizeKey(suggestedKey))
       setScope(availableScopes[0] ?? 'global')
+      setUpdateOnEverySend(false)
     }
   }
 
@@ -94,16 +107,36 @@ export function UseAsVariableButton({
       (!canWriteSharedVariables(queryClient, projectId ?? null) ||
         !!findCachedOverride(queryClient, projectId ?? null, trimmedKey, environmentId ?? null))
 
+    // Add an Extractions rule when "Update on every send" is ticked, before the value
+    // save resolves — the popover can unmount before `onSuccess` fires. Never add a
+    // duplicate rule for the same path and variable key on this tab.
+    let ruleAdded = false
+    if (updateOnEverySend && tabId && path && !isReservedBaseUrlKey(trimmedKey)) {
+      const already = useUIStore.getState().chainRules[tabId]?.some(
+        (r) => r.jsonPath === path && r.variableKey === trimmedKey,
+      )
+      if (!already) {
+        useUIStore.getState().addChainRuleFromTemplate(tabId, {
+          jsonPath: path,
+          variableKey: trimmedKey,
+          scope,
+        })
+        ruleAdded = true
+      }
+    }
+
     // Toast only once the save lands — a member without edit rights gets a 404 on
     // `baseUrl`, which must not read as a success.
     const callbacks = {
       onSuccess: () => {
-        toast.success(
+        const base =
           savingProjectBaseUrl
             ? "Updated the project's Base URL"
             : savingToOverride
               ? `Saved {{${trimmedKey}}} to your override`
-              : `Saved {{${trimmedKey}}}`,
+              : `Saved {{${trimmedKey}}}`
+        toast.success(
+          ruleAdded ? `${base} · rule added, save the endpoint to keep it` : base,
         )
       },
       // The popover has already closed, so a 422 (which `toastApiError` leaves to inline
@@ -181,6 +214,28 @@ export function UseAsVariableButton({
               ))}
             </SelectContent>
           </Select>
+          {tabId && path && !isReservedBaseUrlKey(key.trim()) && (
+            <div className="flex items-center gap-2 text-xs">
+              <Checkbox
+                id={checkboxId}
+                checked={updateOnEverySend}
+                onCheckedChange={setUpdateOnEverySend}
+                aria-labelledby={`${checkboxId}-label`}
+                aria-describedby={checkboxHintId}
+              />
+              <Label
+                id={`${checkboxId}-label`}
+                className="text-xs cursor-pointer"
+                onClick={() => setUpdateOnEverySend((prev) => !prev)}
+                title="Adds a rule under Extractions"
+              >
+                Update on every send
+              </Label>
+              <span id={checkboxHintId} className="sr-only">
+                Adds a rule under Extractions
+              </span>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleSave}

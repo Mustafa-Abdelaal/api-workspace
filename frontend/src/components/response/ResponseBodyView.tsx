@@ -35,6 +35,9 @@ interface ResponseBodyViewProps {
    * opened nodes are remembered for the tab, so coming back to it puts the reader where they were; a new response
    * starts at the top. Omit it where there is no tab (nothing is remembered). */
   viewState?: { tabId: string; response: object }
+  /** The tab whose Extractions tab gets the rule when "Update on every send" is ticked
+   * on a leaf's "Use as variable" popover. Forwarded to the root JsonTreeNode. */
+  extractionTabId?: string
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -90,6 +93,7 @@ export function ResponseBodyView({
   searchFocusToken = 0,
   onSearchClose,
   viewState,
+  extractionTabId,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
   // Search-within-body (2026-08-20 UX audit §21/§23) — pretty/tree mode only, scoped to
@@ -333,6 +337,7 @@ export function ResponseBodyView({
             contractMaxDepth={contractMaxDepth}
             defaultOpenDepth={defaultOpenDepth}
             onNavigateToContractField={onNavigateToContractField}
+            extractionTabId={extractionTabId}
             foldMemory={foldMemory}
             scrollRef={scrollRef}
             onScroll={onScroll}

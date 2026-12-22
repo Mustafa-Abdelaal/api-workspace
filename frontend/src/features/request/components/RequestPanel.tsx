@@ -998,6 +998,7 @@ export function RequestPanel({
             tabId={tab.id}
             endpoint={endpoint}
             projectId={tab.projectId}
+            extractionTabId={canEdit && !isScratchCopy && endpoint ? tab.id : undefined}
             onNavigateToContractField={onNavigateToContractField}
             trailingActions={layout.collapsed ? undefined : responseActions}
             onAddAuth={sendsNoAuth ? addAuth : undefined}

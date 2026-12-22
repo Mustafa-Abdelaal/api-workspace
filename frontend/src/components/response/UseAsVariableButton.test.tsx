@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { resetUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, mockGlobalVariables, mockProjects, mockVariableOverrides } from '@/test/handlers'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -192,5 +192,94 @@ describe('UseAsVariableButton', () => {
       expect(toastErrorSpy).toHaveBeenCalledWith('The base url field must not be greater than 500 characters.'),
     )
     toastErrorSpy.mockRestore()
+  })
+
+  // ── "Update on every send" rule ──────────────────────────────────────────
+
+  it('ticked, Save adds one rule', async () => {
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    renderWithProviders(
+      <UseAsVariableButton value="abc123" suggestedKey="token" path="data.id" tabId="t1" />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Update on every send' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(useUIStore.getState().chainRules.t1).toEqual([
+        expect.objectContaining({ jsonPath: 'data.id', variableKey: 'token', scope: 'global' }),
+      ]),
+    )
+    expect(useUIStore.getState().chainRules.t1).toHaveLength(1)
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(expect.stringContaining('rule added')),
+    )
+    toastSuccessSpy.mockRestore()
+  })
+
+  it('unticked adds no rule', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <UseAsVariableButton value="abc123" suggestedKey="token" path="data.id" tabId="t1" />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    const checkbox = screen.getByRole('checkbox', { name: 'Update on every send' })
+    expect(checkbox).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(mockGlobalVariables).toEqual([
+        expect.objectContaining({ key: 'token', value: 'abc123' }),
+      ]),
+    )
+    expect(useUIStore.getState().chainRules.t1).toBeUndefined()
+  })
+
+  it('ticking twice for the same path adds no duplicate', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <UseAsVariableButton value="abc123" suggestedKey="token" path="data.id" tabId="t1" />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Update on every send' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(useUIStore.getState().chainRules.t1).toHaveLength(1),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    expect(screen.getByRole('checkbox', { name: 'Update on every send' })).not.toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: 'Update on every send' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(useUIStore.getState().chainRules.t1).toHaveLength(1),
+    )
+  })
+
+  it('offered only with a tab id and not for baseUrl', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderWithProviders(
+      <UseAsVariableButton value="abc123" suggestedKey="token" path="data.id" tabId="t1" />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    expect(screen.getByRole('checkbox', { name: 'Update on every send' })).toBeInTheDocument()
+
+    const keyInput = screen.getByLabelText('Variable key')
+    await user.clear(keyInput)
+    await user.type(keyInput, 'baseUrl')
+    expect(screen.queryByRole('checkbox', { name: 'Update on every send' })).not.toBeInTheDocument()
+
+    // Render the no-tabId case fresh (unmount first so the closed popover state doesn't carry over),
+    // open it, assert the Variable key shows, then assert the checkbox is absent.
+    unmount()
+    renderWithProviders(<UseAsVariableButton value="abc123" suggestedKey="token" path="data.id" />)
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    expect(screen.getByLabelText('Variable key')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Update on every send' })).not.toBeInTheDocument()
   })
 })

@@ -48,6 +48,9 @@ interface ResponseViewerProps {
   trailingActions?: ReactNode
   /** Set while the response is a 401 that went out without auth: shows the amber "Add auth" key beside the status. */
   onAddAuth?: () => void
+  /** The tab whose Extractions tab gets the rule when "Update on every send" is ticked
+   * on a leaf's "Use as variable" popover. Forwarded to the response tree. */
+  extractionTabId?: string
 }
 
 function statusColorClass(status: number): string {
@@ -83,7 +86,7 @@ function formatBodySize(body: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField, trailingActions, onAddAuth }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField, trailingActions, onAddAuth, extractionTabId }: ResponseViewerProps) {
   const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const recorded = useExecutionStore((s) => s.recordedEntries[tabId])
@@ -670,6 +673,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           resourceFieldNames={resourceFieldNames}
           contractMaxDepth={endpoint ? contractFieldMaxDepth(endpoint) : undefined}
           onNavigateToContractField={onNavigateToContractField}
+          extractionTabId={extractionTabId}
           searchOpen={searchOpen}
           searchFocusToken={searchFocusToken}
           viewState={{ tabId, response }}

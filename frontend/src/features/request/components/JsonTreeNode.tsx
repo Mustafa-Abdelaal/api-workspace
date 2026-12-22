@@ -195,6 +195,9 @@ interface JsonTreeNodeProps {
    * `CONTRACT_FIELD_MAX_DEPTH`). Omitted/empty disables the action entirely. */
   resourceId?: string | null
   resourceFieldNames?: Set<string>
+  /** The tab whose Extractions tab gets the rule when "Update on every send" is ticked
+   * on a leaf's "Use as variable" popover. Omitted for History/Example/view-only tabs. */
+  extractionTabId?: string
   /** Overrides `CONTRACT_FIELD_MAX_DEPTH`: a response under `data` has one more level before the fields. */
   contractMaxDepth?: number
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
@@ -224,6 +227,7 @@ function JsonTreeNodeRow({
   resourceFieldNames,
   contractMaxDepth = CONTRACT_FIELD_MAX_DEPTH,
   onNavigateToContractField,
+  extractionTabId,
   last = true,
   defaultOpenDepth = 2,
 }: JsonTreeNodeProps) {
@@ -298,6 +302,8 @@ function JsonTreeNodeRow({
             <UseAsVariableButton
               value={value === null ? 'null' : String(value)}
               suggestedKey={suggestedVariableKey(path)}
+              path={path}
+              tabId={extractionTabId}
               projectId={projectId}
               environmentId={environmentId}
               iconSize={ACTION_ICON_SIZE}
@@ -458,6 +464,7 @@ function JsonTreeNodeRow({
               resourceFieldNames={resourceFieldNames}
               contractMaxDepth={contractMaxDepth}
               onNavigateToContractField={onNavigateToContractField}
+              extractionTabId={extractionTabId}
             />
           ))}
         </div>
