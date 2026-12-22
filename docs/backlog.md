@@ -214,6 +214,37 @@ Not promoted.
 - `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste. **✅ SHIPPED 2026-12-22** (`893a04f1`)
 - `UX-folder-check-send-body` (P3, S): **Check folder** sends a GET's saved body instead of skipping the endpoint as "has a body". Today even an empty `{}`, which the endpoint tab would not send, is skipped. **✅ SHIPPED 2026-12-22** (`a3b96d97`)
 
+## ⚑ DECIDED 2026-12-22: animations still freeze
+
+### ⚑ UX-animation-freeze-theme The sign-in theme switch and RGB crazy mode freeze the page (P1, M)
+**Status:** promoted 2026-12-22 on the owner's complaint.
+**Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
+**Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
+**Problem:** the theme circle on the sign-in disc (view transition plus `clip-path`) froze the page for up to 1.34 s. Crazy mode in the RGB theme recolours every element every 150 ms and drops the page to about 1 frame per second for 6 s.
+**Recommended shape:** grow the circle with `transform: scale` as research section 3 shows; make crazy mode animate one overlay instead of every element.
+**Traps:** the container has no graphics card, so compare before and after on the same setup with the CPU slowed 4x and say so. Effects must still show (owner preference 33). Do not add a gate to CI or `verify.sh`.
+**Done when:** the commit lists before and after longest frame and 95th-percentile frame gap for each thing changed, measured in Chromium, each clearly better.
+
+### ⚑ UX-animation-freeze-effects Anime effects stutter at the moment they play (P1, M)
+**Status:** promoted 2026-12-22 on the owner's complaint.
+**Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
+**Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
+**Problem:** screen shake forces a reflow and restyles the whole app, giving frames of 55 to 117 ms.
+**Recommended shape:** run the shake through `element.animate`; apply research section 4's three engine patches (cache protected rectangles, compact particles in place, hide the idle canvas) and batch the warp tunnel's stars.
+**Traps:** the container has no graphics card, so compare before and after on the same setup with the CPU slowed 4x and say so. Effects must still show (owner preference 33). Do not add a gate to CI or `verify.sh`.
+**Done when:** the commit lists before and after longest frame and 95th-percentile frame gap for each thing changed, measured in Chromium, each clearly better.
+
+### ⚑ UX-animation-freeze-idle Always-on scenery and row reveals cost too much (P1, M)
+**Status:** promoted 2026-12-22 on the owner's complaint.
+**Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
+**Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
+**Problem:** the dark sign-in stage draws a hidden field under its canvas (about 40% of the stage's CPU); row action reveals animate `width`, missing every other frame at 4x.
+**Recommended shape:** do not render the hidden field while the canvas runs; replace the width reveal with a transform and opacity overlay; replace the environment picker's `box-shadow` pulse as research section 3 shows. No quality governor and no changed default effect level.
+**Traps:** the container has no graphics card, so compare before and after on the same setup with the CPU slowed 4x and say so. Effects must still show (owner preference 33). Do not add a gate to CI or `verify.sh`.
+**Done when:** the commit lists before and after longest frame and 95th-percentile frame gap for each thing changed, measured in Chromium, each clearly better.
+
+---
+
 ## ⚑ DECIDED 2026-12-08: animations lag
 
 ### ⚑ UX-effects-performance Animations are heavy and laggy in Brave too (P1, M)
