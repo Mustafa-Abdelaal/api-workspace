@@ -87,6 +87,23 @@ class FolderController extends BaseController
     }
 
     /**
+     * Duplicate a folder.
+     *
+     * Copies the folder with its subfolders and their shared endpoints, places the copy after the
+     * original, and returns the new top folder. Local-only endpoints are not copied. Needs the
+     * right to edit the project; a project you are not a member of, or may not edit, answers 404.
+     */
+    public function duplicate(Request $request, string $folder): JsonResponse
+    {
+        $copy = $this->folderService->duplicate(
+            $this->folderService->findForUser($request->user(), $folder),
+            $request->user()
+        );
+
+        return (new FolderResource($copy))->response()->setStatusCode(201);
+    }
+
+    /**
      * Delete a folder.
      *
      * Removes the folder for good and answers 204 with no body. Needs the right to edit the

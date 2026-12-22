@@ -23,6 +23,7 @@ class FolderService extends BaseService
     public function __construct(
         private readonly Folder $folder,
         private readonly ProjectMemberService $projectMemberService,
+        private readonly EndpointService $endpointService,
     ) {}
 
     public function getModel(): Model
@@ -73,6 +74,70 @@ class FolderService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($folder->project, $user);
         $folder->delete();
+    }
+
+    /**
+     * Copies the folder with its subfolders and shared endpoints, and places the copy right after
+     * the original among its siblings. Only the top copy is renamed. No copied folder is
+     * `generated`, so sync never removes one.
+     */
+    public function duplicate(Folder $source, User $user): Folder
+    {
+        $project = $source->project;
+        $this->projectMemberService->assertCanEdit($project, $user);
+
+        return DB::transaction(function () use ($project, $source, $user) {
+            $folders = $this->getQuery()
+                ->where('project_id', $project->id)
+                ->orderBy('order')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            /** @var Folder $original */
+            $original = $folders->find($source->id);
+
+            $siblings = $folders->where('parent_id', $original->parent_id)->values();
+            $later = $siblings->slice($siblings->search(fn (Model $f): bool => $f->getKey() === $original->id) + 1);
+            // A later sibling tied with the original needs two places, or it would tie with the copy.
+            $shift = $later->contains('order', $original->order) ? 2 : 1;
+            /** @var Folder $sibling */
+            foreach ($later as $sibling) {
+                $sibling->update(['order' => $sibling->order + $shift]);
+            }
+
+            // 255 is the column length, so a long name is cut to leave room for the suffix.
+            $copy = $this->createCopy($project, $original->parent_id, mb_substr($original->name, 0, 248).' (copy)', $original->order + 1);
+
+            $folderMap = [$original->id => $copy->id];
+            $childrenOf = $folders->groupBy('parent_id');
+            $queue = [$original->id];
+            while ($queue !== []) {
+                $parentId = array_shift($queue);
+                /** @var Folder $child */
+                foreach ($childrenOf->get($parentId, []) as $child) {
+                    // A corrupt parent cycle must end the walk, not copy forever.
+                    if (isset($folderMap[$child->id])) {
+                        continue;
+                    }
+                    $folderMap[$child->id] = $this->createCopy($project, $folderMap[$parentId], $child->name, $child->order)->id;
+                    $queue[] = $child->id;
+                }
+            }
+
+            $this->endpointService->copyFolderEndpoints($project, $user, $folderMap);
+
+            return $copy;
+        });
+    }
+
+    private function createCopy(Project $project, ?string $parentId, string $name, int $order): Folder
+    {
+        return $project->folders()->create([
+            'parent_id' => $parentId,
+            'name' => $name,
+            'order' => $order,
+            'generated' => false,
+        ]);
     }
 
     /** Import path (ADR 028 §1): the folder named `$name` under `$parentId` (null = the

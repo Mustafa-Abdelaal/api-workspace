@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, ListChecks, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
+import { ChevronRight, Copy, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, ListChecks, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
 import { useFolderOpen } from '@/lib/sidebarFolders'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
@@ -14,7 +14,7 @@ import { playUndo } from '@/lib/sakuga/playUndo'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
-import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
+import { useUpdateFolder, useDeleteFolder, useCreateFolder, useDuplicateFolder } from '@/features/folders/queries/useFolderMutations'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -152,6 +152,7 @@ export function FolderRow({
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
   const createFolder = useCreateFolder(projectId)
+  const duplicateFolder = useDuplicateFolder(projectId)
   const openTab = useUIStore((s) => s.openTab)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
   const setPendingScenarioSeed = useUIStore((s) => s.setPendingScenarioSeed)
@@ -471,6 +472,10 @@ export function FolderRow({
                         <FolderPlus size={12} className="shrink-0" />
                         New Subfolder
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => duplicateFolder.mutate(folder.id)}>
+                        <Copy size={12} className="shrink-0" />
+                        Duplicate
+                      </DropdownMenuItem>
                     </>
                   )}
                   {hasGetEndpoints && (
@@ -517,6 +522,10 @@ export function FolderRow({
                 <ContextMenuItem onClick={startNewSubFolder}>
                   <FolderPlus size={12} className="shrink-0" />
                   New Subfolder
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => duplicateFolder.mutate(folder.id)}>
+                  <Copy size={12} className="shrink-0" />
+                  Duplicate
                 </ContextMenuItem>
               </>
             )}

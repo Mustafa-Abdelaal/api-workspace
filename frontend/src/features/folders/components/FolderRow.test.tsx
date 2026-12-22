@@ -664,6 +664,49 @@ describe('FolderRow', () => {
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
+  // ── Duplicate ──────────────────────────────────────────────────────────────
+
+  it.each(['context menu', 'row menu'])('sends the duplicate POST from the %s', async (menu) => {
+    const user = userEvent.setup()
+    let requested: string | null = null
+    server.use(
+      http.post(`${API}/folders/:id/duplicate`, ({ params }) => {
+        requested = params.id as string
+        return HttpResponse.json({ data: { ...rootFolder, id: 'copy' } }, { status: 201 })
+      }),
+    )
+    renderRow()
+    if (menu === 'context menu') fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    else await user.click(screen.getByLabelText(`More actions for ${rootFolder.name}`))
+    await user.click(await screen.findByRole('menuitem', { name: /^duplicate$/i }))
+    await waitFor(() => expect(requested).toBe(rootFolder.id))
+  })
+
+  it('shows an error toast when the duplicate request fails', async () => {
+    const user = userEvent.setup()
+    const toastErrorSpy = vi.spyOn(toast, 'error')
+    server.use(
+      http.post(`${API}/folders/:id/duplicate`, () =>
+        HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+      ),
+    )
+    renderRow()
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^duplicate$/i }))
+    await waitFor(() => expect(toastErrorSpy).toHaveBeenCalled())
+    toastErrorSpy.mockRestore()
+  })
+
+  it.each(['context menu', 'row menu'])('hides Duplicate in the %s when canEdit is false', async (menu) => {
+    const user = userEvent.setup()
+    // An endpoint inside keeps both menus available to a viewer.
+    renderRow({ canEdit: false, endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [mockEndpoints[0]] }) })
+    if (menu === 'context menu') fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    else await user.click(screen.getByLabelText(`More actions for ${rootFolder.name}`))
+    expect(await screen.findByRole('menuitem', { name: /new workflow from folder/i })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^duplicate$/i })).not.toBeInTheDocument()
+  })
+
   // ── Drag-to-reparent affordance ─────────────────────────────────────────────
 
   it('shows a drag handle for the folder when canEdit is true', () => {

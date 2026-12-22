@@ -33,6 +33,11 @@ export async function updateFolder(id: string, payload: UpdateFolderPayload): Pr
   return res.data
 }
 
+export async function duplicateFolder(id: string): Promise<Folder> {
+  const res = await apiFetch<FolderResponse>(`/folders/${id}/duplicate`, { method: 'POST' })
+  return res.data
+}
+
 export async function deleteFolder(id: string): Promise<void> {
   await apiFetch<void>(`/folders/${id}`, { method: 'DELETE' })
 }

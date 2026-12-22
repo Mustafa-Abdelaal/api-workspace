@@ -99,27 +99,60 @@ class EndpointService extends BaseService
             ->where('folder_id', $source->folder_id)
             ->max('order') ?? -1;
 
-        $copy = $source->project->endpoints()->create([
-            'folder_id' => $source->folder_id,
+        return $this->copyToFolder($source->project, $source, $source->folder_id, $source->name.' (copy)', $maxOrder + 1);
+    }
+
+    /**
+     * Folder duplicate: copies the shared endpoints of each source folder into the folder that
+     * `$folderMap` pairs it with, keeping names and order. Local-only rows are private to one
+     * member (ADR 037 §3) and are not copied.
+     *
+     * @param  array<string, string>  $folderMap  source folder id => copy folder id
+     */
+    public function copyFolderEndpoints(Project $project, User $user, array $folderMap): void
+    {
+        $this->projectMemberService->assertCanEdit($project, $user);
+
+        $endpoints = $this->getQuery()
+            ->where('project_id', $project->id)
+            ->whereIn('folder_id', array_keys($folderMap))
+            ->whereNull('local_owner_id')
+            ->orderBy('order')
+            ->orderBy('created_at')
+            ->get();
+
+        /** @var Endpoint $endpoint */
+        foreach ($endpoints as $endpoint) {
+            $this->copyToFolder($project, $endpoint, $folderMap[$endpoint->folder_id], $endpoint->name, $endpoint->order);
+        }
+    }
+
+    /** A copy has no `source_key`/`source_hash`, so it is a hand-made row that sync never deletes. */
+    private function copyToFolder(Project $project, Endpoint $source, ?string $folderId, ?string $name, int $order): Endpoint
+    {
+        $copy = $project->endpoints()->create([
+            'folder_id' => $folderId,
             'resource_id' => $source->resource_id,
             'response_shape' => $source->response_shape,
             'response_wrapped' => $source->response_wrapped,
             'request_schema_id' => $source->request_schema_id,
             'method' => $source->method,
             'path' => $source->path,
-            'name' => $source->name.' (copy)',
+            'name' => $name,
             'description' => $source->description,
             'notes' => $source->notes,
             'field_notes' => $source->field_notes,
             'auth_type' => $source->auth_type,
             'auth_config' => $source->auth_config,
             'query_params' => $source->query_params,
+            'query_param_docs' => $source->query_param_docs,
             'headers' => $source->headers,
             'path_params' => $source->path_params,
+            'path_param_docs' => $source->path_param_docs,
             'body' => $source->body,
             'body_mode' => $source->body_mode,
             'chain_rules' => $source->chain_rules,
-            'order' => $maxOrder + 1,
+            'order' => $order,
         ]);
         // The keys the endpoint adds to its Resource are part of its response contract (ADR 030 §2).
         foreach ($source->responseFields()->orderBy('created_at')->get() as $field) {

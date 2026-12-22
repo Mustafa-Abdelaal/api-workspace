@@ -115,6 +115,7 @@ Route::middleware(['auth:sanctum', RefreshIamSession::class])->group(function ()
 
     Route::apiResource('projects.folders', FolderController::class)
         ->shallow();
+    Route::post('folders/{folder}/duplicate', [FolderController::class, 'duplicate']);
 
     Route::apiResource('projects.endpoints', EndpointController::class)
         ->shallow();

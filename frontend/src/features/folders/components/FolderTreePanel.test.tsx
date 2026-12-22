@@ -209,6 +209,30 @@ describe('FolderTreePanel', () => {
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
+  it('Duplicate shows the copied folder and its endpoint in the tree', async () => {
+    const user = userEvent.setup()
+    const folders = [...mockFolders]
+    const endpoints: Endpoint[] = []
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: folders })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () => HttpResponse.json({ data: endpoints })),
+      http.post(`${API}/folders/${mockFolders[0].id}/duplicate`, () => {
+        const copy = { ...mockFolders[0], id: 'folder-copy', name: 'Users (copy)', order: 1 }
+        folders.push(copy)
+        endpoints.push({ ...mockEndpoints[0], id: 'ep-copy', folder_id: copy.id, path: '/users/copied' })
+        return HttpResponse.json({ data: copy }, { status: 201 })
+      }),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^duplicate$/i }))
+    await user.click(await screen.findByRole('treeitem', { name: /^users \(copy\)$/i }))
+
+    expect(await screen.findByText('/users/copied')).toBeInTheDocument()
+  })
+
   it('shows endpoints inside their folder when expanded', async () => {
     const user = userEvent.setup()
     server.use(
