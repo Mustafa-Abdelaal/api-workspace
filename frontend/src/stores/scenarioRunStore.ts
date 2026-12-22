@@ -21,8 +21,9 @@ interface ScenarioRunState {
   startRun: (suiteId: string, steps: ScenarioStepRun[], environmentName?: string | null) => void
   /** Pre-flight rejection: no thread ever fired. `unresolvedVariables` names the exact
    * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules;
-   * `blockReason` explains any other pre-flight failure (an OAuth 2.0 token fetch). */
-  blockRun: (suiteId: string, unresolvedVariables: string[], blockReason?: string) => void
+   * `blockReason` explains any other pre-flight failure (an OAuth 2.0 token fetch); `missingFile`
+   * says that reason is a step short of its file, which the banner's Open Edit fixes. */
+  blockRun: (suiteId: string, unresolvedVariables: string[], blockReason?: string, missingFile?: boolean) => void
   setThreadStatus: (
     suiteId: string,
     stepId: string,
@@ -106,11 +107,11 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {}, environmentName } },
     })),
 
-  blockRun: (suiteId, unresolvedVariables, blockReason) =>
+  blockRun: (suiteId, unresolvedVariables, blockReason, missingFile) =>
     set((s) => ({
       runs: {
         ...s.runs,
-        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables, blockReason },
+        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables, blockReason, missingFile },
       },
     })),
 

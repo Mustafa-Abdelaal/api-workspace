@@ -133,6 +133,9 @@ export function filesToChooseAgain(rows: MultipartRow[]): string[] {
   return sentMultipartRows(rows).filter((r) => r.kind === 'file' && !getPickedFile(r.id)).map((r) => r.key)
 }
 
+/** The message a Send is refused with while the Binary body has no file. */
+export const CHOOSE_BINARY_FILE_MESSAGE = 'Choose a file for the Binary body before sending'
+
 /** The message a Send is refused with while a File row has no file. */
 export function chooseFileMessage(keys: string[]): string {
   return `Choose the file again before sending: ${keys.join(', ')}`
@@ -200,6 +203,6 @@ export function requestFiles(request: ExecutionRequest): Array<ExecutionFile & {
 export function missingFileMessage(request: ExecutionRequest): string | null {
   const missing = requestFiles(request).filter((f) => !getPickedFile(f.fileId))
   if (missing.length === 0) return null
-  if (request.binary && !request.binary.fileName) return 'Choose a file for the Binary body before sending'
+  if (request.binary && !request.binary.fileName) return CHOOSE_BINARY_FILE_MESSAGE
   return chooseFileMessage(missing.map((f) => f.label))
 }

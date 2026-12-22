@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
+import { firstStepMissingFile, savedStepFileRows } from '@/lib/stepFileRows'
 import { listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/api'
 import { fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { listEndpoints } from '@/features/endpoints/api'
@@ -71,7 +72,11 @@ function buildStepRequest(
   inheritedFor: InheritedFor,
 ): BuiltExecutionRequest {
   const inherited = inheritedFor(step)
-  const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
+  const sendsBody = BODY_METHODS.has(step.method)
+  const fileBody = step.body_mode === 'multipart' || step.body_mode === 'binary'
+  const rawBody = sendsBody && !fileBody && step.body ? JSON.stringify(step.body) : null
+  // The rows carry the ids the step's picked files are held under; every thread's send reads them again.
+  const fileRows = sendsBody && fileBody ? savedStepFileRows(step) : []
   const explicitHeaders = Object.entries(step.headers ?? {}).map(([key, value]) => ({ key, value }))
 
   // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
@@ -82,6 +87,8 @@ function buildStepRequest(
     url: step.url,
     pathParams: step.path_params,
     rawBody,
+    multipartRows: sendsBody && step.body_mode === 'multipart' ? fileRows : null,
+    binaryRow: sendsBody && step.body_mode === 'binary' ? fileRows[0] : null,
     explicitHeaders,
     scopes,
     authType: step.auth_type,
@@ -146,7 +153,8 @@ function stepIdsSendingVariable(
   const ids = new Set<string>()
   for (const step of steps) {
     const { request } = buildStepRequest(step, [{ [key]: VARIABLE_PROBE }], project, projectDefaultHeaders, inheritedFor)
-    const sent = [request.url, request.body ?? '', ...Object.values(request.headers)]
+    const parts = (request.multipart ?? []).flatMap((p) => (p.kind === 'text' ? [p.name, p.value] : [p.name]))
+    const sent = [request.url, request.body ?? '', ...parts, ...Object.values(request.headers)]
     if (sent.some((part) => part.includes(VARIABLE_PROBE))) ids.add(step.id)
   }
   return ids
@@ -591,6 +599,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       const unresolvedForBatch = unresolvedFor(steps)
       if (unresolvedForBatch.length > 0) {
         blockRun(suite.id, unresolvedForBatch)
+        return
+      }
+      // Likewise a File row or Binary body with no file picked: nothing is sent, no pre-flight login
+      // either, and the banner names the first such step.
+      const missingFile = firstStepMissingFile(suite.steps, steps)
+      if (missingFile) {
+        blockRun(suite.id, [], missingFile, true)
         return
       }
 

@@ -26,6 +26,8 @@ import { ApiError } from '@/lib/api'
 import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { duplicateStepAfter } from '@/lib/duplicateStepAfter'
+import { binaryRowOf } from '@/lib/multipartBody'
+import { adoptSavedSteps, draftStepMissingFile } from '@/lib/stepFileRows'
 import { endpointStepLabel } from '@/lib/endpointStepLabel'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { savedWaitSeconds } from '@/lib/waitTime'
@@ -92,6 +94,8 @@ import {
   isUntouchedNewSuite,
   splitStepUrl,
   stepRequestBody,
+  isFileBodyMode,
+  endpointFileBodyPatch,
   stepRequestUrl,
   stepVariableSuggestions,
   workflowVariableNames,
@@ -594,11 +598,16 @@ export function ScenarioSuiteEditView({
         usedEndpointRequest = true
       }
     }
-    // The body falls back separately: an Example saved without a request body still leaves the
-    // endpoint's own saved body as the next source.
-    if (!defaultExample?.request_body) {
-      // A Form-data body is its rows' list and a Binary one its file's name, not a JSON body (and a Workflow step sends no files).
-      const savedBody = !['urlencoded', 'multipart', 'binary'].includes(endpoint.body_mode ?? '') && endpoint.body ? parseJsonField(endpoint.body, 'Body') : null
+    // A Form-data or Binary endpoint's own rows win over an Example's body, which is a JSON object
+    // that can't hold a File row.
+    const fileBody = endpointFileBodyPatch(endpoint)
+    if (fileBody) {
+      updateStep(key, fileBody)
+      if (stepRequestBody(fileBody)) usedEndpointRequest = true
+    } else if (!defaultExample?.request_body) {
+      // The body falls back separately: an Example saved without a request body still leaves the
+      // endpoint's own saved body as the next source.
+      const savedBody = endpoint.body_mode !== 'urlencoded' && endpoint.body ? parseJsonField(endpoint.body, 'Body') : null
       if (savedBody) {
         const bodyText = JSON.stringify(savedBody, null, 2)
         updateStep(key, { bodyMode: defaultBodyMode(bodyText), bodyRows: bodyTextToRows(bodyText), bodyText })
@@ -610,7 +619,7 @@ export function ScenarioSuiteEditView({
     // P0-7 — no saved Example or saved body (or one with no request body) to prefill from: fall
     // back to the endpoint's linked Request DTO fields, mirroring BodyEditor.tsx's DTO-seed fallback
     // (store.ts:819-827) so a DTO-backed endpoint's step never renders a permanently-empty Body form.
-    if (!defaultExample?.request_body && !usedEndpointBody) {
+    if (!fileBody && !defaultExample?.request_body && !usedEndpointBody) {
       try {
         const dto = await queryClient.fetchQuery({
           queryKey: dtoQueryKey(endpoint.id),
@@ -698,7 +707,8 @@ export function ScenarioSuiteEditView({
   const resolveInheritedAuth = useInheritedAuthResolver(projectId)
   const { data: authAreas } = useAuthAreas(projectId)
   function requestDryRun(step: StepDraft) {
-    if (stepRequestBody(step) === undefined) {
+    // A missing file sends nothing either, so there is nothing to confirm.
+    if (stepRequestBody(step) === undefined || draftStepMissingFile(step)) {
       void handleDryRun(step)
       return
     }
@@ -710,6 +720,11 @@ export function ScenarioSuiteEditView({
     const body = stepRequestBody(step)
     if (body === undefined) {
       setDryRunResults((r) => ({ ...r, [step.key]: { status: 'error', error: 'Body must be valid JSON.' } }))
+      return
+    }
+    const missingFile = draftStepMissingFile(step)
+    if (missingFile) {
+      setDryRunResults((r) => ({ ...r, [step.key]: { status: 'error', error: missingFile } }))
       return
     }
 
@@ -732,7 +747,8 @@ export function ScenarioSuiteEditView({
     }
     const scopes = [workflowScope, overrideScope, envScope, projectScope, globalScope]
 
-    const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
+    const sendsBody = BODY_METHODS.has(step.method)
+    const rawBody = sendsBody && !isFileBodyMode(step.bodyMode) && body ? JSON.stringify(body) : null
     const explicitHeaders = Object.entries(headers).map(([key, value]) => ({ key, value }))
 
     // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
@@ -744,6 +760,8 @@ export function ScenarioSuiteEditView({
       url: stepRequestUrl(step),
       pathParams: step.pathParams,
       rawBody,
+      multipartRows: sendsBody && step.bodyMode === 'multipart' ? step.multipartRows : null,
+      binaryRow: sendsBody && step.bodyMode === 'binary' ? binaryRowOf(step.multipartRows) : null,
       explicitHeaders,
       scopes,
       authType: step.authType,
@@ -759,7 +777,8 @@ export function ScenarioSuiteEditView({
     const epoch = scenarioSessionEpoch()
     const waitSeconds = await savedWaitSeconds(queryClient, projectId, step.endpointId)
     const credentialHeaders = authInjectionKeys(step.authType, step.authConfig, inherited.authType, inherited.authConfig).headers
-    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut }, { waitSeconds, credentialHeaders })
+    const { multipart, binary } = request
+    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut, multipart, binary }, { waitSeconds, credentialHeaders })
 
     // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
     // `extract` rules must persist through the exact same upsert mutations the real Run
@@ -834,6 +853,8 @@ export function ScenarioSuiteEditView({
     const handleSaveSuccess = (saved: ScenarioSuite) => {
       // This view unmounts right after (Run view / new tab), so it can't clear the dot itself.
       setSaveStatus(tabId, 'saved')
+      // A save re-creates every step: the draft and its picked files take the saved ids, where Run looks.
+      updateScenarioDraft(tabId, (d) => adoptSavedSteps(d, form.steps, saved.steps))
       onSaved(saved)
     }
     if (isEditMode && suite) {

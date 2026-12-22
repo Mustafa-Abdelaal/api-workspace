@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { VariableInput } from '@/features/request/components/VariableInput'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useAllVariableSuggestions, type VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { formatFileSize, setPickedFile, usePickedFile } from '@/lib/multipartFiles'
 import { binaryContentType } from '@/lib/multipartBody'
 import type { MultipartRow } from '@/types/request'
@@ -65,8 +65,17 @@ const BINARY_CONTENT_TYPE_HINT = 'Content-Type from the file; a request header o
 export function BinaryBodyEditor({ tabId, requestHeaders }: { tabId: string; requestHeaders: Array<{ key: string; value: string }> }) {
   const row = useUIStore((s) => s.multipartRows[tabId]?.find((r) => r.kind === 'binary'))
   const updateMultipartRow = useUIStore((s) => s.updateMultipartRow)
-  const file = usePickedFile(row?.id ?? '')
   if (!row) return null
+  return <BinaryFileField row={row} requestHeaders={requestHeaders} onUpdate={(patch) => updateMultipartRow(tabId, row.id, patch)} />
+}
+
+/** The Binary body's picker on its row, wherever the row is kept (an endpoint tab, a Workflow step). */
+export function BinaryFileField({ row, requestHeaders, onUpdate }: {
+  row: MultipartRow
+  requestHeaders: Array<{ key: string; value: string }>
+  onUpdate: (patch: Partial<MultipartRow>) => void
+}) {
+  const file = usePickedFile(row.id)
   const contentType = binaryContentType(file, requestHeaders)
   return (
     <div className="flex items-center gap-2 px-2 py-2 min-w-0">
@@ -75,7 +84,7 @@ export function BinaryBodyEditor({ tabId, requestHeaders }: { tabId: string; req
         inputLabel="Body file"
         onPicked={(picked) => {
           setPickedFile(row.id, picked)
-          updateMultipartRow(tabId, row.id, { fileName: picked.name, fileSize: picked.size })
+          onUpdate({ fileName: picked.name, fileSize: picked.size })
         }}
       />
       {contentType && (
@@ -101,16 +110,37 @@ export function BinaryBodyEditor({ tabId, requestHeaders }: { tabId: string; req
  */
 export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorProps) {
   const allRows = useUIStore((s) => s.multipartRows[tabId] ?? EMPTY_ROWS)
-  const rows = allRows.filter((r) => r.kind !== 'binary')
   const addMultipartRow = useUIStore((s) => s.addMultipartRow)
   const updateMultipartRow = useUIStore((s) => s.updateMultipartRow)
   const removeMultipartRow = useUIStore((s) => s.removeMultipartRow)
   const variableSuggestions = useAllVariableSuggestions(projectId)
 
+  return (
+    <MultipartRowsEditor
+      rows={allRows}
+      suggestions={variableSuggestions}
+      onAdd={(kind) => addMultipartRow(tabId, kind)}
+      onUpdate={(rowId, patch) => updateMultipartRow(tabId, rowId, patch)}
+      onRemove={(rowId) => removeMultipartRow(tabId, rowId)}
+    />
+  )
+}
+
+/** The Form-data rows themselves, wherever they are kept (an endpoint tab, a Workflow step). A Binary
+ * row among `rows` is not shown. */
+export function MultipartRowsEditor({ rows: allRows, suggestions, onAdd, onUpdate, onRemove }: {
+  rows: MultipartRow[]
+  suggestions: VariableSuggestion[]
+  onAdd: (kind: 'text' | 'file') => void
+  onUpdate: (rowId: string, patch: Partial<MultipartRow>) => void
+  onRemove: (rowId: string) => void
+}) {
+  const rows = allRows.filter((r) => r.kind !== 'binary')
+
   function changeKind(row: MultipartRow, kind: 'text' | 'file') {
     if (row.kind === kind) return
     setPickedFile(row.id, null)
-    updateMultipartRow(tabId, row.id, { kind, value: '', fileName: undefined, fileSize: undefined })
+    onUpdate(row.id, { kind, value: '', fileName: undefined, fileSize: undefined })
   }
 
   return (
@@ -134,15 +164,15 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
             checked={row.enabled}
             onChange={(e) => {
               playTick(e.currentTarget, e.target.checked)
-              updateMultipartRow(tabId, row.id, { enabled: e.target.checked })
+              onUpdate(row.id, { enabled: e.target.checked })
             }}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${row.key || 'unnamed'}`}
           />
           <VariableInput
             value={row.key}
-            onChange={(value) => updateMultipartRow(tabId, row.id, { key: value })}
-            suggestions={variableSuggestions}
+            onChange={(value) => onUpdate(row.id, { key: value })}
+            suggestions={suggestions}
             placeholder="key"
             className="h-7 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
             aria-label="Row key"
@@ -171,14 +201,14 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
               inputLabel={`File for ${row.key || 'unnamed'}`}
               onPicked={(file) => {
                 setPickedFile(row.id, file)
-                updateMultipartRow(tabId, row.id, { fileName: file.name, fileSize: file.size })
+                onUpdate(row.id, { fileName: file.name, fileSize: file.size })
               }}
             />
           ) : (
             <VariableInput
               value={row.value}
-              onChange={(value) => updateMultipartRow(tabId, row.id, { value })}
-              suggestions={variableSuggestions}
+              onChange={(value) => onUpdate(row.id, { value })}
+              suggestions={suggestions}
               placeholder="value"
               className="h-7 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
               aria-label="Row value"
@@ -190,7 +220,7 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
             onClick={(e) => {
               playRowRemove(e.currentTarget)
               setPickedFile(row.id, null)
-              removeMultipartRow(tabId, row.id)
+              onRemove(row.id)
             }}
             className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
             aria-label={`Remove row ${row.key || 'unnamed'}`}
@@ -204,7 +234,7 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
         <button
           type="button"
           onClick={(e) => {
-            addMultipartRow(tabId, 'text')
+            onAdd('text')
             playRowAdd(e.currentTarget)
           }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
@@ -215,7 +245,7 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
         <button
           type="button"
           onClick={(e) => {
-            addMultipartRow(tabId, 'file')
+            onAdd('file')
             playRowAdd(e.currentTarget)
           }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"

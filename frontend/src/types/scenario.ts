@@ -249,6 +249,8 @@ export interface ScenarioRunResult {
   /** Populated only when `status === 'blocked'` for a reason other than unresolved variables —
    * e.g. the OAuth 2.0 token fetch in the run's pre-flight failed (ADR 026 §3). */
   blockReason?: string
+  /** `blockReason` is a step short of its file: the banner offers Open Edit, where it is picked. */
+  missingFile?: boolean
 }
 
 /** A persisted, historical record of a completed run — see `ScenarioRunResult` for the live/ephemeral shape. */

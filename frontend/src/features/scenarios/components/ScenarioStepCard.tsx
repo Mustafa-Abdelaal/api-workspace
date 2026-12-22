@@ -11,6 +11,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
 import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
+import { StepFileBody } from '@/features/scenarios/components/StepFileBody'
 import { StepAssertionsEditor } from '@/features/scenarios/components/StepAssertionsEditor'
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
 import { StepSectionTabs, type StepSection, type StepSectionTab } from '@/features/scenarios/components/StepSectionTabs'
@@ -61,6 +62,8 @@ import {
   resolvedStepUrl,
   unfreezeStepUrl,
   stepRequestBody,
+  isFileBodyMode,
+  stepFileModePatch,
   stepRequestUrl,
   type DryRunResult,
   type StepDraft,
@@ -284,7 +287,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
   // A body the rows can't hold (a top-level list, `{}`) stays in Raw: in Form it would show
   // no rows and send nothing.
   const bodyNeedsRaw = useMemo(
-    () => step.bodyMode === 'raw' && bodyTextNeedsRaw(step.bodyText),
+    () => step.bodyMode !== 'form' && bodyTextNeedsRaw(step.bodyText),
     [step.bodyMode, step.bodyText],
   )
   // WF-01 — a bound endpoint's request DTO says which body fields are required; Send warns
@@ -292,7 +295,8 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
   const { data: requestDTO } = useDTOQuery(boundEndpoint && sendsBody ? boundEndpoint.id : '')
   const { data: requestDTOFields } = useFieldListForDTO(sendsBody ? requestDTO?.id : null)
   const missingRequiredFields = useMemo(
-    () => (sendsBody ? emptyRequiredBodyFields(stepRequestBody(step), requestDTOFields) : []),
+    // Form-data and Binary are not the JSON body the Request DTO describes.
+    () => (sendsBody && !isFileBodyMode(step.bodyMode) ? emptyRequiredBodyFields(stepRequestBody(step), requestDTOFields) : []),
     [sendsBody, step, requestDTOFields],
   )
   const missingRequiredId = `step-${step.key}-missing-required`
@@ -792,7 +796,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                         role="tab"
                         aria-selected={step.bodyMode === 'form'}
                         aria-disabled={bodyNeedsRaw || undefined}
-                        aria-describedby={bodyNeedsRaw ? `step-${step.key}-body-needs-raw` : undefined}
+                        aria-describedby={bodyNeedsRaw && step.bodyMode === 'raw' ? `step-${step.key}-body-needs-raw` : undefined}
                         onClick={() => {
                           if (bodyNeedsRaw) return
                           onUpdate({
@@ -819,7 +823,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                           onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
                         }}
                         className={cn(
-                          'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                          'h-5 px-2 text-[10px] font-medium border border-l-0 border-border transition-colors',
                           step.bodyMode === 'raw'
                             ? 'bg-muted/60 text-foreground'
                             : 'bg-transparent text-muted-foreground hover:text-foreground',
@@ -827,9 +831,29 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                       >
                         Raw
                       </button>
+                      {(['multipart', 'binary'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="tab"
+                          aria-selected={step.bodyMode === mode}
+                          disabled={isPending}
+                          onClick={() => onUpdate(stepFileModePatch(step, mode))}
+                          className={cn(
+                            'h-5 px-2 text-[10px] font-medium border border-l-0 border-border transition-colors last:rounded-r',
+                            step.bodyMode === mode
+                              ? 'bg-muted/60 text-foreground'
+                              : 'bg-transparent text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          {mode === 'multipart' ? 'Form-data' : 'Binary'}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  {step.bodyMode === 'form' ? (
+                  {isFileBodyMode(step.bodyMode) ? (
+                    <StepFileBody step={step} onUpdate={onUpdate} suggestions={headerSuggestions} disabled={isPending} />
+                  ) : step.bodyMode === 'form' ? (
                     <StepBodyRows
                       stepLabel={stepLabel}
                       rows={step.bodyRows}
@@ -858,7 +882,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                       )}
                     </>
                   )}
-                  {OPTIONAL_BODY_METHODS.has(step.method) && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
+                  {OPTIONAL_BODY_METHODS.has(step.method) && (isFileBodyMode(step.bodyMode) ? !!stepRequestBody(step) : step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
                     <div className="flex">
                       <OptionalBodyHint method={step.method} />
                     </div>

@@ -4,12 +4,22 @@ import { combineBaseAndPath } from '@/lib/urlUtils'
 import { interpolate, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { pickPathParams } from '@/lib/urlTokens'
 import { defaultBodyMode, formRowsToObject, parseJsonBodyToFormRows, serializeFormRowsToJson } from '@/lib/serializeBody'
+import {
+  binaryRowOf,
+  newBinaryRow,
+  parseBinaryBody,
+  parseMultipartRows,
+  serializeBinaryBody,
+  serializeMultipartRows,
+} from '@/lib/multipartBody'
+import { savedStepFileRows } from '@/lib/stepFileRows'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
   FieldAssertion,
   PerThreadAssertion,
   ScenarioStepBody,
+  ScenarioStepBodyMode,
   ScenarioStepPayload,
   ScenarioSuite,
   StatusDistributionRule,
@@ -18,7 +28,7 @@ import type {
   VariableExtractionScope,
 } from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
-import type { FormBodyRow } from '@/types/request'
+import type { FormBodyRow, MultipartRow } from '@/types/request'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
 import { parseJsonExact } from '@/lib/parseJsonExact'
@@ -247,7 +257,7 @@ export function bodyRowsToText(rows: StepBodyRowDraft[]): string {
  * the rows are still right); text that isn't a JSON object, or rows that serialized to nothing,
  * leave the rows alone. Mirrors `setBodyMode` in the request builder. */
 export function bodyRowsForForm(
-  bodyMode: 'form' | 'raw',
+  bodyMode: ScenarioStepBodyMode,
   bodyText: string,
   rows: StepBodyRowDraft[],
 ): StepBodyRowDraft[] {
@@ -274,12 +284,49 @@ export function parseJsonField(text: string, label: string): ScenarioStepBody | 
   }
 }
 
-/** The body a step sends. In Form the rows are the body (no enabled, keyed row sends none),
+/** Whether a step's body is Form-data or Binary: rows with files, not JSON. */
+export function isFileBodyMode(mode: ScenarioStepBodyMode): mode is 'multipart' | 'binary' {
+  return mode === 'multipart' || mode === 'binary'
+}
+
+/** The draft change that switches a step to Form-data or Binary. Raw edits are read into the Fields
+ * rows first, so they are still there on the way back. */
+export function stepFileModePatch(
+  step: Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText' | 'multipartRows'>,
+  mode: 'multipart' | 'binary',
+): Partial<StepDraft> {
+  return {
+    bodyMode: mode,
+    ...(step.bodyMode === 'raw' ? { bodyRows: bodyRowsForForm('raw', step.bodyText, step.bodyRows) } : {}),
+    ...(mode === 'binary' && !binaryRowOf(step.multipartRows) ? { multipartRows: [...step.multipartRows, newBinaryRow()] } : {}),
+  }
+}
+
+/** What picking an endpoint with a Form-data or Binary body copies into a step: its rows with their file
+ * names (the file itself is chosen on the step), in place of any JSON body. `null` for any other body. */
+export function endpointFileBodyPatch(
+  endpoint: Pick<Endpoint, 'body' | 'body_mode'>,
+): Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText' | 'multipartRows'> | null {
+  if (endpoint.body_mode !== 'multipart' && endpoint.body_mode !== 'binary') return null
+  return {
+    bodyMode: endpoint.body_mode,
+    bodyRows: [],
+    bodyText: '',
+    multipartRows: endpoint.body_mode === 'multipart' ? (parseMultipartRows(endpoint.body) ?? []) : [parseBinaryBody(endpoint.body)],
+  }
+}
+
+/** The body a step saves. In Form the rows are the body (no enabled, keyed row sends none),
  * so what the rows show is what Send, Save and the Run use, whatever the Raw text last held;
- * in Raw it is the text, `undefined` when that isn't a JSON object or array. */
+ * in Raw it is the text, `undefined` when that isn't a JSON object or array. A Form-data or
+ * Binary body is its rows with file names only, never a file. */
 export function stepRequestBody(
-  step: Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText'>,
+  step: Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText' | 'multipartRows'>,
 ): ScenarioStepBody | null | undefined {
+  if (isFileBodyMode(step.bodyMode)) {
+    const saved = step.bodyMode === 'multipart' ? serializeMultipartRows(step.multipartRows) : serializeBinaryBody(step.multipartRows)
+    return saved ? (JSON.parse(saved) as ScenarioStepBody) : null
+  }
   if (step.bodyMode === 'form') {
     const object = formRowsToObject(step.bodyRows)
     return Object.keys(object).length > 0 ? object : null
@@ -523,10 +570,14 @@ export interface StepDraft {
    * dropped on save (`pickPathParams`). */
   pathParams: Record<string, string>
   /** 'form' (default, primary path) shows the key/value row editor; 'raw' (secondary,
-   * explicit opt-in) keeps the freeform JSON textarea for power users. */
-  bodyMode: 'form' | 'raw'
+   * explicit opt-in) keeps the freeform JSON textarea for power users; 'multipart' and
+   * 'binary' are Form-data and Binary, whose rows are `multipartRows`. */
+  bodyMode: ScenarioStepBodyMode
   bodyRows: StepBodyRowDraft[]
   bodyText: string
+  /** The Form-data rows and the one Binary row, as an endpoint tab holds them. A picked file is
+   * found under its row's id (`lib/multipartFiles.ts`). */
+  multipartRows: MultipartRow[]
   /** 'form' (default, primary path) shows the per-thread/batch rule row editor; 'raw'
    * (secondary, explicit opt-in) keeps the freeform JSON textarea for power users. */
   assertionsMode: 'form' | 'raw'
@@ -595,6 +646,7 @@ export function newStepDraft(): StepDraft {
     bodyMode: 'form',
     bodyRows: [],
     bodyText: '',
+    multipartRows: [],
     assertionsMode: 'form',
     perThreadRows: [],
     batchRows: [],
@@ -610,6 +662,24 @@ export function newStepDraft(): StepDraft {
   }
 }
 
+/** A saved step's body as the draft holds it. A JSON body the Form rows can't hold (an array, a
+ * value they'd round) would be dropped or changed on the next save in Form mode, so it opens in
+ * Raw; every other JSON body opens in Form, whatever mode was stored. */
+function savedStepBodyDraft(
+  step: ScenarioSuite['steps'][number],
+): Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText' | 'multipartRows'> {
+  if (step.body_mode === 'multipart' || step.body_mode === 'binary') {
+    return { bodyMode: step.body_mode, bodyRows: [], bodyText: '', multipartRows: savedStepFileRows(step) }
+  }
+  const text = step.body ? JSON.stringify(step.body) : ''
+  return {
+    bodyMode: defaultBodyMode(text),
+    bodyRows: bodyTextToRows(text),
+    bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
+    multipartRows: [],
+  }
+}
+
 export function defaultForm(suite?: ScenarioSuite): FormState {
   return {
     name: suite?.name ?? '',
@@ -617,6 +687,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
     thread_count: String(suite?.thread_count ?? 1),
     delay_ms: String(suite?.delay_ms ?? 0),
     steps: (suite?.steps ?? []).map((step) => ({
+      ...savedStepBodyDraft(step),
       key: step.id,
       mode: step.endpoint_id ? 'endpoint' : 'custom',
       endpointId: step.endpoint_id,
@@ -629,11 +700,6 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       ...splitStepUrl(step.url),
       headers: recordToHeaderRows(step.headers),
       pathParams: pickPathParams(step.url, step.path_params) ?? {},
-      // A body the Form rows can't hold (an array, a value they'd round) would be dropped or
-      // changed on the next save in Form mode, so it opens in Raw; everything else opens in Form.
-      bodyMode: defaultBodyMode(step.body ? JSON.stringify(step.body) : ''),
-      bodyRows: bodyTextToRows(step.body ? JSON.stringify(step.body) : ''),
-      bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsMode: 'form',
       perThreadRows: assertionsConfigToRows(step.assertions).perThread,
       batchRows: assertionsConfigToRows(step.assertions).batch,
@@ -815,6 +881,8 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
       path_params: pickPathParams(step.url, step.pathParams),
       headers,
       body,
+      // Only a file body names its mode: a JSON body's Fields/Raw switch lasts for the open tab.
+      ...(isFileBodyMode(step.bodyMode) ? { body_mode: step.bodyMode } : {}),
       assertions,
       extract: extractRowsToRules(step.extract),
       thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,

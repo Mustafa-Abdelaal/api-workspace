@@ -27,6 +27,7 @@ import { RunVerdictBar } from '@/features/scenarios/components/RunVerdictBar'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import { summarizeRun } from '@/lib/stepRunVerdict'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
+import { firstStepMissingFile } from '@/lib/stepFileRows'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { finishEffect } from '@/lib/scenarioFinishEffect'
@@ -330,7 +331,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   }
   function runAll() {
     disarmReveal()
-    if (unresolvedVariables.length > 0) {
+    // A missing file blocks like an unresolved variable: nothing to confirm, as nothing is sent.
+    if (unresolvedVariables.length > 0 || firstStepMissingFile(suite.steps, enabledSteps)) {
       setRedactedPause(null)
       void execute()
       return
@@ -351,7 +353,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     const enabledIds = new Set(enabledSteps.map((step) => step.id))
     if (!stepIds.some((id) => enabledIds.has(id))) return
     armReveal()
-    if (unresolvedForSteps(stepIds).length > 0) {
+    if (unresolvedForSteps(stepIds).length > 0 || firstStepMissingFile(suite.steps, enabledSteps.filter((step) => stepIds.includes(step.id)))) {
       setRedactedPause(null)
       void executeFailedSteps(stepIds)
       return
@@ -748,6 +750,13 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             <p className="text-xs text-red-700 dark:text-red-400">
               Run blocked — {run.blockReason}. No requests were sent.
             </p>
+            {/* The file is picked on the step, so a missing one is one click from the picker. */}
+            {run.missingFile && (
+              <Button variant="outline" size="xs" className="shrink-0" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
+                <Pencil />
+                Open Edit
+              </Button>
+            )}
           </div>
         )}
 
