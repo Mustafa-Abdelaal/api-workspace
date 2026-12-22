@@ -68,6 +68,8 @@ Hover a folder row to reveal its action cluster — **Rename**, **New Subfolder*
 
 The same four actions are also reachable by right-clicking the row for a context menu — useful if
 the sidebar is narrow enough that the hover cluster wouldn't fit anyway. The menu also has
+**Duplicate**, which copies the folder with its sub-folders and shared endpoints (it has no hover
+icon),
 **New workflow from folder** when the folder holds endpoints, and **Check folder** when it holds a
 GET endpoint (see [Folders](folders.md)):
 
@@ -79,7 +81,7 @@ GET endpoint (see [Folders](folders.md)):
 The four-icon hover cluster only renders once the row's container is at least 257px wide; below
 that it collapses to a single compact **⋯ More actions** dropdown trigger instead — the icons
 wouldn't fit next to the folder name at that width without crowding it out. The right-click
-context menu is unaffected by width. The four actions only appear if you have edit rights on the
+context menu is unaffected by width. The four actions and **Duplicate** only appear if you have edit rights on the
 project (**Owner** and **Backend** by default; the owner can grant or revoke them per member).
 **Check folder** and **New workflow from folder** need no edit rights — see
 [§13](#13-what-a-member-without-edit-rights-sees) below.

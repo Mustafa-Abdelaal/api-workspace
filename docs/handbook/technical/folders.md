@@ -15,6 +15,12 @@ Deleting a Folder is not a simple row delete with consequences left to chance �
 - Any **endpoint** that was inside the deleted folder has its folder reference cleared, not deleted — it reappears at the project's root level, fully intact.
 - Any **sub-folder** inside the deleted folder is deleted along with it (a cascading delete, since a sub-folder's existence is entirely dependent on its parent).
 
+## Duplicating a folder
+
+`POST /api/folders/{folder}/duplicate` returns 201 with the new top folder. It needs edit rights, and answers 404 to anyone without them or outside the project. `FolderService::duplicate` runs in one transaction: it moves the later siblings down to make room, creates the copy right after the original (only the top copy gets " (copy)", with a long name cut to fit 255 characters), then copies the sub-folders. None of the copied folders is `generated`, so sync never removes them.
+
+`EndpointService::copyFolderEndpoints` copies the endpoints the same way the single-endpoint **Duplicate** does, including the parameter types, descriptions and required tags, but keeps their names and order. Rows with a `local_owner_id` (private local-only endpoints) are skipped. A copy has no `source_key` or `source_hash`, so it is a hand-made row that a push never updates or deletes.
+
 ## Check folder
 
 **Check folder** is client-side only: the browser or desktop app sends each GET itself, one at a time, and no backend route is involved beyond the ordinary reads. `lib/folderCheck.ts` picks the targets (the folder and every sub-folder, in sidebar order), builds each request through the same `buildExecutionRequest` an endpoint tab uses, and decides the outcome: a reply outside 2xx (or none at all) is **failed**; a 2xx reply is checked against the endpoint's response contract; with no contract, a contract that can't be loaded, or a body that isn't JSON it is **not checked**, never passed. A GET's saved body is sent as its endpoint tab would send it (the body mode comes from `openingBodyMode()`). The endpoint is skipped (`has a body`) only for Form-data or Binary (files are never kept), for a body other than `{}` with no saved body type, or for a local or private address that neither the browser nor a desktop app without `sendGetWithBody` can send. The run lives in an in-memory store (`stores/folderCheckStore.ts`), so switching tabs doesn't stop it, while closing the tab or signing out aborts it and drops the results. A result holds a status code and field or variable names, never a response body or a sent header. **Copy results** builds its Markdown in `lib/folderCheckReport.ts`, which shares the problem list and detail text with the tab, stamps it with `FolderCheckRun.startedAt`, and drops query, fragment and `user:password@` from every path.
@@ -23,7 +29,7 @@ Deleting a Folder is not a simple row delete with consequences left to chance �
 
 ## Permissions
 
-Creating, renaming, reordering, and deleting a Folder all require the acting member to have edit rights on the project (Owner and Backend by default; the owner can grant or revoke them per member) — the same server-side check used consistently across the rest of the content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments — see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full picture). Members without edit rights can see and navigate folders but any attempt to modify one is rejected server-side, not just hidden in the interface.
+Creating, renaming, reordering, duplicating, and deleting a Folder all require the acting member to have edit rights on the project (Owner and Backend by default; the owner can grant or revoke them per member) — the same server-side check used consistently across the rest of the content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments — see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full picture). Members without edit rights can see and navigate folders but any attempt to modify one is rejected server-side, not just hidden in the interface.
 
 ## Frontend
 

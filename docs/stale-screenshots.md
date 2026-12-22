@@ -149,3 +149,4 @@ Remove a row once its image is recaptured and committed.
 | any shot of the open project row menu | `visual-guide-project-management.md` | the menu gains **Check project** after Export to Postman (UX-project-check) | `99e5f263` (2026-12-22) |
 | any shot of the Endpoints sidebar header, for example the tree shots under `images/folders/` | `visual-guide-folders.md` (prose corrected) | a **Collapse all folders** button is in the header (UX-sidebar-folders-remembered) | `8b4a94a8` (2026-12-22) |
 | any shot of an opened Workflow thread | `visual-guide-workflows.md` | a **Copy bug report** button (UX-workflow-step-bug-report) | `15e00251` (2026-12-22) |
+| `images/folders/07-context-menu.png` | `visual-guide-folders.md` (prose corrected) | the folder menu gains **Duplicate** after New Subfolder (FOLDER-DUPLICATE) | `552d3221` (2026-12-22) |

@@ -148,6 +148,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: the panel stays mounted while hidden in full screen (`UX-response-fullscreen` decisions), so clear on close rather than on unmount. Name boxes use `VARIABLE_NAME_CELL` (`VariableRowParts.tsx`); don't touch widths.
 
 ### FOLDER-DUPLICATE Duplicate a folder with everything in it (P3, M)
+**✅ SHIPPED 2026-12-22** (`552d3221`): in the folder's right-click and **⋯** menus; no hover icon.
 **For:** backend developers and QA copying a set of requests to vary them (a v2 of a folder, a second tenant's set).
 **Pain:** owner preference 4 (Postman's folder menu has Duplicate) and preference 18. Endpoints and Workflows can be duplicated (`EndpointRow.tsx` menu; `POST endpoints/{endpoint}/duplicate`, `POST scenario-suites/{suite}/duplicate`), folders can't (`FolderRow.tsx` menu), so copying a folder of 15 requests means 15 duplicates and 15 moves.
 **Problem:** there is no folder copy.
