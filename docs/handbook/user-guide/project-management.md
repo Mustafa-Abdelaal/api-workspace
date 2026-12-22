@@ -24,7 +24,7 @@ The moment a project exists, three things are already true, for free:
 
 ### Deleting a project
 
-A project row in the sidebar has a **…** button and a right-click menu with **Settings**, **Rename** (owner), **Export to Postman** and **Delete** (owner).
+A project row in the sidebar has a **…** button and a right-click menu with **Settings**, **Rename** (owner), **Export to Postman**, **Check project** (every member; see [Folders](folders.md)) and **Delete** (owner).
 
 **The official Postboy API project.** Once an admin runs `php artisan postboy:official-project` on an instance, a project called **Postboy API**, describing Postboy's own API and kept current on each deploy, appears in every account's project list. Every account is a view-only member (read it and try its requests); admins edit it. Accounts created later (by an admin, by invite or by self-registration) join it automatically, and a new member's workspace still opens their own project first. In its Members tab a view-only member sees only themselves and the editors; the member count still counts everyone. The integration key `postboy` is reserved for it ("This key is reserved.").
 

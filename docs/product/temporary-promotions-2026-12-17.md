@@ -10,13 +10,13 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 
 | Item | Size | Before tonight | What it is | Outcome |
 |:--|:--|:--|:--|:--|
-| UX-curl-paste-address-bar | S | new idea | Pasting a cURL command into the address bar fills the request | |
+| UX-curl-paste-address-bar | S | new idea | Pasting a cURL command into the address bar fills the request | built, `1662f4db` |
 | UX-use-as-variable-every-send | S | new idea | "Use as variable" can keep the variable updated on every send | built, `8bcffbac` |
 | ENV-DUPLICATE | M | new idea | Duplicate an environment | |
 | UX-folder-check-copy-results | S | new idea | Copy a folder check's results | |
-| UX-project-check | S | new idea | Check every GET in a project | |
-| UX-workflow-step-bug-report | S | new idea | Copy a bug report from a failed Workflow thread | |
-| UX-sidebar-folders-remembered | M | new idea | Sidebar remembers open folders and shows the opened endpoint | |
+| UX-project-check | S | new idea | Check every GET in a project | built, `99e5f263` |
+| UX-workflow-step-bug-report | S | new idea | Copy a bug report from a failed Workflow thread | built, `15e00251` |
+| UX-sidebar-folders-remembered | M | new idea | Sidebar remembers open folders and shows the opened endpoint | built, `8b4a94a8` |
 | UX-raw-body-beautify | S | new idea | Beautify button for a Raw JSON body | built, `3f036df2` |
 | UX-variables-filter | S | new idea | Filter the Variables panel by name | built, `6e7ad977` |
 | FOLDER-DUPLICATE | M | new idea | Duplicate a folder with everything in it | |

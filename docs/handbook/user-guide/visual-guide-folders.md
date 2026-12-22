@@ -51,10 +51,10 @@ inside:
 <details>
 <summary>⚙ Technical note</summary>
 
-Expand/collapse state is plain component state (`useState` in `FolderRow`) — it isn't persisted
-anywhere, so every folder starts collapsed again on a fresh page load. The one exception: if the
-endpoint you currently have open lives inside a folder (at any depth), that folder auto-expands on
-load so your open tab is never hidden behind a collapsed row.
+Which folders are open is saved in this browser's local storage, per user and project
+(`lib/sidebarFolders.ts`), so it survives a reload or a project switch. The folders around the
+endpoint you have open are also opened when you switch to its tab, when the sidebar first loads
+and when the endpoint moves.
 </details>
 
 ---

@@ -3,6 +3,8 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-22 (docs writer, night run 20261207-202833, fourth batch): NOT advanced, still a3217fd, since the older
+     range was not rechecked here. Wrote the docs for 8b4a94a8, 99e5f263, 1662f4db and 15e00251. -->
 <!-- 2026-12-22 (docs writer, night run 20261207-202833, third batch): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README, handbook (user-guide endpoints, scenario-suite, project-management),
      features, priorities, backlog (three shipped, one Proposed), promotions and stale-screenshots edits for 8bcffbac,

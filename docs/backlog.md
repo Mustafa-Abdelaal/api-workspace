@@ -20,11 +20,18 @@ The owner promoted these for 24 hours so the night run can build them, and re-ch
 ### UX-use-as-variable-existing-rule "Use as variable" says when a matching Extractions rule already exists (P3, S)
 *Proposed.* From the review of `UX-use-as-variable-every-send` (`8bcffbac`). The popover says nothing when the tab already has a rule with the same JSON path and key, and can't change that rule's scope. It should say the rule exists and let the user change the scope.
 
+### UX-curl-apply-keeps-query Edit as cURL → Apply keeps the query string (P2, S)
+*Proposed.* From the review of `UX-curl-paste-address-bar` (`1662f4db`). Applying an edited command drops a query such as `?page=2` from the address. It should stay.
+
+### UX-typed-query-saved A query typed into the address is saved without opening Params (P1, S)
+*Proposed.* From the same review. The paste path is fixed, but a query typed by hand is still not saved when the Params tab was never opened.
+
 ## Proposed 2026-12-17: ten product-owner suggestions (temporarily promoted for one night)
 
 The owner asked the product owner for ten new items to build overnight with Claude workers, then re-check the next day. Each was checked in the code on 2026-12-17 (at `796172a5`) and is not shipped and not already in this backlog. None needs a design pick or an ADR. Each is small UI that follows an existing pattern (owner preference 29's "very simple" exception). Overlaps to watch when building them in parallel: `UX-project-check` and `UX-folder-check-copy-results` both touch the Check folder tab, so build the project check first; `UX-sidebar-folders-remembered` and `FOLDER-DUPLICATE` both touch `FolderRow.tsx`, so land them one after the other, not in parallel lanes.
 
 ### UX-curl-paste-address-bar Pasting a cURL command into the address bar fills the request (P2, S)
+**✅ SHIPPED 2026-12-22** (`1662f4db`): paste into an empty or fully selected address.
 **For:** Postman switchers (`users.md`: "Migrating from Postman … brings existing habits"; "Most users are switchers").
 **Pain:** owner preference 18 (every moment of friction is a reason to go back to Postman) and preference 4 (Postman is the yardstick). In Postman, pasting a `curl …` command into the URL field turns it into the request. In Postboy the same paste puts the whole command into the address as text. Getting the same result takes the cURL menu, then **Edit as cURL** or **Import from cURL**.
 **Problem:** `URLBar.tsx` has no paste handler. The parser (`lib/parseCurl.ts`) and the apply step (`handleApplyCurl` in `RequestPanel.tsx`, line ~341, and in `ScratchpadPanel.tsx`) already exist, but only the cURL editor can reach them.
@@ -76,6 +83,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: `FolderCheckResult` (`lib/folderCheck.ts`) deliberately holds no bodies or headers. Keep it that way: the copied text has no request or response content, so there is nothing to mask.
 
 ### UX-project-check Check every GET in a project, including endpoints outside any folder (P3, S)
+**✅ SHIPPED 2026-12-22** (`99e5f263`): **Check project** in the project menu.
 **For:** backend developers and QA after a deploy.
 **Pain:** `UX-folder-check` was decided as "every GET in the folder and subfolders", started from a folder's menu. Endpoints at the project root are in no folder, so no check can ever reach them, and checking a whole project means one check per top folder.
 **Problem:** there is no project-level start point.
@@ -88,6 +96,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: `FolderCheckTab` passes `tab.folderId ?? ''` today; an empty string must not mean "root" by accident. Build before `UX-folder-check-copy-results` (same tab).
 
 ### UX-workflow-step-bug-report Copy a bug report from a failed Workflow thread (P3, S)
+**✅ SHIPPED 2026-12-22** (`15e00251`): **Copy bug report** on an opened thread.
 **For:** QA engineers (PRODUCT.md: "keep evidence"; `users.md` persona table, a hypothesis).
 **Pain:** `UX-copy-bug-report` was decided from precedent as "offered wherever a sent response shows". A Workflow thread's request and response show when its chip is opened (`UX-workflow-failed-step-no-response`, `ScenarioStepRunView.tsx` ~line 84), but there is no copy there, so a failed race goes into a ticket by hand.
 **Problem:** the one place QA most needs the report is the one place it isn't.
@@ -100,6 +109,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: credentials. Live results are unmasked, so mask the same way the run view and History do (owner preference 10). Reviewer required.
 
 ### UX-sidebar-folders-remembered The sidebar remembers open folders and shows the endpoint you opened (P2, M)
+**✅ SHIPPED 2026-12-22** (`8b4a94a8`): open folders are remembered; **Collapse all folders**.
 **For:** everyone, most of all on big synced projects (`users.md`: PMS has "about 120 synced endpoints, grouped into folders by tag").
 **Pain:** owner preference 28 (*"Coming back keeps your place"*). Each folder's open state is component state (`FolderRow.tsx` line 114, `useState(false)`), so every reload or project switch closes every folder. Opening an endpoint from Search everywhere, a link or a tab doesn't open its folder, so the sidebar can't show where it lives: `EndpointRow.tsx` (~line 170) scrolls an active row into view, but only when its folder is already open. Postman's import tree already has **Collapse all folders** (`PostmanImportTree.tsx`); the main sidebar has none.
 **Problem:** the sidebar loses its place and never shows the open endpoint's place.
