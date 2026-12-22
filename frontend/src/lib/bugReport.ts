@@ -25,6 +25,9 @@ import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 /** A body longer than this is cut in the report, with a note saying how much is missing. */
 export const BUG_REPORT_BODY_LINES = 200
 
+/** A body longer than this is cut by characters too, so a single minified line can't flood the report. */
+export const BUG_REPORT_BODY_CHARS = 10_000
+
 export interface BugReportInput {
   /** The request as it was dispatched: masked here, never by the caller. */
   request: ExecutionRequest
@@ -104,10 +107,23 @@ function indentJson(text: string): string {
   return out
 }
 
-function cut(text: string): { text: string; hidden: number } {
+/** The shown text and the note saying what was cut: the line cap first, then the character cap on what is left. */
+function cut(text: string): { text: string; note: string } {
   const lines = text.split('\n')
-  const hidden = Math.max(0, lines.length - BUG_REPORT_BODY_LINES)
-  return { text: hidden ? lines.slice(0, BUG_REPORT_BODY_LINES).join('\n') : text, hidden }
+  const lineHidden = Math.max(0, lines.length - BUG_REPORT_BODY_LINES)
+  const shown = lineHidden ? lines.slice(0, BUG_REPORT_BODY_LINES).join('\n') : text
+  if (shown.length <= BUG_REPORT_BODY_CHARS) {
+    return {
+      text: shown,
+      note: lineHidden ? `_Body cut after ${BUG_REPORT_BODY_LINES} lines: ${lineHidden} more not shown._` : '',
+    }
+  }
+  // Never end on half an emoji: a high surrogate at the cut is dropped with its partner.
+  const cutText = shown.slice(0, BUG_REPORT_BODY_CHARS).replace(/[\uD800-\uDBFF]$/, '')
+  return {
+    text: cutText,
+    note: `_Body cut after ${BUG_REPORT_BODY_CHARS} characters: ${text.length - cutText.length} more not shown._`,
+  }
 }
 
 /** A code block whose fence is longer than any run of backticks inside it. */
@@ -126,7 +142,7 @@ function bodyBlock(body: string | null): string {
   if (!body) return 'Body: none'
   const indented = indentJson(body)
   const shown = cut(indented)
-  const note = shown.hidden ? `\n\n_Body cut after ${BUG_REPORT_BODY_LINES} lines: ${shown.hidden} more not shown._` : ''
+  const note = shown.note ? `\n\n${shown.note}` : ''
   return `Body:\n\n${fenced(shown.text, indented !== body || /^\s*[[{]/.test(body) ? 'json' : '')}${note}`
 }
 
@@ -168,7 +184,8 @@ export function buildBugReport(input: BugReportInput): string {
   const sentUrl = mask(maskRetypedUrlSegments(recording?.url ?? null, url.url))
   const headers = maskUrlHeaders(redactSharedRequestHeaders(request.headers, keys.headers))
   const safeHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, mask(value)]))
-  const body = redactSharedRequestBody(request.multipart ? null : retyped.body, secrets)
+  const redactedBody = redactSharedRequestBody(request.multipart ? null : retyped.body, secrets)
+  const body = redactedBody === null ? null : mask(redactedBody)
   const multipart = request.multipart?.map((part) => (part.kind === 'file'
     ? part
     : { ...part, value: part.value && isRequestCredentialField(part.name) ? REDACTED_HEADER_VALUE : mask(part.value) }))
@@ -202,12 +219,25 @@ export function buildBugReport(input: BugReportInput): string {
       ([name, value]) => normalizeHeaderKey(name) === 'content-type' && value.includes('x-www-form-urlencoded'),
     )
     if (formEncoded) responseBody = redactSharedRequestBody(responseBody, secrets) ?? ''
-    responseSection = `${headerBlock(responseHeaders)}\n\n${bodyBlock(responseBody)}`
+    responseSection = `${headerBlock(responseHeaders)}\n\n${bodyBlock(mask(responseBody))}`
   }
 
+  // The cURL command carries the cut body and cut Form-data text values, never the whole command:
+  // cutting the command itself would break its quoting.
   const curlBody = safeRequest.body ? cut(safeRequest.body) : null
-  const curl = buildCurl(curlBody ? { ...safeRequest, body: curlBody.text } : safeRequest)
-  const curlNote = curlBody?.hidden ? `\n\n_The body in this command is cut after ${BUG_REPORT_BODY_LINES} lines too._` : ''
+  let curlCut = Boolean(curlBody?.note)
+  const curlMultipart = safeRequest.multipart?.map((part) => {
+    if (part.kind === 'file') return part
+    const value = cut(part.value)
+    if (value.note) curlCut = true
+    return { ...part, value: value.text }
+  })
+  const curl = buildCurl({
+    ...safeRequest,
+    ...(curlBody ? { body: curlBody.text } : {}),
+    ...(curlMultipart ? { multipart: curlMultipart } : {}),
+  })
+  const curlNote = curlCut ? '\n\n_The body in this command is cut too._' : ''
 
   const environment = input.environmentName === undefined ? 'not recorded' : input.environmentName ?? 'none'
   const facts = [

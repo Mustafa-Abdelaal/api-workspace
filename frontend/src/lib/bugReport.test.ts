@@ -150,6 +150,96 @@ describe('buildBugReport', () => {
     expect(report).not.toContain('    299')
   })
 
+  it('cuts a one-line body by characters', () => {
+    const report = buildBugReport({
+      request: { method: 'GET', url: 'https://api.test/blob', headers: {}, body: null },
+      response: response({ body: 'x'.repeat(25_000) }),
+    })
+    expect(report).toContain('x'.repeat(10_000))
+    expect(report).not.toContain('x'.repeat(10_001))
+    expect(report).toContain('_Body cut after 10000 characters: 15000 more not shown._')
+  })
+
+  it('cuts a minified request body in the cURL command too', () => {
+    const report = buildBugReport({
+      request: { method: 'POST', url: 'https://api.test/blob', headers: {}, body: `{"blob":"${'y'.repeat(25_000)}"}` },
+      response: response(),
+    })
+    expect(report).not.toContain('y'.repeat(10_001))
+    expect(report).toContain('_The body in this command is cut too._')
+  })
+
+  it('cuts a long Form-data text value in the body and the cURL command', () => {
+    const report = buildBugReport({
+      request: {
+        method: 'POST',
+        url: 'https://api.test/upload',
+        headers: {},
+        body: null,
+        multipart: [
+          { name: 'note', kind: 'text', value: 'z'.repeat(25_000) },
+          { name: 'avatar', kind: 'file', fileId: 'f1', fileName: 'photo.png', size: 10 },
+        ],
+      },
+      response: response(),
+    })
+    expect(report).not.toContain('z'.repeat(10_001))
+    expect(report).toContain('_The body in this command is cut too._')
+    expect(report).toContain("-F 'avatar=@photo.png'")
+  })
+
+  it('keeps a body of exactly 10000 characters whole', () => {
+    const body = 'q'.repeat(10_000)
+    const report = buildBugReport({
+      request: { method: 'GET', url: 'https://api.test/exact', headers: {}, body: null },
+      response: response({ body }),
+    })
+    expect(report).toContain(body)
+    expect(report).not.toContain('_Body cut after')
+
+    const over = buildBugReport({
+      request: { method: 'GET', url: 'https://api.test/over', headers: {}, body: null },
+      response: response({ body: `${body}r` }),
+    })
+    expect(over).not.toContain(`${body}r`)
+    expect(over).toContain('_Body cut after 10000 characters: 1 more not shown._')
+  })
+
+  it('leaks no part of a secret that straddles the character cap', () => {
+    const report = buildBugReport({
+      request: { method: 'GET', url: 'https://api.test/secret', headers: {}, body: null },
+      response: response({ body: 'a'.repeat(9_995) + 'straddle-secret-1234' + 'b'.repeat(100) }),
+      secretValues: ['straddle-secret-1234'],
+    })
+    expect(report).not.toContain('strad')
+  })
+
+  it('masks a percent-encoded credential before the character cut', () => {
+    const secret = 'abcd%2Fefgh%2Bijkl'
+    const echoed = buildBugReport({
+      request: { method: 'GET', url: `https://api.test/a?api_key=${secret}`, headers: {}, body: null },
+      response: response({ body: 'a'.repeat(9_985) + secret + 'b'.repeat(100) }),
+    })
+    expect(echoed).not.toContain('abcd')
+
+    const sent = buildBugReport({
+      request: { method: 'POST', url: `https://api.test/a?api_key=${secret}`, headers: {}, body: 'q'.repeat(9_985) + secret + 'r'.repeat(100) },
+      response: response(),
+    })
+    expect(sent).not.toContain('abcd')
+  })
+
+  it('does not end a character cut on half an emoji', () => {
+    const report = buildBugReport({
+      request: { method: 'GET', url: 'https://api.test/emoji', headers: {}, body: null },
+      response: response({ body: 'a'.repeat(9_999) + '😀' + 'b'.repeat(100) }),
+    })
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(report)).toBe(false)
+    expect(report).not.toContain('😀')
+    expect(report).toContain('a'.repeat(9_999))
+    expect(report).toContain('_Body cut after 10000 characters: 102 more not shown._')
+  })
+
   it('keeps a body holding a code fence inside its own block', () => {
     const report = buildBugReport({
       request: { method: 'GET', url: 'https://api.test/md', headers: {}, body: null },
