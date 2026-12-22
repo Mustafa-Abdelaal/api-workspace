@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { toast } from 'sonner'
 import { AlertTriangle, Check, ClipboardPaste, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ import { VariableInput } from './VariableInput'
 import { VariableChipSpan } from './variableChips'
 import { PathParamChipSpan } from './pathParamChip'
 import { parseUrlTokens } from '@/lib/urlTokens'
+import { parseCurl, type ParsedCurl } from '@/lib/parseCurl'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { BaseUrlSource } from '@/lib/interpolation'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -330,6 +332,9 @@ interface URLBarProps {
   onToggleCurlPreview?: () => void
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
+  /** A cURL command pasted into an empty or fully selected address fills the request through
+   *  the panel's Apply path, with its query string kept in the URL. */
+  onPasteCurl?: (parsed: ParsedCurl) => void
   /** Copies the resolved request as a fetch call (`'fetch'`) or a Python requests script (`'python'`). */
   onCopySnippet?: (format: 'fetch' | 'python', anchor?: Element | null) => void
   onOpenBaseUrlSettings?: () => void
@@ -349,7 +354,7 @@ interface URLBarProps {
   canEditBaseUrl?: boolean
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onCopySnippet, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onPasteCurl, onCopySnippet, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -513,6 +518,24 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
     handleSend()
   }
 
+  function handlePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const input = varInputRef.current
+    if (!onPasteCurl || !input || e.target !== input) return
+    const text = e.clipboardData.getData('text')
+    if (!/^curl\s/.test(text.trim())) return
+    // Only an empty address or one that is fully selected gives way to the command.
+    if (input.selectionStart !== 0 || input.selectionEnd !== input.value.length) return
+    try {
+      const parsed = parseCurl(text)
+      if (!parsed.url) return
+      onPasteCurl({ ...parsed, url: parsed.rawUrl })
+      e.preventDefault()
+      toast.success('Filled from cURL')
+    } catch {
+      // Not a command we can apply: let the native paste go ahead.
+    }
+  }
+
   return (
     <div ref={wrapperRef} className="flex items-center gap-2 flex-1 min-w-0">
       {/*
@@ -535,7 +558,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
       )}
       {/* The URL field keeps a floor; when the row is tight the Base URL chip gives way first and
           truncates its host (the full value stays in the chip's title and popover). */}
-      <div ref={fieldRef} className="relative flex-1 min-w-20">
+      <div ref={fieldRef} className="relative flex-1 min-w-20" onPaste={handlePaste}>
         <VariableInput
           ref={varInputRef}
           value={url}

@@ -32,6 +32,7 @@ import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
 import { useIsSourceManaged, useKeepsSourceFields } from '@/features/projects/queries/useProjectIntegrations'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
+import { parseQueryString } from './ParamsEditor'
 import { URLBar } from './URLBar'
 import { RequestEditors } from './RequestEditors'
 import { EmptyVariablesNote } from './EmptyVariablesNote'
@@ -158,6 +159,7 @@ export function RequestPanel({
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
   const setDraftChanges = useUIStore((s) => s.setDraftChanges)
+  const setQueryParamDraft = useUIStore((s) => s.setQueryParamDraft)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const baseUrlDisabled = useUIStore((s) => s.baseUrlDisabled[tab.id] ?? false)
   const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
@@ -342,6 +344,14 @@ export function RequestPanel({
     // `-u user:pass` becomes the literal Authorization header curl sends (F-A9), never saved auth.
     replaceDraft(tab.id, draftFromParsedCurl(parsed))
     setCurlEditMode(false)
+  }
+
+  function handlePasteCurl(parsed: ParsedCurl) {
+    handleApplyCurl(parsed)
+    // Save reads `queryParamDrafts`, not the address; only ParamsEditor writes it on a URL edit —
+    // and it is unmounted while another sub-tab (Body on a POST) is open. `parsed.url` is the
+    // raw address URL the paste passed in, query string included.
+    setQueryParamDraft(tab.id, parseQueryString(parsed.url))
   }
 
   function handleSendFromCurl(parsed: ParsedCurl) {
@@ -851,7 +861,7 @@ export function RequestPanel({
               )}
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onPasteCurl={isHistoryTab ? undefined : handlePasteCurl} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
             </div>
           </div>
         )}

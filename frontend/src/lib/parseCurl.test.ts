@@ -57,6 +57,17 @@ describe('parseCurl', () => {
     ])
   })
 
+  it('rawUrl keeps the query as written', () => {
+    const r = parseCurl("curl 'https://x.test/a?page=2&q={{term}}'")
+    expect(r.rawUrl).toBe('https://x.test/a?page=2&q={{term}}')
+    expect(r.url).toBe('https://x.test/a')
+  })
+
+  it('rawUrl includes -G data-urlencode pairs', () => {
+    const r = parseCurl("curl -G https://x.test/a --data-urlencode 'q=a b'")
+    expect(r.rawUrl).toBe('https://x.test/a?q=a%20b')
+  })
+
   // ── Header extraction ───────────────────────────────────────────────────────
 
   it('extracts a single header via -H', () => {
@@ -444,6 +455,12 @@ describe('parseCurl', () => {
   it('silently ignores --verbose flag', () => {
     const r = parseCurl("curl --verbose 'https://api.example.com'")
     expect(r.url).toBe('https://api.example.com')
+  })
+
+  it('skips the value of common value-taking flags instead of taking it as the URL', () => {
+    expect(parseCurl('curl --max-time 10 https://x.test/a').url).toBe('https://x.test/a')
+    expect(parseCurl('curl -o out.json https://x.test/a').url).toBe('https://x.test/a')
+    expect(parseCurl('curl --connect-timeout 5 -w "%{http_code}" https://x.test/a').url).toBe('https://x.test/a')
   })
 
   // ── Bare {token} path-parameter round-trip (P0-3 regression) ─────────────────

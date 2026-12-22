@@ -289,6 +289,22 @@ describe('ScratchpadPanel — cURL actions', () => {
     expect(await screen.findByRole('tab', { name: 'Body' })).toBeInTheDocument()
   })
 
+  it('pasting a cURL command fills the scratchpad', async () => {
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: '', headers: [], body: '' } },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
+    await user.click(await screen.findByRole('combobox', { name: 'Request URL' }))
+    await user.paste(`curl -X POST 'https://x.test/a?page=2' -H 'A: b' -d '{"k":1}'`)
+
+    const draft = useUIStore.getState().requestDrafts.scratchpad
+    expect(draft.method).toBe('POST')
+    expect(draft.url).toBe('https://x.test/a?page=2')
+    expect(draft.headers.map(({ key, value }) => ({ key, value }))).toEqual([{ key: 'A', value: 'b' }])
+    expect(draft.body).toBe('{"k":1}')
+  })
+
   it('Copy as fetch from the menu copies a fetch call', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()

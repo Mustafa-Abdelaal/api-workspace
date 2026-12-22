@@ -37,7 +37,8 @@ interface ParamsEditorProps {
 }
 
 // Simple parse — no decoding so {{variable}} tokens survive the round-trip.
-function parseQueryString(url: string): Omit<ParamsEditorRow, 'id'>[] {
+// eslint-disable-next-line react-refresh/only-export-components -- shared with RequestPanel's cURL paste so Save keeps the query rows
+export function parseQueryString(url: string): Omit<ParamsEditorRow, 'id'>[] {
   const qIdx = url.indexOf('?')
   if (qIdx === -1) return []
   return url

@@ -206,6 +206,7 @@ export function ScratchpadPanel({ tabId, isFocusedPane = true }: ScratchpadPanel
               onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)}
               curlPreviewOpen={curlPreviewOpen}
               onEditCurl={() => setCurlEditMode(true)}
+              onPasteCurl={handleApplyCurl}
               // No project behind the Scratchpad: a relative path has no Base URL to join, so no chip.
               hideBaseUrl
             />

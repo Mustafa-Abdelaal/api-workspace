@@ -19,6 +19,9 @@ export interface ParsedCurlAuthConfig {
 export interface ParsedCurl {
   method: string
   url: string
+  /** The URL token exactly as written, query string included (plus any `-G` data-urlencode pairs
+   *  appended). `url` has the query cut off; a paste into the address bar keeps this one instead. */
+  rawUrl: string
   headers: Record<string, string>
   body: string | null
   bodyMode: ParsedCurlBodyMode
@@ -92,6 +95,12 @@ export function parseCurl(input: string): ParsedCurl {
     } else if (tok === '--data-urlencode') {
       urlEncodedParts.push(tokens[++i] ?? '')
     } else if (
+      // Value-taking flags we don't use: skip their value so it isn't mistaken for the URL.
+      tok === '-o' || tok === '-m' || tok === '--max-time' || tok === '--connect-timeout' ||
+      tok === '-A' || tok === '-e' || tok === '-x' || tok === '-w'
+    ) {
+      i++
+    } else if (
       tok === '--compressed' ||
       tok === '-s' || tok === '--silent' ||
       tok === '-L' || tok === '--location' ||
@@ -153,6 +162,8 @@ export function parseCurl(input: string): ParsedCurl {
   // ── Extract params from URL query string ─────────────────────────────────────
   const params: ParsedCurlParam[] = []
   let cleanUrl = url
+  // The URL as the user wrote it, query string and all — what a paste keeps.
+  let rawUrl = url
 
   const qIdx = url.indexOf('?')
   if (qIdx !== -1) {
@@ -184,6 +195,13 @@ export function parseCurl(input: string): ParsedCurl {
           ? { key: part.slice(0, eqIdx), value: part.slice(eqIdx + 1), enabled: true }
           : { key: part, value: '', enabled: true },
       )
+      // curl sends these in the query string, so the URL as written carries them too.
+      const { name, value, isFile } = splitDataUrlPart(part)
+      if (isFile) continue
+      const pair = name === '' ? encodeURIComponent(value) : `${encodeURIComponent(name)}=${encodeURIComponent(value)}`
+      const hash = rawUrl.indexOf('#')
+      const head = hash === -1 ? rawUrl : rawUrl.slice(0, hash)
+      rawUrl = `${head}${head.includes('?') ? '&' : '?'}${pair}${hash === -1 ? '' : rawUrl.slice(hash)}`
     }
   }
 
@@ -228,6 +246,7 @@ export function parseCurl(input: string): ParsedCurl {
   return {
     method: method.toUpperCase(),
     url: cleanUrl,
+    rawUrl,
     headers,
     body,
     bodyMode,
