@@ -29,7 +29,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | 8 | DYNAMIC-VARIABLES | P2 | M | A Postman habit that is missing. |
 | 9 | REQUEST-WAIT-TIME | P2 | M | Slow exports time out. |
 | 10 | UX-shipped-features-discoverability | P3 | S–M | The owner could not find shipped features. |
-| 11 | Small ones: UX-restore-workflow-view, UX-sidebar-double-click-keeps-tab, OFFICIAL-WORKFLOW-DEMO-CLEANUP, SYNC-READINESS-FILTER-TREE | P3 | S each | Owner ticked all four. ✅ UX-restore-workflow-view shipped 2026-12-17 (`454eb39c`). |
+| 11 | Small ones: UX-restore-workflow-view, UX-sidebar-double-click-keeps-tab, OFFICIAL-WORKFLOW-DEMO-CLEANUP, SYNC-READINESS-FILTER-TREE | P3 | S each | Owner ticked all four. ✅ UX-restore-workflow-view shipped 2026-12-17 (`454eb39c`). ✅ OFFICIAL-WORKFLOW-DEMO-CLEANUP (`08a05808`) and SYNC-READINESS-FILTER-TREE (`fc05e2b3`) shipped 2026-12-09. |
 | 12 | The 16 ready review follow-ups (listed in the backlog) | P3 | S–M each | Ready, no decision needed. |
 
 **Tasks** (audits and checks the owner calls by name, never in a night queue) are listed in the same backlog section; `UX-fullscreen-layout-audit` goes first.
@@ -60,6 +60,6 @@ Out of scope until the owner promotes them (CLAUDE.md §1). In the order I would
 ## Waiting on the owner
 
 - **Design picks** for the sidebar tree and response readability (🎨 rows above).
-- **IAM registration** for Login with iSupply, and **the teammate session**: both are tasks in the backlog.
+- **IAM registration** for Login with iSupply, and **the teammate session**: both are tasks in the backlog. The session's script is written: [kit](../audits/2026-12-07-teammate-session/kit.md).
 - UX-history-mine-server-side: parked by the owner.
 - **Which research briefs to run first** (`docs/research/README.md` suggests C1, C5, P1, P2, U1, U2).

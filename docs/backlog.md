@@ -265,6 +265,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Done when:** tests show no credential value anywhere in the copied text.
 
 #### ⚑ UX-workflow-file-upload (P2, M–L)
+**Slice a done** (`e8f50ca4`, 2026-12-08): the server stores a step's body mode (Form-data parts and Binary, file names only). Still open: the file picker on the step, `stepDraft.ts`, `buildStepRequest`, the stop-before-run message and Make Workflow copying File rows.
 **Decided (owner):** the file is picked on the step and stays while the tab is open; Run stops and points at a step still missing one.
 **Decided from precedent:** Form-data File rows and Binary; the file is never stored on the server; a missing file stops the run before any step is sent; Make Workflow copies File rows.
 **Brief:** copy the endpoint tab (`MultipartBodyEditor.tsx`, `lib/multipartBody.ts`, `lib/multipartFiles.ts`); change `lib/stepDraft.ts`, `types/scenario.ts`, `useRunScenarioSuite.ts` `buildStepRequest` and the step rules and model in the backend. Migration: `implementer-hard`.
@@ -285,8 +286,8 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 #### ⚑ Small ones (all P3, S)
 - **UX-restore-workflow-view:** a reloaded Workflow tab reopens on Run or Edit, whichever was open. **✅ SHIPPED 2026-12-17** (`454eb39c`).
 - **UX-sidebar-double-click-keeps-tab:** double-clicking a sidebar endpoint only keeps the tab, as Postman does; rename stays in the menu and F2.
-- **OFFICIAL-WORKFLOW-DEMO-CLEANUP:** "Connect a backend" ends with a step that deletes its demo project.
-- **SYNC-READINESS-FILTER-TREE:** clicking a missing-docs count filters the sidebar to those endpoints.
+- **OFFICIAL-WORKFLOW-DEMO-CLEANUP:** ✅ shipped 2026-12-09 (`08a05808`): "Connect a backend" ends with a step that deletes its demo project.
+- **SYNC-READINESS-FILTER-TREE:** ✅ shipped 2026-12-09 (`fc05e2b3`): clicking a missing-docs count filters the sidebar to those endpoints.
 
 #### ⚑ The 16 ready review follow-ups (P3)
 Each keeps its own entry below: `UX-urlencoded-history-repeated-keys`, `UX-form-data-to-urlencoded-switch`, `UX-curl-import-binary-body`, `UX-enrich-upgrade-to-form-data`, `UX-link-resource-paginated-extra-keys`, `UX-path-param-metadata`, `UX-get-body-desktop-direct`, `UX-response-image-preview`, `UX-shortcuts-caps-lock`, `UX-logout-dialog-save-endpoints`, `SYNC-SENDER-KIT-ENVIRONMENT`, `UX-login-rename-box-shown-name`, `UX-workflow-run-note-into-view`, `LOGIN-STAGE-MOTION-pulse-finish`, `UX-sidebar-same-name-hint-you`, `UX-remove-set-anime-effects-action`.
@@ -413,6 +414,7 @@ Each keeps its own entry below: `UX-urlencoded-history-repeated-keys`, `UX-form-
 - **Slice b (later):** keyboard shortcuts identical on web and desktop, and the fullscreen pairing.
 **Brief.** Files known to be touched: the tab bar and workspace layout in `frontend/src` (`TabBar.tsx`, `WorkspacePage.tsx`) and the tab store. Pane layout is UI state, so Zustand only. Traps: shortcuts and the active-tab logic that assume one open request; reviewer required.
 **✅ Slice a SHIPPED 2026-12-07** (`e5903ac0`): Split Right / Split Down in a tab's right-click menu and Search everywhere (two or more open tabs), at most two panes each with its own tab strip, active tab and request and response panel, a draggable divider (arrow keys, double-click resets, 20% to 80%), drag a tab or **Move to Other Pane** to move it, Send, Save and the cURL shortcuts act on the focused pane, closing a pane's last tab removes the split, remembered per browser (Scratchpad, Example and History tabs are not). In full screen the other pane is hidden. **Slice b stays open:** keyboard shortcuts for splitting, identical on web and desktop, and the full-screen pairing.
+**✅ Slice b SHIPPED 2026-12-07** (`5cb5df87`): split right, split down and focus-other-pane shortcuts, and full screen keeps both panes.
 
 ### UX-shipped-features-discoverability Help users find features that already shipped
 **Status:** Proposed 2026-12-02 (not promoted). **Found:** by the owner's question the same day (see below). **Level:** P3. **Size:** S.
@@ -831,7 +833,7 @@ Ranked in `docs/product/priorities.md`.
 ### ⚑ UX-AUDIT-TASKS Cold task test: can people do their jobs without knowing the product?
 
 - [x] **Done 2026-10-22:** the permanent `/ux-audit tasks` mode (`.claude/skills/ux-audit/SKILL.md` §9, `tasks/`, the `blind-tester` subagent) and the whole-product bank (32 jobs, 25 core), approved by the owner; first run `core`: 23/47 job runs unaided ([report](audits/2026-10-22-ux-audit-tasks-core/README.md)).
-- [ ] **Still open, ⚑ next up (owner 2026-11-25, *⚑ DECIDED 2026-11-25* at the top):** the teammate session (a 4-task script and a note sheet for the owner to run with a PMS teammate; results to `docs/product/feedback.md`). Also open: fixtures and checks for the five non-core jobs marked *Not ready* in the bank.
+- [ ] **Still open, ⚑ next up (owner 2026-11-25, *⚑ DECIDED 2026-11-25* at the top):** the teammate session. The 4-task script and note sheet are written ([kit](audits/2026-12-07-teammate-session/kit.md), `b3b6316c`, 2026-12-07); running it with a PMS teammate is the owner's (results to `docs/product/feedback.md`). Also open: fixtures and checks for the five non-core jobs marked *Not ready* in the bank.
 
 **Status:** decided by the user on 2026-10-22 (workflow tooling, not a product feature). Next session builds it.
 **The user's words:** *"I don't think our product is accessible/intuitive enough"*, after not finding how to add a personal override (VAR-OVERRIDE-ADD).
@@ -2202,7 +2204,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** someone who logs out and then leaves the company keeps working personal sync codes, because there is no refresh token left to check with. **Shape:** to be designed.
 
 ### UX-urlencoded-history-repeated-keys Keep repeated Urlencoded field names as separate rows when restoring from History
-**Status:** proposed 2026-12-07 (Opus review of `UX-form-data-history-rows`; not promoted). **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-09 (`803f6678`); proposed 2026-12-07 (Opus review of `UX-form-data-history-rows`; not promoted). **Level:** P3. **Size:** S.
 **Pain:** restoring an Urlencoded recording with a repeated field name (`tags=red&tags=blue`) gives two rows the same id, so editing one edits both and deleting one deletes both. The Form-data restore now uses each of the tab's own rows once; the Urlencoded path still matches by name without using a row up. **Shape:** the same pairing the Form-data restore uses (`spare.splice`), with a test for two fields of one name.
 
 ### UX-link-resource-paginated-extra-keys Link an existing Resource on a paginator body with extra root keys
@@ -2363,7 +2365,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 **Recommended shape:** a pushed 401, 404 and 422 response with an example becomes a read-only **From contract** example beside the success one, regenerated on every push like today's. For Postboy itself the examples come from the four test cases every endpoint already has (CLAUDE.md Rule 8: 2xx, 401, 404, 422).
 
 ### OFFICIAL-PROJECT-STARTER-WORKFLOWS Ready-made Workflows in the Postboy API project for the common integration jobs
-**SHIPPED 2026-11-25** (`4efca6e6`): rerunning `php artisan postboy:official-project` after the first deploy push seeds **Connect a backend** (5 steps) and **Check a spec before pushing** (1 step) once, plus an empty, non-secret personal `integrationKey` variable. Each run of **Connect a backend** creates its own demo project and integration.
+**SHIPPED 2026-11-25** (`4efca6e6`): rerunning `php artisan postboy:official-project` after the first deploy push seeds **Connect a backend** (5 steps) and **Check a spec before pushing** (1 step) once, plus an empty, non-secret personal `integrationKey` variable. Each run of **Connect a backend** creates its own demo project and integration. Since 2026-12-09 (`08a05808`) Connect a backend has a sixth step that deletes its demo project.
 **Status:** ⚑ promoted 2026-11-24 by the owner. **Level:** P3. **Size:** S–M. After `POSTBOY-API-PROJECT`.
 **For:** an outside team setting up its first push; any member learning Workflows. **Pain:** connecting a backend today means reading `docs/integrations/source-sync-sender-changes.md` and doing the steps by hand.
 **Recommended shape:** two Workflows in the official project that a member runs with their own login: **Connect a backend** (create a project → add an integration → dry-run push of a tiny sample spec → real push → list the project's endpoints) and **Check a spec before pushing** (dry run only, the result's counts and `would_be_refused` as checks). They live in the team layer, so a sync never removes them. They double as a live demo of Workflows on real endpoints.
@@ -2381,7 +2383,7 @@ Not promoted: each waits for the owner.
 **Pain:** the GitHub Actions and Azure Pipelines scripts set `POSTBOY_ENVIRONMENT` to a hard-coded `production`, so a pasted step can create a stray environment in a project that names its environments differently. **Shape:** fill it with one of the project's own environment names.
 
 ### OFFICIAL-WORKFLOW-DEMO-CLEANUP Connect a backend leaves no demo project behind
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `OFFICIAL-PROJECT-STARTER-WORKFLOWS`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-09 (`08a05808`); proposed 2026-11-26. **Found:** by the Opus review of `OFFICIAL-PROJECT-STARTER-WORKFLOWS`. **Level:** P3. **Size:** S.
 **Pain:** every run of the official project's **Connect a backend** Workflow leaves a "My backend (demo)" project in the member's sidebar. **Shape:** add a last step that deletes it, or say in the Workflow's description that the demo project stays.
 
 ### UX-shortcuts-caps-lock Letter shortcuts also work with Caps Lock on
@@ -2397,7 +2399,7 @@ Not promoted: each waits for the owner.
 **Pain:** the store action `setAnimeEffects` (one-click on/off that came back at the last level used) had one caller, the sparkles button the shared account menu replaced, so it is now dead code (`frontend/src/lib/store.ts`). **Shape:** remove it, or give it a caller again if the owner wants one-click on and off back on the Profile and Admin pages.
 
 ### SYNC-READINESS-FILTER-TREE A readiness count filters the endpoint tree
-**Status:** proposed 2026-11-26. **Found:** by the Opus review of `SYNC-READINESS-REPORT`. **Level:** P3. **Size:** S.
+**Status:** ✅ shipped 2026-12-09 (`fc05e2b3`); proposed 2026-11-26. **Found:** by the Opus review of `SYNC-READINESS-REPORT`. **Level:** P3. **Size:** S.
 **Pain:** the hover list under a readiness count on the Integrations tab stops at 50 endpoints, so a team with more gaps can't work through all of them from there. **Shape:** clicking a count also filters the sidebar's endpoint tree to exactly those endpoints.
 
 ### UX-legacy-example-credentials-cleanup Mask the credentials older saved examples still hold, once, on the server
