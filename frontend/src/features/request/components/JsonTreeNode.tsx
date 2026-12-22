@@ -5,6 +5,7 @@ import { CopyValueButton } from '@/components/CopyValueButton'
 import { UseAsVariableButton } from '@/components/response/UseAsVariableButton'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
 import { markMatches } from '@/lib/jsonHighlight'
+import { JsonMarksContext, MARK_NOTE_CLASS, MARKED_CLASS } from '@/lib/jsonMarks'
 
 /** Below this depth, a leaf's `keyName` is no longer treated as a candidate match against
  * the linked resource's own field names for the "View in contract" action — depth 1 covers
@@ -233,6 +234,8 @@ function JsonTreeNodeRow({
 }: JsonTreeNodeProps) {
   const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
   const { showActions, setPinned, rowProps } = useRowActions(path, depth)
+  const marks = useContext(JsonMarksContext)
+  const mark = marks?.at(path) ?? null
 
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
@@ -270,6 +273,7 @@ function JsonTreeNodeRow({
         className={cn(
           'group flex items-start gap-1 min-h-[19px] [content-visibility:auto] [contain-intrinsic-size:auto_19px]',
           ROW_FOCUS_RING,
+          mark && MARKED_CLASS,
         )}
         {...rowProps}
       >
@@ -288,6 +292,7 @@ function JsonTreeNodeRow({
           <LeafValue value={value} filterQuery={trimmedFilter} />
           {!last && <span className="text-muted-foreground">,</span>}
         </span>
+        {mark && <span className={MARK_NOTE_CLASS}>{mark}</span>}
         {path && showActions && (
           <>
             {/* One copy icon for the value; the path is one step further, in the small menu beside it. */}
@@ -375,6 +380,8 @@ function JsonTreeNodeRow({
     ? `${entries.length} ${entries.length === 1 ? 'item' : 'items'}`
     : `${entries.length} ${entries.length === 1 ? 'field' : 'fields'}`
   const comma = !last && <span className="text-muted-foreground">,</span>
+  // A folded row hides the marked rows below it, so it says they are there.
+  const hidden = isExpanded || isEmpty ? 0 : (marks?.inside(path) ?? 0)
   // The gutter column: a fold button on rows that can fold, otherwise a blank 24px-wide span so
   // every row's key starts at the same x.
   const gutter = isEmpty ? (
@@ -416,7 +423,7 @@ function JsonTreeNodeRow({
   return (
     <div>
       <div
-        className={cn('group flex items-start gap-1 min-h-[19px]', ROW_FOCUS_RING)}
+        className={cn('group flex items-start gap-1 min-h-[19px]', ROW_FOCUS_RING, (mark || hidden > 0) && MARKED_CLASS)}
         {...rowProps}
         aria-expanded={isEmpty ? undefined : isExpanded}
       >
@@ -437,6 +444,8 @@ function JsonTreeNodeRow({
             {comma}
           </span>
         )}
+        {mark && <span className={MARK_NOTE_CLASS}>{mark}</span>}
+        {hidden > 0 && <span className={MARK_NOTE_CLASS} title="Differences inside, open to see them">{hidden} inside</span>}
         {path && showActions && <CopyValueButton value={path} label="JSON path" iconSize={ACTION_ICON_SIZE} className={ACTION_VISIBLE} />}
       </div>
 

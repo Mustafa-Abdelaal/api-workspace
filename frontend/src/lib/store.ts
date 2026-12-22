@@ -170,6 +170,16 @@ const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256'
 /** The full-screen response's request side menu (width in px, drag-resized like the Variables panel). */
 export const RESPONSE_SIDE_MENU_DEFAULT_WIDTH = 380
 const _storedResponseSideMenuWidth = Number(localStorage.getItem('responseSideMenuWidth') || String(RESPONSE_SIDE_MENU_DEFAULT_WIDTH))
+/** The environment each project's request was last also sent to, kept in this browser. */
+const COMPARE_ENVIRONMENTS_KEY = 'postboy:compare-environments'
+function _readCompareEnvironments(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(COMPARE_ENVIRONMENTS_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
 // No stored height → null: lib/requestPaneLayout.ts sizes the panes (request pane fills the Run view
 // until the first Send, then 50/50). A height the user dragged to is stored in px and keeps winning;
 // a double-click on the divider clears it again.
@@ -602,6 +612,8 @@ interface UIState {
   /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`;
    *  null until the user drags the divider (or after a double-click on it), meaning the default layout. */
   requestResponseSplit: number | null
+  compareEnvironments: Record<string, string>
+  setCompareEnvironment: (projectId: string, environmentId: string) => void
   setRequestResponseSplit: (px: number | null) => void
 
   /** Contract field tables' Field/Type column widths in px, one set per side (request body vs
@@ -1377,6 +1389,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     localStorage.setItem('sidebarWidth', String(width))
     set({ sidebarWidth: width })
   },
+
+  compareEnvironments: _readCompareEnvironments(),
+  setCompareEnvironment: (projectId, environmentId) =>
+    set((s) => {
+      const compareEnvironments = { ...s.compareEnvironments, [projectId]: environmentId }
+      localStorage.setItem(COMPARE_ENVIRONMENTS_KEY, JSON.stringify(compareEnvironments))
+      return { compareEnvironments }
+    }),
 
   requestResponseSplit: _storedRequestResponseSplit,
   setRequestResponseSplit: (px) => {
@@ -3095,6 +3115,7 @@ export function resetUIStore() {
     variablesPanelWidth: 340,
     sidebarWidth: 256,
     requestResponseSplit: null,
+    compareEnvironments: {},
     fieldColumnWidths: { request: {}, response: {} },
     recentEndpoints: [],
     recentSends: [],

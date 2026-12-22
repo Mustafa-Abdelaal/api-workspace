@@ -70,6 +70,20 @@ export interface CredentialKeys {
   query: string[]
 }
 
+/** A tab's last Send went to two environments: the selected one (the tab's own answer) and a second one
+ *  (the answer under `compareExecutionKey`). */
+export interface Comparison {
+  first: { id: string | null; name: string }
+  second: { id: string; name: string }
+  /** The second Send: waiting for that environment to load, on its way, or over. */
+  secondState: 'queued' | 'sending' | 'done'
+  queuedAt: number
+  /** The tab's response when both were sent: it is the old answer until a new one replaces it. */
+  replaced: ExecutionResponse | null
+  /** "Also mark values" is on. */
+  values: boolean
+}
+
 interface ExecutionState {
   tabs: Record<string, TabExecution>
   /** A History tab's recording, kept for the tab's lifetime as the baseline its What changed list
@@ -81,6 +95,13 @@ interface ExecutionState {
   /** The latest History save of a tab's Send (`HistorySave`); cleared with the tab. */
   historySaves: Record<string, HistorySave>
   setHistorySave: (tabId: string, save: HistorySave) => void
+  comparisons: Record<string, Comparison>
+  /** Starts a comparison, dropping the second answer of an earlier one. */
+  startComparison: (tabId: string, first: Comparison['first'], second: Comparison['second']) => void
+  /** `queuedAt` names the comparison the caller started for: a call for an earlier one is ignored. */
+  setSecondState: (tabId: string, secondState: Comparison['secondState'], queuedAt?: number) => void
+  setCompareValues: (tabId: string, values: boolean) => void
+  clearComparison: (tabId: string) => void
   setLoading: (tabId: string) => void
   setSuccess: (tabId: string, response: ExecutionResponse, sentEnvironment?: { id: string; name: string } | null) => void
   /** Records the extraction rules whose value the last Send actually saved. */
@@ -109,6 +130,36 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   tabs: {},
   recordedEntries: {},
   historySaves: {},
+  comparisons: {},
+
+  startComparison: (tabId, first, second) =>
+    set((s) => {
+      const tabs = { ...s.tabs }
+      delete tabs[compareExecutionKey(tabId)]
+      // An earlier Send's failure or stop is not this one's answer: the side waits while a token is fetched.
+      const old = s.tabs[tabId]
+      if (old) tabs[tabId] = { ...old, stopped: false, ...(old.status === 'error' ? { status: 'idle' as const, error: null } : {}) }
+      const comparison: Comparison = { first, second, secondState: 'queued', queuedAt: Date.now(), replaced: s.tabs[tabId]?.response ?? null, values: s.comparisons[tabId]?.values ?? false }
+      return { tabs, comparisons: { ...s.comparisons, [tabId]: comparison } }
+    }),
+
+  setSecondState: (tabId, secondState, queuedAt) =>
+    set((s) => {
+      const comparison = s.comparisons[tabId]
+      if (!comparison || (queuedAt !== undefined && comparison.queuedAt !== queuedAt)) return s
+      return { comparisons: { ...s.comparisons, [tabId]: { ...comparison, secondState } } }
+    }),
+
+  setCompareValues: (tabId, values) =>
+    set((s) => (s.comparisons[tabId] ? { comparisons: { ...s.comparisons, [tabId]: { ...s.comparisons[tabId], values } } } : s)),
+
+  clearComparison: (tabId) =>
+    set((s) => {
+      if (!s.comparisons[tabId]) return s
+      const comparisons = { ...s.comparisons }
+      delete comparisons[tabId]
+      return { comparisons }
+    }),
 
   setHistorySave: (tabId, save) => set((s) => ({ historySaves: { ...s.historySaves, [tabId]: save } })),
 
@@ -214,12 +265,14 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       const saves = { ...s.historySaves }
       delete saves[tabId]
       delete saves[compare]
-      return { tabs: next, recordedEntries: recorded, historySaves: saves }
+      const comparisons = { ...s.comparisons }
+      delete comparisons[tabId]
+      return { tabs: next, recordedEntries: recorded, historySaves: saves, comparisons }
     })
   },
 }))
 
 export function resetExecutionStore() {
   announcedEmptyTabs.clear()
-  useExecutionStore.setState({ tabs: {}, recordedEntries: {}, historySaves: {} })
+  useExecutionStore.setState({ tabs: {}, recordedEntries: {}, historySaves: {}, comparisons: {} })
 }

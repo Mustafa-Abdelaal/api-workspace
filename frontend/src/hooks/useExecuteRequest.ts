@@ -155,6 +155,9 @@ interface UseExecuteRequestOptions {
  * button must still reach it. */
 const sendControllers = new Map<string, AbortController>()
 
+/** Stops the Send in flight under an execution key, for a caller that has no hook instance for it. */
+export const cancelExecution = (runKey: string) => sendControllers.get(runKey)?.abort()
+
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
   const {
     authType: authTypeOption,
@@ -557,6 +560,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       : undefined,
   }), [activeEnvironmentId, selectedProjectId, queryClient])
 
+  // Whether all a send to a second environment resolves from has arrived (a missing list would fall back to
+  // shared values, another environment's).
+  const isTargetLoaded = useCallback(() => {
+    if (!governingEnvironment || !envVarsLoaded || !projectVarsLoaded || !defaultHeadersLoaded || !selectedProjectId) return false
+    return [variableOverrideQueryKey(selectedProjectId), globalVariableQueryKey, authAreasQueryKey(selectedProjectId), folderListQueryKey(selectedProjectId), endpointListQueryKey(selectedProjectId)]
+      .every((key) => queryClient.getQueryData(key) !== undefined)
+  }, [governingEnvironment, envVarsLoaded, projectVarsLoaded, defaultHeadersLoaded, selectedProjectId, queryClient])
+
   const execute = useCallback(async () => {
     if (isLoading) return
     const controller = new AbortController()
@@ -567,16 +578,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     let built = buildRequest()
     if (!built) return
 
-    // Nothing is sent to a second environment before all it resolves from has arrived (a missing list would
-    // fall back to shared values, another environment's), nor to an address that ignores the environment.
-    // Both stop ahead of the login and OAuth2 requests, which POST too.
+    // Nothing is sent to a second environment before all it resolves from has arrived, nor to an address that
+    // ignores the environment. Both stop ahead of the login and OAuth2 requests, which POST too.
     const environmentName = governingEnvironment?.name ?? ''
     const elsewhere = `Not sent to ${environmentName}: this address stays the same whichever environment is asked.`
     if (isTargeted) {
-      const cached = selectedProjectId
-        ? [variableOverrideQueryKey(selectedProjectId), globalVariableQueryKey, authAreasQueryKey(selectedProjectId), folderListQueryKey(selectedProjectId), endpointListQueryKey(selectedProjectId)]
-        : []
-      if (!governingEnvironment || !envVarsLoaded || !projectVarsLoaded || !defaultHeadersLoaded || cached.length === 0 || cached.some((key) => queryClient.getQueryData(key) === undefined)) {
+      if (!isTargetLoaded()) {
         setError(runKey, 'Not sent: the other environment is not loaded yet. Try again.')
         return
       }
@@ -903,10 +910,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     runKey,
     isTargeted,
     resolutionScopes,
-    envVarsLoaded,
-    projectVarsLoaded,
-    defaultHeadersLoaded,
-    queryClient,
+    isTargetLoaded,
     selectedProjectId,
     activeEnvironmentId,
     governingEnvironment,
@@ -949,5 +953,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [oauth2Config, fetchOAuth2Token],
   )
 
-  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token, loginHeldBack: !!preflight?.loginHeldBack }
+  return { execute, cancel, isLoading, status, targetReady: isTargeted && isTargetLoaded(), buildRequestPreview: buildRequest, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token, loginHeldBack: !!preflight?.loginHeldBack }
 }

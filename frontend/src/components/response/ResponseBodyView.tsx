@@ -54,10 +54,10 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
 // its full JsonTreeNode tree on every mode/expand toggle. Gate the expensive render
 // paths behind an explicit opt-in past this size instead of reaching for a
 // virtualization dependency, per the audit's own recommended fix.
-const LARGE_BODY_THRESHOLD_BYTES = 300_000
+export const LARGE_BODY_THRESHOLD_BYTES = 300_000
 // A third of the large-response gate: bodies up to ~100 KB open every level of the tree,
 // larger ones open two levels (and anything over 300 KB is still gated behind the opt-in).
-const OPEN_ALL_LIMIT_BYTES = LARGE_BODY_THRESHOLD_BYTES / 3
+export const OPEN_ALL_LIMIT_BYTES = LARGE_BODY_THRESHOLD_BYTES / 3
 
 // HTML and text responses are legitimate, so a body that isn't JSON is only a warning when
 // the server claimed JSON (2026-10-05 UX audit UX-response-nonjson-warning).
@@ -76,6 +76,24 @@ function describeNonJsonBody(contentType: string | null | undefined): { warning:
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   return `${(bytes / 1024).toFixed(0)} KB`
+}
+
+/** What shows in place of a body above `LARGE_BODY_THRESHOLD_BYTES` until the reader asks for it. */
+export function LargeBodyNotice({ bytes, onShow }: { bytes: number; onShow: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-8 bg-muted/30 rounded p-2 text-center">
+      <span className="text-xs text-muted-foreground max-w-xs">
+        This response is {formatBytes(bytes)} — rendering it fully may be slow.
+      </span>
+      <button
+        type="button"
+        className="text-xs font-medium text-foreground underline hover:no-underline"
+        onClick={onShow}
+      >
+        Show full response anyway
+      </button>
+    </div>
+  )
 }
 
 export function ResponseBodyView({
@@ -185,7 +203,6 @@ export function ResponseBodyView({
       return
     }
     const marks = Array.from(root.querySelectorAll('mark'))
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM-derived count, bails out when unchanged
     setMatchCount(marks.length)
     marks.forEach((m) => m.removeAttribute('data-current'))
     const current = marks.length ? Math.min(activeIndex, marks.length - 1) : 0
@@ -197,19 +214,7 @@ export function ResponseBodyView({
   }, [q, onlyMatches, bodyMode, parsed, activeIndex])
 
   if (isLarge && !forceRenderLarge) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 py-8 bg-muted/30 rounded p-2 text-center">
-        <span className="text-xs text-muted-foreground max-w-xs">
-          This response is {formatBytes(byteSize)} — rendering it fully may be slow.
-        </span>
-        <button
-          className="text-xs font-medium text-foreground underline hover:no-underline"
-          onClick={() => setForceRenderLarge(true)}
-        >
-          Show full response anyway
-        </button>
-      </div>
-    )
+    return <LargeBodyNotice bytes={byteSize} onShow={() => setForceRenderLarge(true)} />
   }
 
   const searchBarVisible = searchOpen && !!body && (bodyMode === 'raw' || !!parsed?.ok)

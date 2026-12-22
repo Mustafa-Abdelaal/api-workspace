@@ -1,7 +1,8 @@
 import { useId, useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
-import { AlertTriangle, Check, ClipboardPaste, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
+import type { CompareTarget } from '@/hooks/useCompareSend'
+import { AlertTriangle, Check, ChevronDown, ClipboardPaste, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -352,9 +353,11 @@ interface URLBarProps {
   hideBaseUrl?: boolean
   /** The member may edit the project, so the "No base URL" popover can save one. */
   canEditBaseUrl?: boolean
+  /** The `▾` beside Send: send to a second environment as well (endpoint tabs). */
+  alsoSendTo?: { targets: CompareTarget[]; onSend: (target: CompareTarget) => void }
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onPasteCurl, onCopySnippet, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
+export function URLBar({ alsoSendTo, tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onPasteCurl, onCopySnippet, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -699,7 +702,28 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           }
         </button>
       ) : null}
-      <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} tabId={tabId} />
+      <div className="flex items-center gap-px shrink-0">
+        <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} tabId={tabId} />
+        {alsoSendTo && alsoSendTo.targets.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="h-7 w-6 flex items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              aria-label="Send options"
+              title="Send options"
+              disabled={isLoading}
+            >
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[180px]">
+              {alsoSendTo.targets.map((target) => (
+                <DropdownMenuItem key={target.id} onClick={() => alsoSendTo.onSend(target)} className="text-xs">
+                  Also send to: {target.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
     </div>
   )
 }

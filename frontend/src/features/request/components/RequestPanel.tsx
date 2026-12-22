@@ -12,6 +12,9 @@ import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
+import { useCompareSend, type CompareTarget } from '@/hooks/useCompareSend'
+import { CompareResponses } from './CompareResponses'
+import { CompareSender } from './CompareSender'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
@@ -252,7 +255,8 @@ export function RequestPanel({
     () => isScratchCopy ? undefined : new Map((queryParamDocs ?? []).flatMap((doc) => doc.sample ? [[doc.key, doc.sample] as const] : [])),
     [isScratchCopy, queryParamDocs],
   )
-  const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token, loginHeldBack } = useExecuteRequest(tab.id, {
+  // The second Send of a comparison takes these too, so the two differ by their environment only.
+  const sendOptions = {
     recorded: replayAs,
     authType: sendAuthType,
     authConfig: sendAuthConfig,
@@ -265,7 +269,8 @@ export function RequestPanel({
     querySamples,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar
     // draft directly (?key=val), so useExecuteRequest resolves them via interpolate(url).
-  })
+  }
+  const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token, loginHeldBack } = useExecuteRequest(tab.id, sendOptions)
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tab.id]?.lastExecutedRequest ?? null)
@@ -467,13 +472,25 @@ export function RequestPanel({
     // The chip goes with the changes it reverted: focus moves to the address field, not to the page.
     requestAnimationFrame(() => containerRef.current?.querySelector<HTMLElement>('[aria-label="Request URL"]')?.focus())
   }, [revertRequest, isHistoryTab, setHistorySendMode, setHistoryAuthMode, tab.id])
-  const sendChecked = useCallback(() => {
+  const { targets: compareTargets, comparison, secondBusy, sendBoth, cancelSecond, dropComparison, dialog: compareDialog } = useCompareSend({ tabId: tab.id, projectId: tab.projectId, execute, guard: guardProductionRun })
+  // The second environment of a Send paused on `[redacted]`, so Send anyway still sends to both.
+  const [pausedTarget, setPausedTarget] = useState<CompareTarget | undefined>(undefined)
+  const sendChecked = useCallback((target?: CompareTarget) => {
     setSendBlocked(false)
     setRedactedPaused(false)
+    if (target) {
+      sendBoth(target)
+      return
+    }
     const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
-    guardProductionRun({ kind: 'send', method }, execute, replayEnvironment.environmentName !== null || replayEnvironment.uncertain ? replayEnvironment : undefined)
-  }, [execute, tab.id, guardProductionRun, replayEnvironment])
-  const handleSend = useCallback(() => {
+    const send = () => {
+      // Nothing is sent while this tab's own Send is in flight, so its comparison stays.
+      if (!isLoading) dropComparison()
+      void execute()
+    }
+    guardProductionRun({ kind: 'send', method }, send, replayEnvironment.environmentName !== null || replayEnvironment.uncertain ? replayEnvironment : undefined)
+  }, [execute, isLoading, tab.id, guardProductionRun, replayEnvironment, sendBoth, dropComparison])
+  const handleSend = useCallback((target?: CompareTarget) => {
     if (unresolvedVariables.length > 0) {
       setSendBlocked(true)
       return
@@ -483,9 +500,10 @@ export function RequestPanel({
     if (redactedPlaceholderFields(buildRequestPreview()?.request).length > 0) {
       setSendBlocked(false)
       setRedactedPaused(true)
+      setPausedTarget(target)
       return
     }
-    sendChecked()
+    sendChecked(target)
   }, [unresolvedVariables, buildRequestPreview, sendChecked])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(tab.id, handleSend)
@@ -862,7 +880,7 @@ export function RequestPanel({
               )}
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onPasteCurl={isHistoryTab ? undefined : handlePasteCurl} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={() => handleSend()} alsoSendTo={isScratchCopy ? undefined : { targets: compareTargets, onSend: handleSend }} isLoading={isLoading || secondBusy} onCancel={() => { cancel(); if (secondBusy) cancelSecond() }} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onPasteCurl={isHistoryTab ? undefined : handlePasteCurl} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
             </div>
           </div>
         )}
@@ -917,7 +935,7 @@ export function RequestPanel({
           <RedactedPlaceholderNote
             fields={redactedFields}
             onOpenField={(location) => showSubTab(location)}
-            onSendAnyway={sendChecked}
+            onSendAnyway={() => sendChecked(pausedTarget)}
           />
         )}
 
@@ -1005,15 +1023,29 @@ export function RequestPanel({
         )}
         <OAuth2SignInNotice className="px-3 py-1.5 border-b border-border/50 shrink-0" />
         <div className={layout.collapsed ? 'hidden' : 'flex-1 min-h-0 overflow-auto flex flex-col'}>
-          <ResponseViewer
-            tabId={tab.id}
-            endpoint={endpoint}
-            projectId={tab.projectId}
-            extractionTabId={canEdit && !isScratchCopy && endpoint ? tab.id : undefined}
-            onNavigateToContractField={onNavigateToContractField}
-            trailingActions={layout.collapsed ? undefined : responseActions}
-            onAddAuth={sendsNoAuth ? addAuth : undefined}
-          />
+          {comparison ? (
+            <CompareResponses
+              key={tab.id}
+              tabId={tab.id}
+              projectId={tab.projectId}
+              actions={layout.collapsed ? undefined : rowFullScreenControls}
+              onClose={() => {
+                dropComparison()
+                // The close button goes with the view: focus moves to the response, not to the page.
+                requestAnimationFrame(() => containerRef.current?.querySelector<HTMLElement>('[data-focus-area="response"]')?.focus())
+              }}
+            />
+          ) : (
+            <ResponseViewer
+              tabId={tab.id}
+              endpoint={endpoint}
+              projectId={tab.projectId}
+              extractionTabId={canEdit && !isScratchCopy && endpoint ? tab.id : undefined}
+              onNavigateToContractField={onNavigateToContractField}
+              trailingActions={layout.collapsed ? undefined : responseActions}
+              onAddAuth={sendsNoAuth ? addAuth : undefined}
+            />
+          )}
         </div>
       </div>
       {fullScreen && sideMenuOpen && (
@@ -1051,6 +1083,10 @@ export function RequestPanel({
       />
 
       {productionRunDialog}
+      {compareDialog}
+      {comparison && comparison.secondState !== 'done' && (
+        <CompareSender key={`${tab.id}:${comparison.queuedAt}`} tabId={tab.id} options={{ ...sendOptions, targetEnvironmentId: comparison.second.id }} />
+      )}
     </div>
     </HistoryChangesContext.Provider>
   )
