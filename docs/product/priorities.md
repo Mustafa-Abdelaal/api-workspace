@@ -21,7 +21,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | Order | Item | Level | Size | Why this rank |
 |--:|:--|:--|:--|:--|
 | 🎨 2 | UX-tree-readability | P1 | M | The owner's daily pain; waits for a design pick. |
-| 🎨 3 | UX-response-structure-readability | P1 | M | Second complaint about reading responses; waits for a design pick. |
+| 🎨 3 | UX-response-structure-readability | P1 | M | ✅ Shipped 2026-12-22 (`2757929b`). |
 | 4 | UX-compare-environments | P2 | L | Approved idea; PMS deploys each environment separately. |
 | 5 | UX-folder-check | P2 | M | ✅ Shipped 2026-12-08 (`fa24b632`). |
 | 6 | UX-copy-bug-report | P2 | S | ✅ Shipped 2026-12-08 (`6d8b9618`). |
@@ -50,7 +50,9 @@ Out of scope until the owner promotes them (CLAUDE.md §1). In the order I would
 | CONCURRENCY-SERVER-RELAY | P3 | L | Needs an ADR. Research briefs C1 and C2: the relay already exists for single requests, so the cap may be only the browser-to-Postboy hop. |
 | CONCURRENCY-LOCAL-HELPER | P3 | L | After the desktop sender. Research brief C4. |
 | IAM-SSO-revoke-idle | P2 | S | ✅ Shipped 2026-12-17 (`c37c821c`), built under the one-night temporary promotion. |
-| UX-bug-report-size-cap, UX-folder-check-send-body | P3 | S each | Follow-ups from the night run reviews. |
+| UX-bug-report-size-cap | P3 | S | ✅ Shipped 2026-12-22 (`893a04f1`). |
+| UX-folder-check-send-body | P3 | S | ✅ Shipped 2026-12-22 (`a3b96d97`). |
+| UX-postman-query-param-masking | P3 | S | ✅ Shipped 2026-12-22 (`ebbd6f57`). |
 
 ## Waiting on the owner
 

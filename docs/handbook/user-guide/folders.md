@@ -16,7 +16,7 @@ Folders are purely organizational — a way to keep a project's sidebar tidy as 
   - The counts come first, then the problems: failed, doesn't match contract, or skipped with the reason. **Passed** and **not checked** (no contract, or a reply that isn't JSON) are folded below.
   - Click a row to open its endpoint. **Stop** ends the run and **Run again** starts it over.
   - Each request is built from the saved endpoint with its query samples, inherited auth and the selected environment, so unsaved edits in an open tab aren't used.
-  - An endpoint is skipped when it has a saved body, a missing value, an invalid URL or no Base URL.
+  - A saved body is sent as the endpoint's own tab would send it. An endpoint is skipped for a missing value, an invalid URL or no Base URL, and as **has a body** only when the body is Form-data or Binary, when it has no saved body type (other than `{}`), or when it goes to a local or private address from the browser.
   - Nothing is saved: no History entry, no extraction rules, no login refresh. The results are gone after a reload or closing the tab.
 
 > Creating, renaming, or deleting a folder requires edit rights on the project — the **Owner** and **Backend** members have them by default, and the owner can grant or revoke them per member in the Members tab. Members without edit rights can see and use folders, but can't reorganize them.

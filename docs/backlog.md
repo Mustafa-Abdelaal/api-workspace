@@ -190,8 +190,8 @@ Not promoted.
 Not promoted.
 
 - `IAM-SSO-revoke-idle` (P2, S): a daily scheduled job tries one refresh for each person who has personal sync codes but no live iSupply session. Today the check only runs when that person uses Postboy, so the codes of someone who left and never opens it again keep working. **✅ SHIPPED 2026-12-17** (`c37c821c`, under the one-night temporary promotion): `iam:recheck-sync-codes` runs daily.
-- `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste.
-- `UX-folder-check-send-body` (P3, S): **Check folder** sends a GET's saved body instead of skipping the endpoint as "has a body". Today even an empty `{}`, which the endpoint tab would not send, is skipped.
+- `UX-bug-report-size-cap` (P3, S): also cap the bug report's bodies and cURL by characters, so a one-line minified body doesn't flood the paste. **✅ SHIPPED 2026-12-22** (`893a04f1`)
+- `UX-folder-check-send-body` (P3, S): **Check folder** sends a GET's saved body instead of skipping the endpoint as "has a body". Today even an empty `{}`, which the endpoint tab would not send, is skipped. **✅ SHIPPED 2026-12-22** (`a3b96d97`)
 
 ## ⚑ DECIDED 2026-12-08: animations lag
 
@@ -276,6 +276,7 @@ Each keeps its own entry below: `UX-urlencoded-history-repeated-keys`, `UX-form-
 **Owner's words:** *"If I clicked on a folder to expand it, the endpoints' list is almost on the same horizontal (left and right) level as the folder itself, so it's hard to guess if the endpoint under a folder is inside the folder or outside of it. the tree really isn't visually built very good."*
 
 #### 🎨 UX-response-structure-readability (P1)
+**✅ SHIPPED 2026-12-22** (`2757929b`): guide lines coloured by depth (violet, sky, amber, teal, repeating) and semibold keys with muted quotes. The options weighed are in the commit's `Decisions:`.
 **Owner's words:** *"same thing for big endpoint responses that turns into a mess of characters and needs a good visual cleanup job to be visually appealing to look at and easy to understand the structure of it at a glance, instead of having to use my mouse curor as a ruler"*. Second complaint on this: `UX-response-tree-readability` (2026-11-09) added indent guides and it is still not enough.
 
 ### Tasks (call by name; never in a night queue)
@@ -2382,7 +2383,11 @@ Not promoted: each waits for the owner.
 
 ## Proposed 2026-12-08: follow-up from the older-Examples clean-up (not promoted)
 
-- `UX-postman-query-param-masking`: the Postman import and export mask any query parameter whose name contains `key`, `auth` or `token` (`keyword`, `author`), plus every echo of its value, so ordinary search values are lost. Narrow it to the request credential-field rule that the clean-up now uses. P3, S.
+- `UX-postman-query-param-masking`: the Postman import and export mask any query parameter whose name contains `key`, `auth` or `token` (`keyword`, `author`), plus every echo of its value, so ordinary search values are lost. Narrow it to the request credential-field rule that the clean-up now uses. P3, S. **✅ SHIPPED 2026-12-22** (`ebbd6f57`)
+
+## Proposed 2026-12-22: Urlencoded Content-Type against a project default (not promoted)
+
+- `UX-urlencoded-default-content-type`: an Urlencoded send keeps its own `Content-Type` when the project's default header says `application/json`, on the endpoint tab and **Check folder** alike. Found by reading the code in the review of `UX-folder-check-send-body`; confirm with a live send first. P2, S.
 
 ## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
 
