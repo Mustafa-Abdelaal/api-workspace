@@ -6,7 +6,10 @@ import { FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { validateDrift, type FieldsByResourceId } from '@/lib/driftValidator'
 import { fillQuerySamples } from '@/lib/querySamples'
 import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
+import { isPrivateHost } from '@/lib/urlUtils'
 import { describeMissingHost, describeUnresolvedUrl, pickPathParams } from '@/lib/urlTokens'
+import { openingBodyMode, parseJsonBodyToFormRows, formRowsToObject } from '@/lib/serializeBody'
+import { parseFormBody } from '@/lib/parseCurl'
 import type { InheritedAuth } from '@/lib/authAreas'
 import type { DriftViolation, DriftViolationType } from '@/types/drift'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
@@ -66,8 +69,9 @@ export interface FolderCheckRequestContext {
 }
 
 /** The request an unedited endpoint tab would send: the saved query parameters (an empty one takes its
- *  contract sample), path values, headers and auth, plus the project's Base URL and default headers.
- *  A saved body is not built; `skipReason` keeps such an endpoint from being sent without it. */
+ *  contract sample), path values, headers and auth, plus the project's Base URL and default headers,
+ *  and the saved body exactly as the endpoint tab would send it. A body the tab can't send stays
+ *  unbuilt (`rawBody`/`urlencodedRows` null) and `skipReason` keeps the endpoint from being checked. */
 export function buildFolderCheckRequest(endpoint: Endpoint, context: FolderCheckRequestContext): BuiltExecutionRequest {
   // A row with a null key or value can come from the server; the endpoint tab reads it as ''.
   const query = (endpoint.query_params ?? [])
@@ -76,11 +80,30 @@ export function buildFolderCheckRequest(endpoint: Endpoint, context: FolderCheck
     .join('&')
   const samples = new Map((endpoint.query_param_docs ?? []).flatMap((doc) => (doc.sample ? [[doc.key, doc.sample] as const] : [])))
 
+  const mode = openingBodyMode(endpoint.body_mode, endpoint.body)
+  let rawBody: string | null = null
+  let urlencodedRows: Array<{ key: string; value: string }> | null = null
+  let defaultContentType: string | undefined
+  if (mode === 'form') {
+    const object = formRowsToObject(parseJsonBodyToFormRows(endpoint.body ?? '') ?? [])
+    if (Object.keys(object).length > 0) rawBody = JSON.stringify(object)
+  } else if (mode === 'raw') {
+    rawBody = (endpoint.body ?? '').trim() ? endpoint.body : null
+  } else if (mode === 'urlencoded') {
+    const rows = parseFormBody(endpoint.body ?? '').filter((r) => r.key.trim())
+    if (rows.length > 0) {
+      urlencodedRows = rows
+      defaultContentType = 'application/x-www-form-urlencoded'
+    }
+  }
+
   return buildExecutionRequest({
     method: 'GET',
     url: fillQuerySamples(query ? `${endpoint.path}?${query}` : endpoint.path, samples),
     pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
-    rawBody: null,
+    rawBody,
+    urlencodedRows,
+    defaultContentType,
     explicitHeaders: (endpoint.headers ?? [])
       .filter((h) => (h.enabled ?? true) && (h.key ?? '').trim())
       .map((h) => ({ key: h.key.trim(), value: h.value ?? '' })),
@@ -96,9 +119,9 @@ export function buildFolderCheckRequest(endpoint: Endpoint, context: FolderCheck
 }
 
 /** Why a built request must not be sent, or null when it can be. */
-export function skipReason({ request, unresolvedKeys }: BuiltExecutionRequest, savedBody?: string | null): string | null {
-  // The endpoint tab sends a GET's saved body; without it the reply would say nothing about the API.
-  if (savedBody?.trim()) return 'has a body'
+export function skipReason({ request, unresolvedKeys }: BuiltExecutionRequest, heldBack?: boolean): string | null {
+  // A saved body the endpoint tab can't send keeps the endpoint from being checked at all.
+  if (heldBack) return 'has a body'
   // `:id` and `{id}` are shown by their name.
   const names = unresolvedKeys.map((key) => key.replace(/^[:{]+|}+$/g, ''))
   if (names.length === 0 && describeUnresolvedUrl(request.url)) {
@@ -108,6 +131,25 @@ export function skipReason({ request, unresolvedKeys }: BuiltExecutionRequest, s
   }
   if (names.length > 0) return `no value for ${[...new Set(names)].join(', ')}`
   return describeMissingHost(request.url) ? 'no Base URL' : null
+}
+
+/** True when a saved GET body must not be sent: files are never kept, an untyped body other than
+ *  `{}` sends nothing, and a body the browser can't send on a private host stays skipped too. */
+export function holdsBackBody(endpoint: Endpoint, built: BuiltExecutionRequest, desktopSendsGetBody: boolean): boolean {
+  const body = endpoint.body ?? ''
+  const hasBody = body.trim() !== ''
+  // Form-data and Binary bodies hold files, which are never kept.
+  if (hasBody && (endpoint.body_mode === 'multipart' || endpoint.body_mode === 'binary')) return true
+  // No stored body type: the tab sends nothing, so only a `{}` body is checked without a body.
+  if (hasBody && endpoint.body_mode == null && body.trim() !== '{}') return true
+  // A GET with a body the browser can't send directly: no desktop sender and a private/local host.
+  if (built.request.body !== null && !desktopSendsGetBody && isPrivateHost(toHttpUrl(built.request.url))) return true
+  return false
+}
+
+/** `isPrivateHost` needs a scheme; add `http://` when the URL has none. */
+function toHttpUrl(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `http://${url}`
 }
 
 export interface ResponseContract {

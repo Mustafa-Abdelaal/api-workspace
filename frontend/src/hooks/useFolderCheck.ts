@@ -15,6 +15,7 @@ import {
   buildFolderCheckRequest,
   folderCheckOutcome,
   folderCheckTargets,
+  holdsBackBody,
   loadResponseContract,
   skipReason,
   type FolderCheckOutcome,
@@ -78,7 +79,7 @@ export function useFolderCheck(tabId: string, projectId: string, folderId: strin
         disabledProjectHeaderIds: disabledProjectHeaders[endpoint.id] ?? [],
       }
       const built = buildFolderCheckRequest(endpoint, context)
-      const reason = skipReason(built, endpoint.body)
+      const reason = skipReason(built, holdsBackBody(endpoint, built, !!window.electronAPI?.sendGetWithBody))
       let outcome: FolderCheckOutcome
       if (reason) {
         outcome = { kind: 'skipped', reason }

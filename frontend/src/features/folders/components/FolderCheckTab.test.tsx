@@ -112,7 +112,7 @@ describe('FolderCheckTab', () => {
         endpoint('var', '/by/{{tenant}}', { order: 4 }),
         endpoint('plain', '/plain', { order: 5 }),
         endpoint('down', '/down', { order: 6 }),
-        endpoint('body', '/with-body', { body: '{"q":"shoes"}', body_mode: 'raw', order: 7 }),
+        endpoint('body', '/with-body', { body: '{"q":"shoes"}', body_mode: 'multipart', order: 7 }),
       ],
       (path) => {
         if (path === '/broken') return HttpResponse.json({}, { status: 500 })
@@ -147,6 +147,31 @@ describe('FolderCheckTab', () => {
     const kept = JSON.stringify(useFolderCheckStore.getState().runs)
     expect(kept).not.toMatch(/secret-body-value|project-token|EGP/)
     expect(JSON.stringify({ ...localStorage })).not.toContain('folder-check:')
+  })
+
+  it('sends a GET\'s saved body', async () => {
+    let recorded: { url: string; body: Uint8Array } | null = null
+    window.electronAPI = {
+      versions: { node: 'test', chrome: 'test', electron: 'test' },
+      isDesktop: true,
+      onCertificateError: () => {},
+      acceptCertificate: () => {},
+      oauth2Authorize: async () => ({ cancelled: true }),
+      sendGetWithBody: async (_id: number, request: { url: string; headers: Record<string, string>; body: Uint8Array }) => {
+        recorded = request
+        return { status: 200, statusText: 'OK', headers: {}, body: new TextEncoder().encode('{}') }
+      },
+    }
+    serve([
+      endpoint('s', '/search', { body: '{"q":"shoes"}', body_mode: 'raw' }),
+    ])
+    open()
+    await finished()
+
+    expect(recorded).not.toBeNull()
+    expect(new TextDecoder().decode(recorded!.body)).toBe('{"q":"shoes"}')
+    expect(recorded!.url).toMatch(/\/search$/)
+    expect(summary()).not.toContain('skipped')
   })
 
   it('sends what the endpoint tab would: samples, saved headers and the inherited auth', async () => {
