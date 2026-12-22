@@ -11,14 +11,14 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 | Item | Size | Before tonight | What it is | Outcome |
 |:--|:--|:--|:--|:--|
 | UX-curl-paste-address-bar | S | new idea | Pasting a cURL command into the address bar fills the request | |
-| UX-use-as-variable-every-send | S | new idea | "Use as variable" can keep the variable updated on every send | |
+| UX-use-as-variable-every-send | S | new idea | "Use as variable" can keep the variable updated on every send | built, `8bcffbac` |
 | ENV-DUPLICATE | M | new idea | Duplicate an environment | |
 | UX-folder-check-copy-results | S | new idea | Copy a folder check's results | |
 | UX-project-check | S | new idea | Check every GET in a project | |
 | UX-workflow-step-bug-report | S | new idea | Copy a bug report from a failed Workflow thread | |
 | UX-sidebar-folders-remembered | M | new idea | Sidebar remembers open folders and shows the opened endpoint | |
-| UX-raw-body-beautify | S | new idea | Beautify button for a Raw JSON body | |
-| UX-variables-filter | S | new idea | Filter the Variables panel by name | |
+| UX-raw-body-beautify | S | new idea | Beautify button for a Raw JSON body | built, `3f036df2` |
+| UX-variables-filter | S | new idea | Filter the Variables panel by name | built, `6e7ad977` |
 | FOLDER-DUPLICATE | M | new idea | Duplicate a folder with everything in it | |
 | IAM-SSO-revoke-idle | S | proposed, not promoted | Daily job revokes sync codes of people who left | built, `c37c821c` |
 | UX-bug-report-size-cap | S | proposed, not promoted | Cap bug report bodies by characters too | |

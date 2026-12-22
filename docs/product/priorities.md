@@ -53,6 +53,7 @@ Out of scope until the owner promotes them (CLAUDE.md §1). In the order I would
 | UX-bug-report-size-cap | P3 | S | ✅ Shipped 2026-12-22 (`893a04f1`). |
 | UX-folder-check-send-body | P3 | S | ✅ Shipped 2026-12-22 (`a3b96d97`). |
 | UX-postman-query-param-masking | P3 | S | ✅ Shipped 2026-12-22 (`ebbd6f57`). |
+| UX-use-as-variable-existing-rule | P3 | S | Proposed 2026-12-22 by the review of **Update on every send**: say when a matching Extractions rule already exists, and allow changing its scope. |
 
 ## Waiting on the owner
 

@@ -15,6 +15,11 @@ The owner promoted these for 24 hours so the night run can build them, and re-ch
 - `UX-tree-readability` and `UX-response-structure-readability`: the owner's 2026-12-17 answer lets the worker pick the design. Keep the pick small and reversible, and list the options weighed and the pick under `Decisions:`.
 - `UX-new-request-tab-plus-rest`: what is still open in `UX-new-request-tab-plus` (a new-request keyboard shortcut on a key browsers don't reserve, added to the shortcut list; several quick-request tabs at once).
 
+## Proposed 2026-12-22: from the night run's reviews (not promoted)
+
+### UX-use-as-variable-existing-rule "Use as variable" says when a matching Extractions rule already exists (P3, S)
+*Proposed.* From the review of `UX-use-as-variable-every-send` (`8bcffbac`). The popover says nothing when the tab already has a rule with the same JSON path and key, and can't change that rule's scope. It should say the rule exists and let the user change the scope.
+
 ## Proposed 2026-12-17: ten product-owner suggestions (temporarily promoted for one night)
 
 The owner asked the product owner for ten new items to build overnight with Claude workers, then re-check the next day. Each was checked in the code on 2026-12-17 (at `796172a5`) and is not shipped and not already in this backlog. None needs a design pick or an ADR. Each is small UI that follows an existing pattern (owner preference 29's "very simple" exception). Overlaps to watch when building them in parallel: `UX-project-check` and `UX-folder-check-copy-results` both touch the Check folder tab, so build the project check first; `UX-sidebar-folders-remembered` and `FOLDER-DUPLICATE` both touch `FolderRow.tsx`, so land them one after the other, not in parallel lanes.
@@ -32,6 +37,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: `VariableInput` hides the real input in chips mode (see `frontend/CLAUDE.md`), so attach the handler to the real input. Call `preventDefault()` only when the parse succeeds. A pasted `Authorization` header lands as a literal header, exactly as Edit as cURL does today (the pasted-token warning still applies). Don't change that here.
 
 ### UX-use-as-variable-every-send "Use as variable" can also keep the variable updated on every send (P2, S)
+**✅ SHIPPED 2026-12-22** (`8bcffbac`): **Update on every send** in the popover.
 **For:** frontend, mobile and QA developers chaining requests (PRODUCT.md core workflow: "chain variables extracted from one response into a later request").
 **Pain:** a shipped feature one step short of its job. The response tree's **Use as variable** (`components/response/UseAsVariableButton.tsx`) saves today's value once. Tomorrow's new id or token needs another click, or the Extractions tab with the JSON path typed by hand. Owner preference 16 (hands-off) and pain theme 1 (auth juggling: tokens copied by hand, `users.md`).
 **Problem:** the popover writes a variable value and nothing else. The Extractions rule that would repeat it on every Send has to be built separately, from a path the tree already knows.
@@ -106,6 +112,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: `resetUIStore()` in every describe (`frontend/CLAUDE.md`), and existing FolderRow tests assume folders start closed. Keyboard tree navigation in `FolderTreePanel.tsx` (~line 298) reads `aria-expanded` from the DOM, so keep that attribute right. Land separately from `FOLDER-DUPLICATE` (same file).
 
 ### UX-raw-body-beautify A Beautify button for a Raw JSON body (P3, S)
+**✅ SHIPPED 2026-12-22** (`3f036df2`): a **Beautify** wand beside the Readable | JSON switch.
 **For:** Postman switchers and anyone who pastes a minified body.
 **Pain:** owner preference 4 (Postman's Raw body has **Beautify**) and preference 18. Rule 14 sends bodies the Fields rows can't hold (a top-level list, a bare `{{variable}}`, a value the rows would round) to Raw, and these are often pasted minified on one line. `JsonBodyEditor.tsx` has a Readable | JSON switch and no way to format.
 **Problem:** a one-line body has to be re-indented by hand.
@@ -118,6 +125,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: none on auth or saving. The change goes through `onChange`, so the tab's unsaved mark appears as for any edit.
 
 ### UX-variables-filter Filter the Variables panel by name (P3, S)
+**✅ SHIPPED 2026-12-22** (`6e7ad977`): **Filter variables** under the scope tabs.
 **For:** everyone on a project with many variables (several logins, tenants and environments: `users.md` multi-tenant setup).
 **Pain:** owner preference 4 (Postman's environment editor has a filter box) and preference 19 (the panel lists every layer, the project defaults inside each environment included), which makes the lists long. The only search in `GlobalVariablesPanel.tsx` is inside the **Override a shared variable** picker (~line 601).
 **Problem:** finding one key means scrolling every section.
