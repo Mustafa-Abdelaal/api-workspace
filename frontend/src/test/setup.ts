@@ -13,7 +13,10 @@ import { resetMockScenarioRuns, resetMockPersonalVariables } from './handlers'
 // Every Zustand store goes back to its initial state after each test: a store is module-level state,
 // and with files sharing a worker the next file would otherwise start from what the last one left.
 // (Zustand's own testing recipe: wrap `create` so each store registers a reset.)
-const storeResets = new Set<() => void>()
+// The set lives on globalThis: a store module loaded by an earlier file in this worker stays cached,
+// so its reset must still be reachable from the next file's run of this setup.
+const shared = globalThis as { __storeResets?: Set<() => void> }
+const storeResets = (shared.__storeResets ??= new Set<() => void>())
 vi.mock('zustand', async () => {
   const actual = await vi.importActual<typeof import('zustand')>('zustand')
   const register = <T>(initializer: StateCreator<T>): UseBoundStore<StoreApi<T>> => {

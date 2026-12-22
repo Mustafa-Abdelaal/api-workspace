@@ -45,6 +45,9 @@ import {
   type FolderDropPosition,
 } from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
+import { CollapseAllFoldersButton } from './CollapseAllFoldersButton'
+import { useSidebarFoldersStore } from '@/lib/sidebarFolders'
+import { useAuthStore } from '@/lib/authStore'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointSelectionBar } from '@/features/endpoints/components/EndpointSelectionBar'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -235,6 +238,30 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   )
 
   const isFiltering = filterQuery.trim().length > 0 || readinessFilter !== undefined
+
+  // Opens the folders around the active tab's endpoint: once when the tab changes (or the lists
+  // first load), and again only if the endpoint's folder path changes. Never on filtering or a
+  // plain refetch, so what the user closed stays closed. Reads the unfiltered lists.
+  const userId = useAuthStore((s) => s.user?.id ?? null)
+  const revealedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!folders || !endpoints) return
+    const endpoint = endpoints.find((e) => e.id === activeTabId)
+    if (!endpoint) {
+      revealedRef.current = null
+      return
+    }
+    const path = new Set<string>()
+    let folderId = endpoint.folder_id
+    while (folderId !== null && !path.has(folderId)) {
+      path.add(folderId)
+      folderId = folders.find((f) => f.id === folderId)?.parent_id ?? null
+    }
+    const revealed = `${userId}:${endpoint.id}:${[...path].join('/')}`
+    if (revealedRef.current === revealed) return
+    revealedRef.current = revealed
+    for (const id of path) useSidebarFoldersStore.getState().setOpen(userId, projectId, id, true)
+  }, [activeTabId, folders, endpoints, userId, projectId])
 
   const endpointsByFolder = useMemo(() => {
     const map = new Map<string, Endpoint[]>()
@@ -705,6 +732,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             Endpoints
           </span>
           <span className="flex gap-0.5">
+            <CollapseAllFoldersButton
+              projectId={projectId}
+              isFiltering={isFiltering}
+              onCollapse={() => setActiveTreeitemId(rootFolders[0]?.id ?? null)}
+            />
             {canEdit && (
               <button
                 ref={newFolderButtonRef}

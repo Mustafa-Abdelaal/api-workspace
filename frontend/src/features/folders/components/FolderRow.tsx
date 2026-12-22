@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, ListChecks, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
+import { useFolderOpen } from '@/lib/sidebarFolders'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -111,7 +112,7 @@ export function FolderRow({
   activeTreeitemId,
   onFocusTreeitem,
 }: FolderRowProps) {
-  const [isExpanded, setIsExpanded] = useState(false)
+  const [isExpanded, setIsExpanded] = useFolderOpen(projectId, folder.id)
   // A search opens every matching folder, but the user can still collapse one to skim a
   // long result list — tracked apart from `isExpanded` so a row that stays mounted gets its
   // pre-search open/closed state back once the search clears, and reset so each new search
@@ -132,7 +133,7 @@ export function FolderRow({
   function toggleExpanded() {
     void playEffect(rowRef.current, 'folder-toggle', { open: !expanded })
     if (forceExpand) setIsCollapsedInSearch((v) => !v)
-    else setIsExpanded((v) => !v)
+    else setIsExpanded(!isExpanded)
   }
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
@@ -214,13 +215,6 @@ export function FolderRow({
   // always agree; `isOver` still gates rendering so a stale `dragOverPosition` from the
   // previous target can never flash on the wrong row for one frame.
   const dropPosition = isOver && dragOverFolderId === folder.id ? dragOverPosition : null
-
-  useEffect(() => {
-    if (!activeTabId) return
-    if (subtreeHasEndpoint(folder.id, (ep) => ep.id === activeTabId, childrenOf, endpointsInFolder)) {
-      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
-    }
-  }, [activeTabId, folder.id, childrenOf, endpointsInFolder])
 
   function commitRename() {
     const name = editName.trim()
