@@ -1,8 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
+import { WandSparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { beautifyJson } from '@/lib/beautifyJson'
 import { renderHighlightedJson } from '@/lib/jsonHighlight'
 import { parseJsonContainer } from '@/lib/readableJson'
 import { JsonViewModeToggle, ReadableJson, type JsonViewMode } from '@/components/ReadableJson'
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 
 interface JsonBodyEditorProps {
   value: string
@@ -28,7 +31,26 @@ export function JsonBodyEditor({ value, onChange, isInvalid, placeholder, onBlur
   const gutterRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLPreElement>(null)
   const [mode, setMode] = useState<JsonViewMode>('json')
+  const [note, setNote] = useState<{ text: string; forValue: string } | null>(null)
   const parsed = useMemo(() => (mode === 'readable' ? parseJsonContainer(value) : null), [mode, value])
+
+  function handleBeautify() {
+    if (!value.trim()) {
+      setNote({ text: 'Nothing to format', forValue: value })
+      return
+    }
+    const result = beautifyJson(value)
+    if (result === null) {
+      setNote({ text: 'Not valid JSON', forValue: value })
+      return
+    }
+    if (result === value) {
+      setNote({ text: 'Already formatted', forValue: value })
+      return
+    }
+    onChange(result)
+    setNote(null)
+  }
 
   const lineCount = value.length === 0 ? 1 : value.split('\n').length
 
@@ -43,7 +65,27 @@ export function JsonBodyEditor({ value, onChange, isInvalid, placeholder, onBlur
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex justify-end">
+      <div className="flex justify-end items-center gap-1">
+        {mode === 'json' && (
+          <>
+            <span role="status" className="text-[10px] text-muted-foreground">
+              {note && note.forValue === value ? note.text : ''}
+            </span>
+            <Tooltip>
+              <TooltipTrigger
+                className="h-6 w-6 flex shrink-0 items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Beautify"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleBeautify()
+                }}
+              >
+                <WandSparkles size={14} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start">Beautify</TooltipContent>
+            </Tooltip>
+          </>
+        )}
         <JsonViewModeToggle mode={mode} onChange={setMode} label="Request body" />
       </div>
       {parsed ? (

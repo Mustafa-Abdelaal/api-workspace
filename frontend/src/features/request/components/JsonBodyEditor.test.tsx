@@ -114,4 +114,53 @@ describe('JsonBodyEditor', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
     expect(screen.getByText('Nothing entered yet.')).toBeInTheDocument()
   })
+
+  // ── Beautify ────────────────────────────────────────────────────────────
+
+  it('beautifies the body and keeps the JSON tab selected', () => {
+    const onChange = vi.fn()
+    render(<JsonBodyEditor value='{"a":1}' onChange={onChange} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('{\n  "a": 1\n}')
+    expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('does not call onChange and shows Not valid JSON for invalid input, then clears on rerender', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<JsonBodyEditor value='{"a":' onChange={onChange} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Not valid JSON')
+
+    rerender(<JsonBodyEditor value='{"a":1}' onChange={onChange} isInvalid={false} />)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('shows Already formatted when already indented and Nothing to format when empty', () => {
+    const onChange = vi.fn()
+    const already = '{\n  "a": 1\n}'
+    const { rerender } = render(<JsonBodyEditor value={already} onChange={onChange} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Already formatted')
+
+    rerender(<JsonBodyEditor value='' onChange={onChange} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing to format')
+
+    // whitespace-only body is also treated as empty (the !value.trim() guard)
+    rerender(<JsonBodyEditor value='   ' onChange={onChange} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing to format')
+  })
+
+  it('renders the Beautify button on the JSON tab and not on the Readable tab', () => {
+    render(<JsonBodyEditor value='{"a":1}' onChange={vi.fn()} isInvalid={false} />)
+    expect(screen.getByRole('button')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
 })
