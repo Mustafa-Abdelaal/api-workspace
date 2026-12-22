@@ -20,7 +20,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 
 | Order | Item | Level | Size | Why this rank |
 |--:|:--|:--|:--|:--|
-| 🎨 2 | UX-tree-readability | P1 | M | The owner's daily pain; waits for a design pick. |
+| 🎨 2 | UX-tree-readability | P1 | M | ✅ Shipped 2026-12-22 (`2b4a2d28`). |
 | 🎨 3 | UX-response-structure-readability | P1 | M | ✅ Shipped 2026-12-22 (`2757929b`). |
 | 4 | UX-compare-environments | P2 | L | Approved idea; PMS deploys each environment separately. |
 | 5 | UX-folder-check | P2 | M | ✅ Shipped 2026-12-08 (`fa24b632`). |

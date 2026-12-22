@@ -44,6 +44,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: `useUIStore` persists across tests in a file (`resetUIStore()`). The popover is mounted only on hover, so keep `onOpenChange` pinning working.
 
 ### ENV-DUPLICATE Duplicate an environment (P2, M)
+**✅ SHIPPED 2026-12-22** (`52707649`): **Duplicate** in a shared environment's **…** menu.
 **For:** backend and QA members setting up a second environment like an existing one ("Staging 2", a second tenant).
 **Pain:** owner preference 4 (Postman's environment menu has Duplicate) and preference 18 (tedious setup sends switchers back). Today a new environment gets the project's keys with **empty values** (`EnvironmentService::seedVariableKeysFromSiblings`), so every value has to be typed again. The environment row menu (`features/variables/components/EnvironmentRow.tsx`) offers only Rename and Delete.
 **Problem:** there is no way to copy an environment's values.
@@ -56,6 +57,7 @@ The owner asked the product owner for ten new items to build overnight with Clau
 - Traps: Rule 10 (additive only; a new route, no field changes). Run the `api-contract-design` skill. The reviewer is required (tenancy).
 
 ### UX-folder-check-copy-results Copy a folder check's results to paste into a ticket or chat (P3, S)
+**✅ SHIPPED 2026-12-22** (`c7b6dc87`): **Copy results** in the check's tab.
 **For:** backend developers and QA after a deploy.
 **Pain:** the shipped **Check folder** (`UX-folder-check`, `fa24b632`) story is "after a deploy … see what broke". The owner approved one-click copy for a single response (`UX-copy-bug-report`, *"I like and approve all 4 suggestions"*, 2026-12-07). A check's results can only be read on screen today: `FolderCheckTab.tsx` has Stop and Run again, and nothing to copy.
 **Problem:** sharing what broke means retyping it.
@@ -273,6 +275,7 @@ Each keeps its own entry below: `UX-urlencoded-history-repeated-keys`, `UX-form-
 ### Waiting for a design pick (not buildable yet)
 
 #### 🎨 UX-tree-readability (P1)
+**✅ SHIPPED 2026-12-22** (`2b4a2d28`): wider folder indent and a full-strength guide line.
 **Owner's words:** *"If I clicked on a folder to expand it, the endpoints' list is almost on the same horizontal (left and right) level as the folder itself, so it's hard to guess if the endpoint under a folder is inside the folder or outside of it. the tree really isn't visually built very good."*
 
 #### 🎨 UX-response-structure-readability (P1)
@@ -1315,6 +1318,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `features/endpoints/components/EndpointRow.tsx`, `features/folders/components/FolderRow.tsx`, `FolderTreePanel.tsx`. Tests: the row renders the full name as one text node; the **…** button stays reachable by keyboard (focus shows it). Traps: owner preference 17 says every capability keeps a visible way in, and shipped `UX-row-actions-hover-only` keeps **…** always visible on the open row, so keep that; drag-and-drop handles and the favourite star share the row.
 
 ### UX-new-request-tab-plus A "+" after the last tab starts a new request
+**✅ Rest SHIPPED 2026-12-22** (`UX-new-request-tab-plus-rest`, `cbbb3af8`): `Alt+N` (not Alt+T) and several quick-request tabs. Nothing is left open.
 **Status:** first slice **SHIPPED 2026-11-19** (`7db11c82`, via `BUNDLE-tabs`): a **+** opens one quick-request tab; a keyboard shortcut (Alt+T, to be checked against owner preference 6, keys browsers don't reserve; Firefox uses Alt+T for its Tools menu) and several tabs at once are still open. ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-07), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S (one such tab) to M (several at once).
 **Problem:** the quick-request tab (called "Scratchpad") can be opened only from the empty screen (the link *Or send a quick request*, visible only when no tab is open) or from the cURL import's **Run Only**. There is no button, shortcut or command otherwise, so a Postman user's reflex of pressing "+" does nothing.
 **Recommended shape:** a **+** after the last tab opens a quick request with the cursor in the address field. Shortcut Alt+T, and **New request** in Search everywhere. Owner question 4 asks whether the tab should be renamed **New request** (see `UX-quick-request-tab-gaps`).

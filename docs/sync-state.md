@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-22 (docs writer, night run 20261207-202833, later batch): NOT advanced, still a3217fd, since the older range
+     was not rechecked here. Wrote the README, handbook (user-guide endpoints, folders, project-management and the
+     history, endpoints-and-contract, folders and project-management visual guides; technical folders), features,
+     feedback, priorities, backlog (four shipped) and stale-screenshots edits for 2b4a2d28, cbbb3af8, 52707649 and
+     c7b6dc87. -->
 <!-- 2026-12-22 (docs writer, night run 20261207-202833): NOT advanced, still a3217fd, since the older range was not
      rechecked here. Wrote the README, handbook (user-guide endpoints and folders; technical folders and history),
      features, feedback, priorities, backlog (four shipped, one Proposed) and stale-screenshots edits for ebbd6f57,

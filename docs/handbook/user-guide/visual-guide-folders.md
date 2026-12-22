@@ -176,20 +176,21 @@ level — see [§12](#12-moving-an-endpoint-back-out-of-a-folder) for the endpoi
 
 ## 9. Nesting depth and the indentation cap
 
-Folders can nest up to 20 levels deep. Past depth 3, the sidebar stops indenting further — each
-row keeps its left border but no longer shifts right — so a genuinely deep tree stays legible
-instead of the rows squeezing down to nothing:
+Folders can nest up to 20 levels deep. The sidebar indents 24px per level for the first three
+levels, takes one smaller step at the next, then stops shifting right, so a deep tree stays legible
+instead of the rows squeezing down to nothing. Each open folder shows a guide line beside its
+contents:
 
-![A six-level-deep folder chain (Warehousing > Inventory > Bins > Zone A > Rack 1 > Shelf 3) with an endpoint inside Shelf 3 — indentation visibly stops increasing after the third level](images/folders/14-deep-nesting.png)
+![A six-level-deep folder chain (Warehousing > Inventory > Bins > Zone A > Rack 1 > Shelf 3) with an endpoint inside Shelf 3 — indentation widens for the first three levels, takes a smaller step, then stops increasing](images/folders/14-deep-nesting.png)
 
 <details>
 <summary>⚙ Technical note</summary>
 
 The 20-level cap is enforced server-side on both create and re-parent — a request past that depth
-is rejected with a 422, not silently truncated. The visual indentation cap at depth 3 is a purely
+is rejected with a 422, not silently truncated. The visual indentation cap is a purely
 cosmetic frontend choice (`FolderRow`'s recursive render) and has no bearing on the actual depth
 limit; a folder eighteen levels deep is fully functional, it just renders at the same indentation as
-one three levels deep.
+one four levels deep.
 </details>
 
 ---
