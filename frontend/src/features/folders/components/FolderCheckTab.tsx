@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { Check, ChevronRight, CircleDashed, EqualNot, ListChecks, Minus, RotateCw, Square, X, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Check, ChevronRight, CircleDashed, Copy, EqualNot, ListChecks, Minus, RotateCw, Square, X, type LucideIcon } from 'lucide-react'
 import { MethodBadge } from '@/components/MethodBadge'
 import { Button } from '@/components/ui/button'
 import { useFolderCheck } from '@/hooks/useFolderCheck'
+import { copyToClipboard } from '@/lib/clipboard'
 import type { FolderCheckOutcome, FolderCheckResult } from '@/lib/folderCheck'
+import { buildFolderCheckReport, folderCheckDetail, folderCheckProblems, folderCheckSummary } from '@/lib/folderCheckReport'
 import { useUIStore, type WorkspaceTab } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -15,19 +18,9 @@ const OUTCOME_ICONS: Record<FolderCheckOutcome['kind'], { Icon: LucideIcon; labe
   unchecked: { Icon: CircleDashed, label: 'Not checked', className: 'text-muted-foreground' },
 }
 
-/** Problems are listed in this order, above the folded groups. */
-const PROBLEM_ORDER = ['failed', 'drift', 'skipped'] as const
-
-function detailOf(outcome: FolderCheckOutcome): string {
-  if (outcome.kind === 'failed') return outcome.status === 0 ? 'no response' : String(outcome.status)
-  if (outcome.kind === 'drift') return outcome.detail
-  if (outcome.kind === 'skipped') return `skipped: ${outcome.reason}`
-  return ''
-}
-
 function ResultRow({ result, onOpen }: { result: FolderCheckResult; onOpen: (endpointId: string) => void }) {
   const { Icon, label, className } = OUTCOME_ICONS[result.outcome.kind]
-  const detail = detailOf(result.outcome)
+  const detail = folderCheckDetail(result.outcome)
   return (
     <li>
       <button
@@ -75,22 +68,21 @@ export function FolderCheckTab({ tab }: { tab: WorkspaceTab }) {
 
   const results = run?.results ?? []
   const of = (kind: FolderCheckOutcome['kind']) => results.filter((r) => r.outcome.kind === kind)
-  const problems = PROBLEM_ORDER.flatMap(of)
+  const problems = folderCheckProblems(results)
   const passed = of('passed')
-  const failedCount = of('failed').length
-  const driftCount = of('drift').length
-  const skippedCount = of('skipped').length
   const isBusy = !loadFailed && (!run || run.status === 'requested' || run.status === 'running')
 
-  const summary = [
-    `${passed.length} passed`,
-    `${failedCount} failed`,
-    `${driftCount} ${driftCount === 1 ? "doesn't" : "don't"} match contract`,
-    ...(skippedCount > 0 ? [`${skippedCount} skipped`] : []),
-  ].join(' · ')
+  const summary = folderCheckSummary(results)
 
   function openEndpoint(endpointId: string) {
     openTab({ type: 'endpoint', id: endpointId, endpointId, projectId: tab.projectId })
+  }
+
+  async function copyResults(anchor: Element) {
+    if (!run) return
+    const report = buildFolderCheckReport({ name, run })
+    if (!(await copyToClipboard(report, anchor))) return
+    toast.success('Copied')
   }
 
   return (
@@ -104,6 +96,15 @@ export function FolderCheckTab({ tab }: { tab: WorkspaceTab }) {
             <span className="text-xs text-muted-foreground tabular-nums">{results.length} / {run.total}</span>
           )}
           {run?.status === 'stopped' && <span className="text-xs text-muted-foreground">Stopped</span>}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={(e) => void copyResults(e.currentTarget)}
+            disabled={loadFailed || results.length === 0 || (run?.status !== 'done' && run?.status !== 'stopped')}
+          >
+            <Copy size={12} />
+            Copy results
+          </Button>
           {isBusy ? (
             <Button variant="outline" size="sm" onClick={stop} disabled={run?.status !== 'running'}>
               <Square size={12} />

@@ -8,9 +8,11 @@ export interface FolderCheckRun {
   total: number
   results: FolderCheckResult[]
   environmentName: string | null
+  /** When the run started, ISO string. */
+  startedAt: string | null
 }
 
-const REQUESTED: FolderCheckRun = { status: 'requested', total: 0, results: [], environmentName: null }
+const REQUESTED: FolderCheckRun = { status: 'requested', total: 0, results: [], environmentName: null, startedAt: null }
 
 /** The send loop of each tab's run, so Stop, a rerun and closing the tab can reach it. */
 const controllers = new Map<string, AbortController>()
@@ -49,7 +51,12 @@ export const useFolderCheckStore = create<FolderCheckState>((set, get) => {
       abort(tabId)
       const controller = new AbortController()
       controllers.set(tabId, controller)
-      set((s) => ({ runs: { ...s.runs, [tabId]: { status: 'running', total, results: [], environmentName } } }))
+      set((s) => ({
+        runs: {
+          ...s.runs,
+          [tabId]: { status: 'running', total, results: [], environmentName, startedAt: new Date().toISOString() },
+        },
+      }))
       return controller
     },
     addResult: (tabId, controller, result) => {

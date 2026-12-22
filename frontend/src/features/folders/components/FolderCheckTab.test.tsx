@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -218,6 +219,7 @@ describe('FolderCheckTab', () => {
     open()
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the project')
     expect(sent).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeDisabled()
 
     serve([endpoint('a', '/first')])
     await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
@@ -233,6 +235,7 @@ describe('FolderCheckTab', () => {
     expect(await screen.findByText('No GET endpoints')).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(sent).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeDisabled()
   })
 
   it('shows no counts and a disabled Stop while the lists load', () => {
@@ -242,6 +245,60 @@ describe('FolderCheckTab', () => {
 
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
     expect(summary()).toBe('')
+  })
+
+  it('copies the results', async () => {
+    serve(
+      [
+        endpoint('ok', '/ok', { resource_id: 'res-ok', order: 0 }),
+        endpoint('broken', '/broken', { order: 1 }),
+      ],
+      (path) => (path === '/broken'
+        ? HttpResponse.json({ leaked: 'secret-body-value' }, { status: 500 })
+        : HttpResponse.json({ id: '1', currency: 'EGP' })),
+    )
+    open()
+    await finished()
+
+    let copied = ''
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text) => {
+      copied = text
+    })
+    const success = vi.spyOn(toast, 'success')
+    await userEvent.click(screen.getByRole('button', { name: 'Copy results' }))
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Copied'))
+
+    expect(copied).toContain('## Check of Orders')
+    expect(copied).toContain(`- **Results:** ${summary()}`)
+    expect(copied).toMatch(/- \*\*Checked at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/)
+    expect(copied).toContain('- `GET /broken`: 500')
+    expect(copied).not.toContain('secret-body-value')
+    expect(copied).not.toContain('project-token')
+    writeText.mockRestore()
+    success.mockRestore()
+  })
+
+  it('Copy results is disabled until there is something to copy', async () => {
+    let block = false
+    serve(
+      [endpoint('a', '/first', { order: 0 }), endpoint('b', '/second', { order: 1 })],
+      (path) => (block || path === '/second' ? new Promise<Response>(() => {}) : HttpResponse.json({})),
+    )
+    open()
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeDisabled()
+
+    await waitFor(() => expect(useFolderCheckStore.getState().runs[TAB.id].results).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeEnabled()
+
+    block = true
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
+    await waitFor(() => expect(sent).toHaveLength(3))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(useFolderCheckStore.getState().runs[TAB.id].results).toEqual([])
+    expect(screen.getByRole('button', { name: 'Copy results' })).toBeDisabled()
   })
 
   it('closing the tab aborts the run and drops its results', async () => {
