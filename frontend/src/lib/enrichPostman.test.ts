@@ -411,6 +411,26 @@ describe('executeEnrich', () => {
     expect(result.credentialCount).toBe(2 + 2)
   })
 
+  it.each([
+    ['the Postman request’s auth', { type: 'apikey', apikey: [{ key: 'key', value: 'sig' }, { key: 'value', value: 'LITERALSIGNATURE1' }, { key: 'in', value: 'query' }] }, {}],
+    ['the saved endpoint’s auth', undefined, { auth_type: 'api_key' as const, auth_config: { type: 'api_key', keyLocation: 'query', keyParamName: 'sig' } as Endpoint['auth_config'] }],
+  ])('masks in an example the query param written by %s', async (_source, auth, saved) => {
+    vi.mocked(listEndpoints).mockResolvedValue([synced('e-search', 'GET', '/{}/api/v1/items/search', saved)])
+    const url = '{{url}}/api/v1/items/search?sig=LITERALSIGNATURE1'
+    const plan = planWith({
+      name: 'Search',
+      request: { method: 'GET', url: { raw: url }, auth },
+      response: [{ name: 'OK', code: 200, body: '{"sent":"LITERALSIGNATURE1"}', originalRequest: { method: 'GET', url: { raw: url } } }],
+    })
+
+    const result = await executeEnrich(plan, [{ planId: plan.endpoints[0]._id, endpointId: 'e-search' }], 'p1')
+
+    const stored = vi.mocked(createExample).mock.calls[0][1]
+    expect(stored.request_url).toBe('{{url}}/api/v1/items/search?sig=[redacted]')
+    expect(stored.response_body).toEqual({ sent: '[redacted]' })
+    expect(result.maskedExampleCount).toBe(1)
+  })
+
   it('keeps a keyword search param, which only looks like a key', () => {
     expect(withoutCredentialFields({ body: '{"keyword":"milk"}', bodyMode: 'form' }).removed).toBe(0)
   })

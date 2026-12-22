@@ -94,6 +94,24 @@ final class SharedCopyRedactor
             || self::checked(preg_match('/(?:token|apikey|privatekey)\z/', $name)) === 1;
     }
 
+    /** Whether a query param's name says it holds a credential: a credential field's name or one of the
+     *  query-only names (`key`, `auth`, `…access_key`). Narrower than `looksSecretLike`, so `keyword` and
+     *  `author` stay. Every bracket part is judged too (`filter[token]`, `token[]`, `key[0]`). */
+    private static function isCredentialQueryParam(string $name): bool
+    {
+        $name = rawurldecode($name);
+        $segments = preg_split('/[\[\]]/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach ([$name, ...$segments] as $part) {
+            if (self::isRequestCredentialField($part)
+                || self::checked(preg_match('/^(?:key|auth|authorization)\z|(?:accesskey|subscriptionkey|sessionkey|authkey|appkey|applicationkey|consumerkey|signingkey|clientkey|credentials?)\z/', self::fieldName($part))) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * A response body as it may be stored where every project member can read it: the value of every
      * credential field in it and every value in `$sentValues`, wherever the body holds them.
@@ -263,9 +281,8 @@ final class SharedCopyRedactor
      *
      * One difference from the frontend: a URL holding a second `?` keeps what follows it.
      *
-     * `$isSecretParam` judges a query param by its name. The default is the import's rule (the name merely
-     * contains `key`, `auth`, `token`…); the one-off clean-up passes a narrower one, as its rewrite can't be
-     * undone.
+     * `$isSecretParam` judges a query param by its name. The default is the import's rule
+     * (`isCredentialQueryParam`); the one-off clean-up passes its own.
      *
      * @param  array{request_url: ?string, request_headers: ?array<array-key, mixed>, request_query_params: ?array<array-key, mixed>, request_body: ?string, response_headers: ?array<array-key, mixed>, response_body: ?string, response_body_text: ?string}  $example
      * @param  (Closure(string): bool)|null  $isSecretParam
@@ -274,7 +291,7 @@ final class SharedCopyRedactor
     public static function maskedExamplePayload(array $example, ?Closure $isSecretParam = null): array
     {
         self::raiseBacktrackLimit();
-        $isSecretParam ??= self::looksSecretLike(...);
+        $isSecretParam ??= self::isCredentialQueryParam(...);
         $url = $example['request_url'];
         $headers = $example['request_headers'];
         $params = $example['request_query_params'];

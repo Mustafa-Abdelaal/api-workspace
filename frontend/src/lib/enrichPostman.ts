@@ -429,7 +429,7 @@ export async function executeEnrich(
         const existing = await listExamples(saved.id)
         let order = existing.reduce((max, e) => Math.max(max, e.order + 1), 0)
         for (const example of planned.examples) {
-          const { masked, ...fields } = maskImportedExample(example)
+          const { masked, ...fields } = maskImportedExample(example, [...authQuery, ...(planned.authQueryParams ?? [])])
           // Only an example this same Postman request brought before is updated in place; a teammate's
           // example of the same name, another request's, and a generated "From contract" one are left alone.
           const mine = before.postman_item_id === planned.postmanItemId

@@ -401,6 +401,18 @@ describe('buildPostmanCollection', () => {
     }
   })
 
+  it('keeps search params whose names merely contain key or auth, and their echoes', () => {
+    const search = example('Search', {
+      request_url: 'https://api.example.com/items?keyword=shoes-red&author=jane-doe',
+      request_query_params: { keyword: 'shoes-red', author: 'jane-doe' },
+      response_body: { keyword_echo: 'shoes-red', by: 'jane-doe' },
+    })
+    const col = buildPostmanCollection(source({ endpoints: [endpoint('e1')], examplesByEndpoint: { e1: [search] } }), NO_VALUES)
+    const [saved] = requestItem(col.item[0]).response
+    expect(saved.originalRequest.url.query).toEqual([{ key: 'keyword', value: 'shoes-red' }, { key: 'author', value: 'jane-doe' }])
+    expect(JSON.parse(saved.body)).toEqual({ keyword_echo: 'shoes-red', by: 'jane-doe' })
+  })
+
   // Keeps existing behaviour: both boxes ticked still writes the clear values.
   it('writes an older stored example as saved when both credential boxes are ticked', () => {
     const clear = JSON.stringify(buildPostmanCollection(legacySource(), { includeVariableValues: true, includeCredentialValues: true }))

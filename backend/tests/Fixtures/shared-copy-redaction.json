@@ -467,6 +467,48 @@
         "response_body": "{\"token\":\"[redacted]\"}",
         "response_body_text": "[redacted]"
       }
+    },
+    {
+      "name": "search params whose names merely contain key or auth stay, with their echoes",
+      "example": {
+        "request_url": "https://api.test/items?keyword=shoes-red&author=jane-doe&sort_key=created",
+        "request_headers": null,
+        "request_query_params": { "keyword": "shoes-red", "author": "jane-doe", "sort_key": "created" },
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"next\":\"/items?keyword=shoes-red\",\"by\":\"jane-doe\",\"sorted\":\"created\"}",
+        "response_body_text": "shoes-red by jane-doe"
+      },
+      "expected": {
+        "request_url": "https://api.test/items?keyword=shoes-red&author=jane-doe&sort_key=created",
+        "request_headers": null,
+        "request_query_params": { "keyword": "shoes-red", "author": "jane-doe", "sort_key": "created" },
+        "request_body": null,
+        "response_headers": null,
+        "response_body": "{\"next\":\"/items?keyword=shoes-red\",\"by\":\"jane-doe\",\"sorted\":\"created\"}",
+        "response_body_text": "shoes-red by jane-doe"
+      }
+    },
+    {
+      "name": "credential-named params are masked, with their echoes",
+      "example": {
+        "request_url": "https://api.test/items?api_key=cred-01-value&access_token=cred-02-value&token=cred-03-value&password=cred-04-value&key=cred-05-value&auth=cred-06-value",
+        "request_headers": null,
+        "request_query_params": { "authorization": "cred-07-value", "aws_access_key": "cred-08-value", "Ocp-Apim-Subscription-Key": "cred-09-value", "X-Amz-Credential": "cred-10-value", "api%5Fkey": "cred-11-value", "filter[token]": "cred-12-value", "user[key]": "cred-13-value", "app_key": "cred-14-value", "application_key": "cred-15-value", "consumer_key": "cred-16-value", "signing_key": "cred-17-value", "client_key": "cred-18-value", "token[]": "cred-19-value", "api_key[0]": "cred-20-value", "key[0]": "cred-21-value" },
+        "request_body": null,
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": "cred-01-value cred-02-value cred-03-value cred-04-value cred-05-value cred-06-value cred-07-value cred-08-value cred-09-value cred-10-value cred-11-value cred-12-value cred-13-value cred-14-value cred-15-value cred-16-value cred-17-value cred-18-value cred-19-value cred-20-value cred-21-value"
+      },
+      "expected": {
+        "request_url": "https://api.test/items?api_key=[redacted]&access_token=[redacted]&token=[redacted]&password=[redacted]&key=[redacted]&auth=[redacted]",
+        "request_headers": null,
+        "request_query_params": { "authorization": "[redacted]", "aws_access_key": "[redacted]", "Ocp-Apim-Subscription-Key": "[redacted]", "X-Amz-Credential": "[redacted]", "api%5Fkey": "[redacted]", "filter[token]": "[redacted]", "user[key]": "[redacted]", "app_key": "[redacted]", "application_key": "[redacted]", "consumer_key": "[redacted]", "signing_key": "[redacted]", "client_key": "[redacted]", "token[]": "[redacted]", "api_key[0]": "[redacted]", "key[0]": "[redacted]" },
+        "request_body": null,
+        "response_headers": null,
+        "response_body": null,
+        "response_body_text": "[redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted]"
+      }
     }
   ]
 }

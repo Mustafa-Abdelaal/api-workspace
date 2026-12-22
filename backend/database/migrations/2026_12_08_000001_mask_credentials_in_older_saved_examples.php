@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
  * (`SharedCopyRedactor::maskedExamplePayload`): secret values become `[redacted]`, `{{variable}}` references
  * and the Examples themselves stay. One rule is narrower than the import's, because nothing here can be
  * undone: a query param is a credential only when its name is a credential field's (`api_key`,
- * `access_token`, `password`…) or the one the endpoint's auth injects, so `keyword` or `author` stay.
+ * `access_token`, `password`…) or the one the endpoint's auth injects. The import additionally masks
+ * `key`, `auth` and `…access_key` names.
  *
  * Only Examples created before the import began masking are checked, and not the "From contract" ones sync
  * generates from the spec's samples. Masked rows come out unchanged, so running it again writes nothing; only a changed column

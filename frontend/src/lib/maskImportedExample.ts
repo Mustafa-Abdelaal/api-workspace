@@ -1,5 +1,5 @@
-import { looksSecretLike, redactSharedRequest, redactSharedResponseHeaders, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
-import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { redactSharedRequest, redactSharedResponseHeaders, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import { isRequestCredentialField, redactSharedRequestBody,redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import type { ImportPlanExample } from '@/lib/importPostman'
 import type { CreateExamplePayload } from '@/types/example'
 
@@ -67,36 +67,50 @@ function queryPairs(url: string | null): Array<[string, string]> {
   })
 }
 
-/** Keys of a URL's query string that look like a credential, for `redactSharedRequest`. */
-function credentialQueryKeys(url: string | null): string[] {
-  return queryPairs(url).map(([key]) => key).filter((key) => key && looksSecretLike(key))
+/** Whether a query param's name says it holds a credential: a credential field's name (`api_key`,
+ *  `access_token`, `password`…) or one of the query-only names (`key`, `auth`, `…access_key`). Narrower
+ *  than `looksSecretLike`, so `keyword` and `author` stay. Every bracket part is judged too
+ *  (`filter[token]`, `token[]`, `key[0]`). */
+function isCredentialQueryParam(rawName: string): boolean {
+  let name = rawName
+  try { name = decodeURIComponent(rawName) } catch { /* keep raw name */ }
+  return [name, ...name.split(/[[\]]/).filter(Boolean)].some((part) =>
+    isRequestCredentialField(part) ||
+    /^(?:key|auth|authorization)$|(?:accesskey|subscriptionkey|sessionkey|authkey|appkey|applicationkey|consumerkey|signingkey|clientkey|credentials?)$/.test(part.toLowerCase().replace(/[_-]/g, '')))
+}
+
+/** Keys of a URL's query string that name a credential, for `redactSharedRequest`. */
+function credentialQueryKeys(url: string | null, isSecret: (name: string) => boolean): string[] {
+  return queryPairs(url).map(([key]) => key).filter((key) => key && isSecret(key))
 }
 
 /** The values of those params, so a response that echoes one is masked too. */
-function credentialQueryValues(url: string | null): string[] {
-  return queryPairs(url).filter(([key, value]) => value && looksSecretLike(key)).map(([, value]) => value)
+function credentialQueryValues(url: string | null, isSecret: (name: string) => boolean): string[] {
+  return queryPairs(url).filter(([key, value]) => value && isSecret(key)).map(([, value]) => value)
 }
 
 /** An example from the Postman file as it may be stored where every project member can read it: masked
  *  with the rules Save as Example uses (credential headers, credential body fields, credential query
- *  params and response headers), which an export would otherwise write out again. */
-function maskExample(example: ImportPlanExample): { payload: CreateExamplePayload; masked: boolean } {
+ *  params and response headers), which an export would otherwise write out again. `authParams` are the
+ *  query params the request's own auth writes, secret whatever their name. */
+function maskExample(example: ImportPlanExample, authParams: string[]): { payload: CreateExamplePayload; masked: boolean } {
+  const isSecret = (name: string) => authParams.includes(name) || isCredentialQueryParam(name)
   // The credentials the example's request sent, so a response that echoes one (a `next` link with the key) is masked too.
-  const credentialKeys = { headers: [] as string[], query: credentialQueryKeys(example.requestUrl) }
+  const credentialKeys = { headers: [] as string[], query: credentialQueryKeys(example.requestUrl, isSecret) }
   const shared = redactSharedRequest(
     { url: example.requestUrl ?? '', headers: example.requestHeaders ?? {} },
     credentialKeys,
   )
   const secrets = [
     ...sentCredentialValues({ method: example.requestMethod ?? 'GET', url: example.requestUrl ?? '', headers: example.requestHeaders ?? {}, body: null }, credentialKeys),
-    ...credentialQueryValues(example.requestUrl),
-    ...Object.entries(example.requestQueryParams ?? {}).filter(([key, value]) => value && looksSecretLike(key)).map(([, value]) => value),
+    ...credentialQueryValues(example.requestUrl, isSecret),
+    ...Object.entries(example.requestQueryParams ?? {}).filter(([key, value]) => value && isSecret(key)).map(([, value]) => value),
   ]
   const requestBody = example.requestBody ? redactSharedRequestBody(JSON.stringify(example.requestBody), secrets) : null
   const responseBody = example.responseBody ? redactSharedResponseBody(JSON.stringify(example.responseBody), secrets) : null
   const responseText = example.responseBodyText ? redactSharedResponseBody(example.responseBodyText, secrets) : null
   const queryParams = example.requestQueryParams
-    ? keepReferences(example.requestQueryParams, Object.fromEntries(Object.entries(example.requestQueryParams).map(([key, value]) => [key, looksSecretLike(key) ? REDACTED_HEADER_VALUE : value])))
+    ? keepReferences(example.requestQueryParams, Object.fromEntries(Object.entries(example.requestQueryParams).map(([key, value]) => [key, isSecret(key) ? REDACTED_HEADER_VALUE : value])))
     : null
   const requestHeaders = example.requestHeaders ? keepReferences(example.requestHeaders, shared.headers) : null
   const responseHeaders = example.responseHeaders ? keepReferences(example.responseHeaders, redactSharedResponseHeaders(example.responseHeaders, [])) : null
@@ -121,12 +135,12 @@ function maskExample(example: ImportPlanExample): { payload: CreateExamplePayloa
   return { payload, masked }
 }
 
-export function maskImportedExample(example: ImportPlanExample): CreateExamplePayload & { masked: boolean } {
-  const { payload, masked } = maskExample(example)
+export function maskImportedExample(example: ImportPlanExample, authParams: string[] = []): CreateExamplePayload & { masked: boolean } {
+  const { payload, masked } = maskExample(example, authParams)
   return { ...payload, masked }
 }
 
 /** The same example as a payload to store, without the flag. */
-export function maskedExamplePayload(example: ImportPlanExample): CreateExamplePayload {
-  return maskExample(example).payload
+export function maskedExamplePayload(example: ImportPlanExample, authParams: string[] = []): CreateExamplePayload {
+  return maskExample(example, authParams).payload
 }

@@ -2960,6 +2960,40 @@ describe('executeImport', () => {
     expect(plan.changes.some((change) => change.what === IMPORT_CHANGE_TEXT.maskedExamples)).toBe(false)
   })
 
+  it('masks the query param the request auth writes, whatever its name, with its echo', async () => {
+    const url = '/me?sig=LITERALSIGNATURE1&page=2'
+    const col = makeCollection({
+      item: [{
+        name: 'Me',
+        request: { method: 'GET', url: { raw: url }, auth: { type: 'apikey', apikey: [{ key: 'key', value: 'sig' }, { key: 'value', value: '{{sig}}' }, { key: 'in', value: 'query' }] } },
+        response: [{ name: 'OK', code: 200, body: '{"sent":"LITERALSIGNATURE1"}', originalRequest: { method: 'GET', url: { raw: url } } }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    const stored = vi.mocked(createExample).mock.calls[0][1]
+    expect(stored.request_url).toBe('/me?sig=[redacted]&page=2')
+    expect(stored.response_body).toEqual({ sent: '[redacted]' })
+    expect(plan.changes.some((change) => change.what === IMPORT_CHANGE_TEXT.maskedExamples)).toBe(true)
+  })
+
+  it('masks the auth’s query param when the file holds the API key as plain text', async () => {
+    const url = '/weather?q=Cairo&appid=REALKEY123'
+    const col = makeCollection({
+      item: [{
+        name: 'Weather',
+        request: { method: 'GET', url: { raw: url }, auth: { type: 'apikey', apikey: [{ key: 'key', value: 'appid' }, { key: 'value', value: 'REALKEY123' }, { key: 'in', value: 'query' }] } },
+        response: [{ name: 'OK', code: 200, body: '{"sent":"REALKEY123"}', originalRequest: { method: 'GET', url: { raw: url } } }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    const stored = vi.mocked(createExample).mock.calls[0][1]
+    expect(stored.request_url).toBe('/weather?q=Cairo&appid=[redacted]')
+    expect(stored.response_body).toEqual({ sent: '[redacted]' })
+    expect(plan.changes.some((change) => change.what === IMPORT_CHANGE_TEXT.maskedExamples)).toBe(true)
+  })
+
   it('keeps a {{variable}} query value in an example URL and masks a literal one', async () => {
     const url = '/me?api_key={{apiKey}}&token=LITERALURLTOKEN1&page=2'
     const col = makeCollection({

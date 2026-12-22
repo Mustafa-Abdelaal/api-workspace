@@ -232,6 +232,9 @@ export interface ImportPlanEndpoint {
    *  request- or folder-level auth in between). A new project takes that root auth as its
    *  Default Auth, and these endpoints then import as 'inherit' (see `executeImport`). */
   inheritsCollectionAuth: boolean
+  /** Query params the request's effective Postman API-key auth writes, so their values are masked in
+   *  its Examples. Read before mapping: a literal key maps to no `authConfig` at all. */
+  authQueryParams?: string[]
   description: string | null
   /** Postman's `url.query` rows, mapped onto the endpoint's own `query_params` — the path
    *  then carries no `?...` of its own. `null` when the url has no `query` array. */
@@ -933,6 +936,12 @@ type MappedAuth = NonNullable<ImportPlan['collectionAuth']>
  *  (imports as 'inherit' with a `changes` entry). */
 type AuthMapping = MappedAuth | 'none' | 'empty' | 'unsupported'
 
+function postmanAuthQueryParams(auth: PostmanAuth | undefined): string[] {
+  if (auth?.type !== 'apikey') return []
+  const { key, in: location } = authValues(auth.apikey)
+  return location === 'query' ? [key || 'api_key'] : []
+}
+
 function mapPostmanAuth(auth: PostmanAuth): AuthMapping {
   switch (auth.type) {
     case 'noauth':
@@ -1343,6 +1352,7 @@ function traverseItems(
       const authType: ImportPlanEndpoint['authType'] = mapped ? mapped.authType : mapping === 'none' ? 'none' : 'inherit'
       const { body: bodyValue, bodyMode } = extractBody(req.body)
       const endpointId = nextEndpointId()
+      const authQueryParams = postmanAuthQueryParams(effective?.auth)
       const scriptRules = requestScriptRules(item.event)
       changes.push(...requestChanges(item, req, name, endpointId, parentFolderId, scriptRules.rules, scriptRules.hasOtherCode))
       endpoints.push({
@@ -1353,6 +1363,7 @@ function traverseItems(
         authType,
         authConfig: mapped?.authConfig ?? null,
         inheritsCollectionAuth: effective?.fromCollection ?? false,
+        authQueryParams,
         description: extractDescription(req.description),
         queryParams: extractQueryParams(req.url),
         folderId: parentFolderId,
@@ -1370,7 +1381,7 @@ function traverseItems(
       })
       // Examples are readable by every project member, so a literal credential in one is masked on
       // the way in (`executeImport`); the report says which requests it happened to.
-      if (examples.some((example) => maskImportedExample(example).masked)) {
+      if (examples.some((example) => maskImportedExample(example, authQueryParams).masked)) {
         changes.push({ group: 'changed', what: IMPORT_CHANGE_TEXT.maskedExamples, subject: name, endpointId, folderId: parentFolderId })
       }
       // An auth type the app can't represent falls back to 'inherit' above without
@@ -2264,7 +2275,7 @@ export async function executeImport(
     for (const [order, ex] of ep.examples.entries()) {
       // Masked like Save as Example and the Enrich import do: every project member can read examples.
       await savingImport(`Example "${ex.name}" of request "${ep.name}"`, () => createExample(created.id, {
-        ...maskedExamplePayload(ex),
+        ...maskedExamplePayload(ex, ep.authQueryParams),
         // The collection's order, so the Examples list and a later export keep it.
         order,
       }))
