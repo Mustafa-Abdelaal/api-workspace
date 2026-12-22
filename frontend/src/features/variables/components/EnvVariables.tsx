@@ -19,7 +19,7 @@ import {
 } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useVariableOverrideList, useCreateVariableOverride } from '@/features/variables/queries/usePersonalVariables'
-import { type PendingVar, focusVariableRow } from './variableRows'
+import { type PendingVar, focusVariableRow, matchesVariableFilter } from './variableRows'
 import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning, VARIABLE_NAME_CELL, VARIABLE_VALUE_CELL } from './VariableRowParts'
 
 /** A shared environment row's way to a personal override (VAR-OVERRIDE-ADD). Overridden here:
@@ -169,7 +169,13 @@ function DefaultVariableRow({
 
 /** `prefill` is one request to show a key here (a new object each time, so picking the same
  *  variable again scrolls to it and focuses it again). */
-export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: boolean; prefill?: { key: string } }) {
+export function EnvVariables({ env, canEdit, prefill, filter = '' }: {
+  env: Environment
+  canEdit: boolean
+  prefill?: { key: string }
+  /** The panel's name filter; hides saved rows only, never a row still being added. */
+  filter?: string
+}) {
   const envId = env.id
   const [pending, setPending] = useState<PendingVar[]>([])
   // A row that just changed kind (Set for / Reset): focus it once the refreshed list renders it.
@@ -319,12 +325,19 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
     )
   }
 
+  // Filtered for display only: `ownRows` and `defaultRows` stay whole for the logic above.
+  const visibleOwnRows = ownRows.filter((v) => matchesVariableFilter(v.key, filter))
+  const visibleDefaultRows = defaultRows.filter((pv) => matchesVariableFilter(pv.key, filter))
+
   return (
     <div ref={rootRef} className="flex flex-col gap-1 py-1">
       {ownRows.length === 0 && defaultRows.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
-      {!canEdit && ownRows.map((v) => (
+      {ownRows.length + defaultRows.length > 0 && visibleOwnRows.length + visibleDefaultRows.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-1">No match</p>
+      )}
+      {!canEdit && visibleOwnRows.map((v) => (
         <div key={v.id} data-variable-key={v.key}>
           <div className="flex items-center gap-1">
             <span className={`${VARIABLE_NAME_CELL} h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate`} title={v.key}>{v.key}</span>
@@ -336,7 +349,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
           {replacedDefault(v.key)}
         </div>
       ))}
-      {canEdit && ownRows.map((v) => (
+      {canEdit && visibleOwnRows.map((v) => (
         <div key={v.id} data-variable-key={v.key}>
           <div className="flex items-center gap-1">
             <Input className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`} placeholder="variable_name" defaultValue={v.key} title={v.key}
@@ -385,7 +398,7 @@ export function EnvVariables({ env, canEdit, prefill }: { env: Environment; canE
           {replacedDefault(v.key)}
         </div>
       ))}
-      {defaultRows.map((pv) => (
+      {visibleDefaultRows.map((pv) => (
         <DefaultVariableRow
           key={`default-${pv.key}`}
           projectKey={pv.key.trim()}

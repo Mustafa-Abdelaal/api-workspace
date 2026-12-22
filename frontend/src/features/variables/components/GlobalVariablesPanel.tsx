@@ -16,7 +16,8 @@ import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { EnvironmentComparisonDialog } from './EnvironmentComparisonDialog'
 import { EnvVariables } from './EnvVariables'
 import { EnvironmentRow } from './EnvironmentRow'
-import { type PendingVar, focusVariableRow } from './variableRows'
+import { type PendingVar, focusVariableRow, matchesVariableFilter } from './variableRows'
+import { VariableFilterInput } from './VariableFilterInput'
 import { MaskedVariableValue, EditableVariableValue, BaseUrlNearMissWarning, VARIABLE_NAME_CELL, VARIABLE_VALUE_CELL } from './VariableRowParts'
 import {
   Dialog,
@@ -110,7 +111,7 @@ const ONLY_YOU_EXPLANATION =
 const OVERRIDES_EXPLANATION =
   "An override is your own value for one of this project's shared variables: you get it, teammates keep the shared one. Add one with Override a shared variable below, or Use my own value on a Project tab row. It applies in every environment of this project, or in just one; one environment's own override beats an all-environments one. Checked before environment and project variables everywhere a variable is resolved. Leave an override blank to fall back to the shared value."
 
-function GlobalTab() {
+function GlobalTab({ filter, onClearFilter }: { filter: string; onClearFilter: () => void }) {
   const onlyYouDescId = useId()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: projects } = useProjectList()
@@ -126,6 +127,8 @@ function GlobalTab() {
   const [focusedOverride, setFocusedOverride] = useState<{ id: string; n: number } | null>(null)
   const focusRequestCount = useRef(0)
   function requestOverrideFocus(key: string, environmentId: string | null) {
+    // The row to focus may be one the filter hides.
+    onClearFilter()
     focusRequestCount.current += 1
     setFocusRequest({ key, environmentId, n: focusRequestCount.current })
   }
@@ -230,6 +233,7 @@ function GlobalTab() {
   }
 
   const overrideHint = project && overrideTargets.length > 0
+  const visibleGlobals = globals.filter((v) => matchesVariableFilter(v.key, filter))
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -256,7 +260,10 @@ function GlobalTab() {
           {!isLoading && globals.length === 0 && pending.length === 0 && (
             <p className="text-xs text-muted-foreground px-1 py-2">No global variables yet. Add one below.</p>
           )}
-          {globals.map((v) => (
+          {globals.length > 0 && visibleGlobals.length === 0 && (
+            <p className="text-xs text-muted-foreground px-1 py-2">No match</p>
+          )}
+          {visibleGlobals.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
               <Input
                 className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`}
@@ -341,6 +348,7 @@ function GlobalTab() {
             projectId={selectedProjectId}
             projectName={project.name}
             overrides={overrides}
+            filter={filter}
             overridable={overridable}
             overridableLoading={overridableLoading}
             focusedOverride={focusedOverride}
@@ -364,6 +372,7 @@ function VariableOverridesSection({
   projectId,
   projectName,
   overrides,
+  filter,
   overridable,
   overridableLoading,
   focusedOverride,
@@ -372,6 +381,7 @@ function VariableOverridesSection({
   projectId: string
   projectName: string
   overrides: VariableOverride[]
+  filter: string
   overridable: VariableSuggestion[]
   overridableLoading: boolean
   /** The override row whose value field takes focus when it mounts; a new `n` focuses it again. */
@@ -399,6 +409,8 @@ function VariableOverridesSection({
       Number(a.environment_id != null) - Number(b.environment_id != null) ||
       environmentName(a.environment_id).localeCompare(environmentName(b.environment_id)),
   )
+
+  const visible = sorted.filter((o) => matchesVariableFilter(o.key, filter))
 
   function moveTo(override: VariableOverride, environmentId: string | null) {
     if ((override.environment_id ?? null) === environmentId) return
@@ -444,7 +456,10 @@ function VariableOverridesSection({
       {overrides.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">None yet</p>
       )}
-      {sorted.map((o) => {
+      {overrides.length > 0 && visible.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-1">No match</p>
+      )}
+      {visible.map((o) => {
         const shared = overridable.find((v) => v.key === o.key)
         const isFocusTarget = focusedOverride?.id === o.id
         return (
@@ -685,10 +700,12 @@ function BaseUrlInput({
 function ProjectVariablesSection({
   projectId,
   canEdit,
+  filter,
   actions,
 }: {
   projectId: string
   canEdit: boolean
+  filter: string
   /** Rendered right-aligned on the footer row, next to Add Project Variable (the Compare button). */
   actions?: ReactNode
 }) {
@@ -705,6 +722,9 @@ function ProjectVariablesSection({
   const cancelledRef = useRef(false)
   // The pending row replaces the Add button; hand focus back to it when the row closes.
   useFocusOnClose(adding, addButtonRef)
+
+  // Filtered for display only: the duplicate check below reads every `projectVars` row.
+  const visibleVars = projectVars.filter((v) => matchesVariableFilter(v.key, filter))
 
   function closePending() {
     setAdding(false)
@@ -751,14 +771,17 @@ function ProjectVariablesSection({
           {projectVars.length === 0 && !adding && !isFetching && !create.isPending && (
             <p className="text-xs text-muted-foreground px-1 py-1">No project variables yet.</p>
           )}
-          {!canEdit && projectVars.map((v) => (
+          {projectVars.length > 0 && visibleVars.length === 0 && (
+            <p className="text-xs text-muted-foreground px-1 py-1">No match</p>
+          )}
+          {!canEdit && visibleVars.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
               <span className={`${VARIABLE_NAME_CELL} h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate`} title={v.key}>{v.key}</span>
               {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
               <MaskedVariableValue value={v.value ?? ''} />
             </div>
           ))}
-          {canEdit && projectVars.map((v) => (
+          {canEdit && visibleVars.map((v) => (
             <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
               <Input className={`${VARIABLE_NAME_CELL} h-7 font-mono text-[13px] font-medium text-foreground`} placeholder="variable_name" defaultValue={v.key} title={v.key}
                 onBlur={(e) => {
@@ -892,7 +915,7 @@ function ProjectVariablesSection({
 // its own variables — an environment value left empty uses the project variable
 // of the same key. Add Environment remains at the bottom of the list.
 
-function ProjectTab() {
+function ProjectTab({ filter }: { filter: string }) {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -1030,6 +1053,7 @@ function ProjectTab() {
       <ProjectVariablesSection
         projectId={selectedProjectId}
         canEdit={canEdit}
+        filter={filter}
         actions={
           <Button
             variant="ghost"
@@ -1069,6 +1093,7 @@ function ProjectTab() {
                   <EnvVariables
                     env={env}
                     canEdit={canEdit}
+                    filter={filter}
                     prefill={prefillTarget?.envId === env.id ? prefillTarget : undefined}
                   />
                 </div>
@@ -1133,6 +1158,18 @@ export function GlobalVariablesPanel() {
   const activeTab = useUIStore((s) => s.globalVariablesPanelTab)
   const setActiveTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  // Closing the panel unmounts it, which clears the text; full screen only hides it.
+  const [filter, setFilter] = useState('')
+  // A jump to a variable (Search everywhere, an unresolved key, Use my own value) must not land on
+  // a hidden row. Cleared during render, so the row is there when the tab's focus effect runs.
+  const jump = useUIStore(
+    (s) => s.pendingVariableKeyToFocus ?? s.pendingGlobalVariableKeyToFocus ?? s.pendingOverrideToFocus,
+  )
+  const [seenJump, setSeenJump] = useState(jump)
+  if (jump !== seenJump) {
+    setSeenJump(jump)
+    if (jump != null) setFilter('')
+  }
 
   return (
     <aside className="w-full flex flex-col overflow-hidden" aria-label="Variables">
@@ -1152,9 +1189,10 @@ export function GlobalVariablesPanel() {
           </button>
         ))}
       </div>
+      <VariableFilterInput value={filter} onChange={setFilter} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        {activeTab === 'global' && <GlobalTab />}
-        {activeTab === 'project' && <ProjectTab />}
+        {activeTab === 'global' && <GlobalTab filter={filter} onClearFilter={() => setFilter('')} />}
+        {activeTab === 'project' && <ProjectTab filter={filter} />}
       </div>
     </aside>
   )
