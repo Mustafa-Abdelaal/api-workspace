@@ -5,9 +5,11 @@
 #   - the agent, once per finished feature (--full --fix) and while working (default, --fix)
 #   - quality-gate / env-check skills (--full)
 #
-# Usage: scripts/verify.sh [--changed | --staged | --full] [--fix] [--quiet] [--plan] [--check-full]
+# Usage: scripts/verify.sh [--changed | --staged | --full | --since <ref>] [--fix] [--quiet] [--plan] [--check-full]
 #   --changed  files modified vs HEAD + untracked (default)
 #   --staged   files in the git index
+#   --since <ref>  files changed between <ref> and the working tree, plus everything --changed takes (for a
+#              worktree whose work is already committed, e.g. a workboy item run)
 #   --full     whole repo, all suites (the one run per feature; records the pass commit-msg checks)
 #   --fix      auto-apply Pint formatting before checking (formatting only, never semantics)
 #   --quiet    print only failures and the final verdict
@@ -47,21 +49,32 @@ FIX=0
 QUIET=0
 PLAN=0
 CHECK_FULL=0
-for arg in "$@"; do
-  case "$arg" in
+SINCE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --changed) MODE=changed ;;
     --staged) MODE=staged ;;
     --full) MODE=full ;;
+    --since)
+      case "${2:-}" in ''|--*) echo "verify.sh: --since needs a commit, e.g. --since main" >&2; exit 2 ;; esac
+      MODE=since; SINCE="$2"; shift ;;
+    --since=*) MODE=since; SINCE="${1#--since=}" ;;
     --fix) FIX=1 ;;
     --quiet) QUIET=1 ;;
     --plan) PLAN=1 ;;
     --check-full) CHECK_FULL=1 ;;
-    *) echo "verify.sh: unknown argument '$arg'" >&2; exit 2 ;;
+    *) echo "verify.sh: unknown argument '$1'" >&2; exit 2 ;;
   esac
+  shift
 done
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "verify.sh: not inside a git repository" >&2; exit 2; }
 cd "$ROOT" || exit 2
+# Resolved to a hash here: a failed `git diff` below would leave an empty file set, which passes.
+if [ "$MODE" = since ]; then
+  SINCE_COMMIT="$(git rev-parse --verify --quiet "$SINCE^{commit}")" \
+    || { echo "verify.sh: --since: '$SINCE' is not a commit in this repository" >&2; exit 2; }
+fi
 
 LOG_DIR="$(git rev-parse --git-dir)/verify-logs"
 mkdir -p "$LOG_DIR"
@@ -111,6 +124,13 @@ elif [ "$MODE" = changed ]; then
   UNTRACKED="$(git ls-files --others --exclude-standard)"
   ALL_FILES="$(printf '%s\n%s\n' "$(git diff --name-only --no-renames --diff-filter=ACMRD HEAD)" "$UNTRACKED" | grep . | sort -u)"
   FILES="$(printf '%s\n%s\n' "$(git diff --name-only --diff-filter=ACMR HEAD)" "$UNTRACKED" | grep . | sort -u)"
+elif [ "$MODE" = since ]; then
+  # HEAD too: a file edited back to its <ref> content differs from HEAD only, and a pass must cover it.
+  UNTRACKED="$(git ls-files --others --exclude-standard)"
+  ALL_FILES="$(printf '%s\n%s\n%s\n' "$(git diff --name-only --no-renames --diff-filter=ACMRD "$SINCE_COMMIT")" \
+    "$(git diff --name-only --no-renames --diff-filter=ACMRD HEAD)" "$UNTRACKED" | grep . | sort -u)"
+  FILES="$(printf '%s\n%s\n%s\n' "$(git diff --name-only --diff-filter=ACMR "$SINCE_COMMIT")" \
+    "$(git diff --name-only --diff-filter=ACMR HEAD)" "$UNTRACKED" | grep . | sort -u)"
 else
   ALL_FILES=""
   FILES=""
@@ -156,7 +176,7 @@ fi
 LOAD_AT_START="$(awk '{print int($1 + 0.5)}' /proc/loadavg 2>/dev/null || echo 0)"
 
 # A commit whose staged code is exactly what a green run checked doesn't run it all again: the last
-# green --changed or --full run (last-pass), or the feature's --full run (last-full-pass).
+# green --changed, --since or --full run (last-pass), or the feature's --full run (last-full-pass).
 if [ "$MODE" = staged ]; then
   IDX="$(index_identity)"
   for stamp in last-full-pass last-pass; do
@@ -169,7 +189,7 @@ fi
 
 if [ $RUN_BACKEND$RUN_FRONTEND$RUN_E2E = 000 ]; then
   [ $QUIET = 1 ] || echo "verify: no backend/frontend/e2e source changes — nothing to check."
-  if [ "$MODE" = changed ]; then mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"; fi
+  if [ "$MODE" = changed ] || [ "$MODE" = since ]; then mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"; fi
   exit 0
 fi
 
@@ -492,7 +512,7 @@ if [ ${#FAILED[@]} -gt 0 ]; then
   exit 1
 fi
 echo "verify: PASSED — ${PASSED[*]}"
-if [ "$MODE" = changed ] || [ "$MODE" = full ]; then
+if [ "$MODE" = changed ] || [ "$MODE" = since ] || [ "$MODE" = full ]; then
   if [ "$(tree_identity)" = "$FP_START" ]; then
     mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"
     [ "$MODE" = full ] && echo "$FP_START" > "$STATE_DIR/last-full-pass"

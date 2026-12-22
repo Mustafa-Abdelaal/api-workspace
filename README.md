@@ -517,6 +517,7 @@ The **In Postman** column is Postman's key for the same action, for people comin
 ```bash
 scripts/verify.sh --fix      # while you work: only what you changed (vs HEAD + untracked) — lint, types, related tests
 scripts/verify.sh --staged   # what's staged (this is what pre-commit runs)
+scripts/verify.sh --since main   # everything changed since a commit, committed or not (what workboy's item runs use)
 scripts/verify.sh --full --fix  # once, at the end of a feature: Pint, Larastan, all PHPUnit, ESLint, tsc -b, all Vitest, e2e tsc
 ```
 
