@@ -175,10 +175,9 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   async function handleRunOnly() {
     if (!parsed || isRunning) return
 
-    // Run Only is a throwaway send, so it always goes through the Scratchpad: running it in
-    // the open endpoint tab would overwrite that tab's URL, body and unsaved edits.
-    openScratchpad()
-    const tabId = 'scratchpad'
+    // Run Only is a throwaway send, so it gets a new quick-request tab: running it in an open
+    // tab would overwrite that tab's URL, body and unsaved edits.
+    const tabId = openScratchpad()
 
     // Populate the panel (URL/method/headers/body + form rows) to match what's
     // actually about to run.

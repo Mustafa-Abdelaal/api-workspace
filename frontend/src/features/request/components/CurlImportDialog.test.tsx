@@ -167,6 +167,26 @@ describe('CurlImportDialog', () => {
     expect(endpointDraft.method).toBe('GET')
   })
 
+  it('Run Only opens another quick request and leaves a typed one as it was', async () => {
+    server.use(
+      http.post('https://api.example.com/users', () => HttpResponse.json({ ok: true })),
+    )
+    const user = userEvent.setup()
+    const typed = useUIStore.getState().openScratchpad()
+    useUIStore.getState().replaceDraft(typed, { method: 'GET', url: 'https://typed.example.com', headers: [], body: '' })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), { target: { value: BODY_CURL } })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+    await user.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => expect(useUIStore.getState().activeTabId).not.toBe(typed))
+    const { activeTabId, requestDrafts, openTabs } = useUIStore.getState()
+    expect(openTabs).toHaveLength(2)
+    expect(requestDrafts[activeTabId!].url).toBe('https://api.example.com/users')
+    expect(requestDrafts[typed].url).toBe('https://typed.example.com')
+  })
+
   // Regression test for the openTab -> loadExampleIntoDraft ordering race: unlike the
   // "creates the endpoint with auth extracted..." test above, this deliberately does NOT
   // pre-seed requestDrafts[endpointId] via initDraft — a freshly created endpoint's tab

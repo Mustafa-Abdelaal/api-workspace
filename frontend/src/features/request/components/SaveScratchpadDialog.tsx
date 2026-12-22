@@ -35,7 +35,6 @@ import { activateEnvironment } from '@/features/variables/api'
 import { useEnvironmentBaseUrlEntries } from '@/hooks/useWorkflowBaseUrls'
 import type { CreateEndpointPayload, EndpointAuthType } from '@/types/endpoint'
 
-const TAB_ID = 'scratchpad'
 const NAME_MAX = 255
 
 const PROJECT_AUTH_LABELS: Partial<Record<EndpointAuthType, string>> = {
@@ -64,6 +63,8 @@ function urlHost(url: string): string | null {
 }
 
 interface SaveScratchpadDialogProps {
+  /** The quick-request tab whose request is saved. */
+  tabId: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -74,7 +75,7 @@ interface SaveScratchpadDialogProps {
  * the environment that resolves that Base URL to the host it was sent to selected, so the saved
  * request goes where the Scratchpad's did.
  */
-export function SaveScratchpadDialog({ open, onOpenChange }: SaveScratchpadDialogProps) {
+export function SaveScratchpadDialog({ tabId, open, onOpenChange }: SaveScratchpadDialogProps) {
   const nameInputRef = useRef<HTMLInputElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -82,13 +83,13 @@ export function SaveScratchpadDialog({ open, onOpenChange }: SaveScratchpadDialo
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">Save as Endpoint</DialogTitle>
         </DialogHeader>
-        {open && <SaveScratchpadForm nameInputRef={nameInputRef} onClose={() => onOpenChange(false)} />}
+        {open && <SaveScratchpadForm tabId={tabId} nameInputRef={nameInputRef} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function SaveScratchpadForm({ nameInputRef, onClose }: { nameInputRef: RefObject<HTMLInputElement | null>; onClose: () => void }) {
+function SaveScratchpadForm({ tabId, nameInputRef, onClose }: { tabId: string; nameInputRef: RefObject<HTMLInputElement | null>; onClose: () => void }) {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: projects, isLoading } = useProjectList()
   const editable = (projects ?? []).filter((p) => p.my_can_edit)
@@ -117,6 +118,7 @@ function SaveScratchpadForm({ nameInputRef, onClose }: { nameInputRef: RefObject
     <SaveScratchpadFields
       // Remounting per project resets its environment-dependent state; name and folder live above.
       key={projectId}
+      tabId={tabId}
       projectId={projectId}
       projectPicker={
         <div className="flex flex-col gap-1.5">
@@ -153,6 +155,7 @@ function SaveScratchpadForm({ nameInputRef, onClose }: { nameInputRef: RefObject
 }
 
 interface SaveScratchpadFieldsProps {
+  tabId: string
   projectId: string
   projectPicker: React.ReactNode
   name: string | null
@@ -164,6 +167,7 @@ interface SaveScratchpadFieldsProps {
 }
 
 function SaveScratchpadFields({
+  tabId,
   projectId,
   projectPicker,
   name,
@@ -174,8 +178,8 @@ function SaveScratchpadFields({
   onClose,
 }: SaveScratchpadFieldsProps) {
   const queryClient = useQueryClient()
-  const method = useUIStore((s) => s.requestDrafts[TAB_ID]?.method ?? 'GET')
-  const draftUrl = useUIStore((s) => s.requestDrafts[TAB_ID]?.url ?? '')
+  const method = useUIStore((s) => s.requestDrafts[tabId]?.method ?? 'GET')
+  const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
@@ -183,7 +187,7 @@ function SaveScratchpadFields({
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
   const hasAuthorizationHeader = useUIStore((s) =>
-    (s.requestDrafts[TAB_ID]?.headers ?? []).some((h) => isAuthorizationHeader(h.key)),
+    (s.requestDrafts[tabId]?.headers ?? []).some((h) => isAuthorizationHeader(h.key)),
   )
 
   const { data: projects } = useProjectList()
@@ -233,7 +237,7 @@ function SaveScratchpadFields({
     e.preventDefault()
     if (!urlPath || !environmentsSettled || createEndpoint.isPending) return
     const state = useUIStore.getState()
-    const draft = state.requestDrafts[TAB_ID]
+    const draft = state.requestDrafts[tabId]
     // An Authorization header is never saved: on a shared endpoint every member could read it,
     // and it would beat the project's auth at Send.
     const headers = (draft?.headers ?? [])
@@ -249,8 +253,8 @@ function SaveScratchpadFields({
       folder_id: folderId,
       query_params: queryParams.length > 0 ? queryParams : null,
       headers: headers.length > 0 ? headers : null,
-      path_params: pickPathParams(target.path, state.pathParamDrafts[TAB_ID]),
-      ...scratchpadBody(method, state.bodyModes[TAB_ID], draft?.body ?? '', state.formRows[TAB_ID], state.urlencodedRows[TAB_ID], state.multipartRows[TAB_ID]),
+      path_params: pickPathParams(target.path, state.pathParamDrafts[tabId]),
+      ...scratchpadBody(method, state.bodyModes[tabId], draft?.body ?? '', state.formRows[tabId], state.urlencodedRows[tabId], state.multipartRows[tabId]),
     }
     createEndpoint.mutate(payload, {
       onSuccess: (endpoint) => {

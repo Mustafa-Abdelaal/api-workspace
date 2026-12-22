@@ -24,7 +24,7 @@ function seed(url = 'https://example.com/live-test?page=1', method: 'GET' | 'POS
 }
 
 async function renderPanel() {
-  const view = renderWithProviders(<ScratchpadPanel />)
+  const view = renderWithProviders(<ScratchpadPanel tabId={TAB} />)
   await screen.findByRole('combobox', { name: 'HTTP method' })
   return view
 }

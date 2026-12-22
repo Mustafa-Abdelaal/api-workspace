@@ -22,7 +22,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Save',                   mac: ['⌘S'],   win: ['Ctrl+S'], postman: 'Ctrl/⌘+S' },
   { action: 'Close active tab',       mac: ['⌥W'],   win: ['Alt+W'], postman: 'Ctrl/⌘+W' },
   { action: 'Reopen closed tab',       mac: ['⌥⇧W'],  win: ['Alt+Shift+W'], postman: 'Ctrl/⌘+Shift+T' },
-  { action: 'New request',            mac: ['Search: New request'], win: ['Search: New request'], postman: 'Ctrl/⌘+T' },
+  { action: 'New request',            mac: ['⌥N'],   win: ['Alt+N'], postman: 'Ctrl/⌘+T' },
   { action: 'Search endpoints',       mac: ['⌘K'],   win: ['Ctrl+K'], postman: 'Ctrl/⌘+K' },
   { action: 'Search everywhere',      mac: ['⇧ ⇧', '⌘⇧K'],  win: ['Shift Shift', 'Ctrl+Shift+K'], postman: 'Ctrl/⌘+K' },
   { action: 'Focus URL bar',          mac: ['⌘L'],   win: ['Ctrl+L'], postman: 'Ctrl/⌘+L' },

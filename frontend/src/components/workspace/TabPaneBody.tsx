@@ -336,7 +336,7 @@ export function TabPaneBody({ tab, focused }: { tab: WorkspaceTab; focused: bool
     <TabErrorBoundary key={activeTab.id}>
       {activeTab.type === 'scratchpad' ? (
         <div className="flex-1 overflow-hidden">
-          <ScratchpadPanel isFocusedPane={focused} />
+          <ScratchpadPanel tabId={activeTab.id} isFocusedPane={focused} />
         </div>
       ) : activeTab.type === 'project' ? (
         <div className="flex-1 overflow-hidden">

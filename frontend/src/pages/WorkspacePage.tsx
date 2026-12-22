@@ -376,6 +376,7 @@ export function WorkspacePage() {
   const pendingNewFolderProjectId = useUIStore((s) => s.pendingNewFolderProjectId)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
+  const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
   const triggerScenarioPanel = useUIStore((s) => s.triggerScenarioPanel)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
@@ -573,6 +574,11 @@ export function WorkspacePage() {
   const leaveFullScreenForChrome = useCallback(() => {
     if (fullScreen && activeTab) setResponseFullScreen(activeTab.id, false)
   }, [fullScreen, activeTab, setResponseFullScreen])
+  /** Alt+N and the empty screen's link: another quick-request tab with the cursor in its address field. */
+  const newRequest = useCallback(() => {
+    leaveFullScreenForChrome()
+    setPendingUrlBarFocusTabId(openScratchpad())
+  }, [leaveFullScreenForChrome, openScratchpad, setPendingUrlBarFocusTabId])
   // A "My recent sends" row opened its endpoint's tab and left the send to load in that tab's pane (TabPaneBody).
   // A request whose tab is not the focused one is cancelled here: a user who moved to another tab just cancels
   // the load, and only a tab that closed itself means the endpoint is gone.
@@ -660,6 +666,10 @@ export function WorkspacePage() {
         } else if (e.shiftKey && e.code === 'KeyD') {
           e.preventDefault()
           toggleTheme()
+        } else if (!e.shiftKey && e.code === 'KeyN') {
+          // New request: Ctrl+T and Ctrl+N belong to the browser.
+          e.preventDefault()
+          if (!e.repeat) newRequest() // a held key would open a row of empty tabs
         } else if (e.shiftKey && e.code === 'KeyN') {
           e.preventDefault()
           leaveFullScreenForChrome()
@@ -817,6 +827,7 @@ export function WorkspacePage() {
     triggerImportEntrypoint,
     triggerScenarioPanel,
     leaveFullScreenForChrome,
+    newRequest,
     triggerRunActiveScenarioSuite,
     formatDraftBody,
     environments,
@@ -944,7 +955,7 @@ export function WorkspacePage() {
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
                 onImport={triggerImportEntrypoint}
                 onNewWorkflow={handleNewWorkflow}
-                onOpenScratchpad={openScratchpad}
+                onOpenScratchpad={newRequest}
                 recentEndpoints={recentEndpoints}
                 favoriteEndpoints={favoriteEndpoints}
                 projects={projects}

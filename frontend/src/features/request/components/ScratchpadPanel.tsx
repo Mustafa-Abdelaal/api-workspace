@@ -25,31 +25,31 @@ import { RequestJournal } from '@/components/journal/RequestJournal'
 import type { JournalEntry } from '@/types/execution'
 import { cn } from '@/lib/utils'
 
-const TAB_ID = 'scratchpad'
-// What the full-screen side menu needs of a tab; the Scratchpad has no project or endpoint.
-const SCRATCHPAD_TAB: WorkspaceTab = { type: 'scratchpad', id: TAB_ID, endpointId: '', projectId: '' }
-
 interface ScratchpadPanelProps {
+  /** The quick-request tab this panel edits; several can be open at once. */
+  tabId: string
   /** False in the pane that doesn't have focus in a split: its page-wide shortcuts then do nothing. */
   isFocusedPane?: boolean
 }
 
-export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps = {}) {
+export function ScratchpadPanel({ tabId, isFocusedPane = true }: ScratchpadPanelProps) {
+  // What the full-screen side menu needs of a tab; a quick request has no project or endpoint.
+  const sideMenuTab: WorkspaceTab = { type: 'scratchpad', id: tabId, endpointId: '', projectId: '' }
   const initDraft = useUIStore((s) => s.initDraft)
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
-  const draftMethod = useUIStore((s) => s.requestDrafts[TAB_ID]?.method)
-  const draftUrl = useUIStore((s) => s.requestDrafts[TAB_ID]?.url)
+  const draftMethod = useUIStore((s) => s.requestDrafts[tabId]?.method)
+  const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url)
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
-  const hasSent = useHasSent(TAB_ID)
+  const hasSent = useHasSent(tabId)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
 
-  const lastExecutedRequest = useExecutionStore((s) => s.tabs[TAB_ID]?.lastExecutedRequest ?? null)
+  const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
 
   // The Auth tab's token of your own: a draft that is never saved (no endpoint behind the Scratchpad).
-  const authDraft = useUIStore((s) => s.authDrafts[TAB_ID])
-  const { execute, cancel, isLoading, buildRequestPreview } = useExecuteRequest(TAB_ID, {
+  const authDraft = useUIStore((s) => s.authDrafts[tabId])
+  const { execute, cancel, isLoading, buildRequestPreview } = useExecuteRequest(tabId, {
     authType: authDraft?.authType,
     authConfig: authDraft?.config,
   })
@@ -60,22 +60,22 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
   const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const send = useCallback(() => {
     // Nothing to send: put the cursor in the address field instead of recording an empty request in History.
-    if (!(useUIStore.getState().requestDrafts[TAB_ID]?.url ?? '').trim()) {
-      setPendingUrlBarFocusTabId(TAB_ID)
+    if (!(useUIStore.getState().requestDrafts[tabId]?.url ?? '').trim()) {
+      setPendingUrlBarFocusTabId(tabId)
       return
     }
-    const method = useUIStore.getState().requestDrafts[TAB_ID]?.method ?? 'GET'
+    const method = useUIStore.getState().requestDrafts[tabId]?.method ?? 'GET'
     guardProductionRun({ kind: 'send', method }, execute)
-  }, [guardProductionRun, execute, setPendingUrlBarFocusTabId])
+  }, [tabId, guardProductionRun, execute, setPendingUrlBarFocusTabId])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
-  useSendActiveRequestCommand(TAB_ID, send)
+  useSendActiveRequestCommand(tabId, send)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
 
   useEffect(() => {
-    initDraft(TAB_ID, { method: 'GET', url: '' })
-  }, [initDraft])
+    initDraft(tabId, { method: 'GET', url: '' })
+  }, [initDraft, tabId])
 
   // Copy, preview and Edit as cURL, with the same shortcuts as an endpoint tab
   // (UX-scratchpad-no-curl-copy): built from what Send would fire, the last sent request first.
@@ -89,7 +89,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
   const {
     fullScreen, enterFullScreen, leaveFullScreen, sideMenuOpen, setSideMenuOpen, closeSideMenu, narrowWindow,
     fullScreenButtonRef, sideMenuToggleRef, sideMenuId, regionProps,
-  } = useResponseFullScreen(TAB_ID, containerRef, curlPreviewOpen || curlEditMode)
+  } = useResponseFullScreen(tabId, containerRef, curlPreviewOpen || curlEditMode)
   const draftAsCurlRequest = curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? '')
 
   async function handleCopyCurl(format: SnippetFormat = 'curl', anchor?: Element | null) {
@@ -105,7 +105,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
   }, [])
 
   function handleApplyCurl(parsed: ParsedCurl) {
-    replaceDraft(TAB_ID, draftFromParsedCurl(parsed))
+    replaceDraft(tabId, draftFromParsedCurl(parsed))
     setCurlEditMode(false)
   }
 
@@ -140,7 +140,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
   }, [send, isFocusedPane])
 
   function handleLoadFromHistory(entry: JournalEntry) {
-    loadFromHistory(TAB_ID, entry)
+    loadFromHistory(tabId, entry)
   }
 
   function handleDragStart(e: React.MouseEvent) {
@@ -192,10 +192,10 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
         {/* ── Execution row ───────────────────────────────────────────────── */}
         {!curlEditMode && <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
           <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
-            <MethodSelector tabId={TAB_ID} />
+            <MethodSelector tabId={tabId} />
             <div className="w-px bg-border/50 self-stretch shrink-0" />
             <URLBar
-              tabId={TAB_ID}
+              tabId={tabId}
               onSend={send}
               isLoading={isLoading}
               onCancel={cancel}
@@ -234,7 +234,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
 
         {/* ── Sub-tab strip + editors (shared with the full-screen side menu) ── */}
         {/* Only one visible mount: full screen shows them in the side menu instead. */}
-        <ScratchpadEditors tabId={TAB_ID} hidden={curlEditMode || fullScreen} />
+        <ScratchpadEditors tabId={tabId} hidden={curlEditMode || fullScreen} />
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}
@@ -272,7 +272,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
             </div>
           </div>
           <div className={layout.collapsed ? 'hidden' : 'flex-1 min-h-0 overflow-auto flex flex-col'}>
-            <ResponseViewer tabId={TAB_ID} />
+            <ResponseViewer tabId={tabId} />
           </div>
           {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
               place ad-hoc requests get recorded since there's no server-side scope to
@@ -283,7 +283,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
         {fullScreen && sideMenuOpen && (
           <ResponseSideMenu
             id={sideMenuId}
-            tab={SCRATCHPAD_TAB}
+            tab={sideMenuTab}
             endpoint={null}
             overlay={narrowWindow}
             curlEditMode={curlEditMode}
@@ -292,7 +292,7 @@ export function ScratchpadPanel({ isFocusedPane = true }: ScratchpadPanelProps =
         )}
       </div>
       {productionRunDialog}
-      <SaveScratchpadDialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen} />
+      <SaveScratchpadDialog tabId={tabId} open={saveDialogOpen} onOpenChange={setSaveDialogOpen} />
     </div>
   )
 }

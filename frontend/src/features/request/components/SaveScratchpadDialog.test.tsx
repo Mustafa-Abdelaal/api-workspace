@@ -81,7 +81,7 @@ describe('SaveScratchpadDialog', () => {
       },
     })
     const user = userEvent.setup()
-    const { queryClient } = renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    const { queryClient } = renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(project.id))).toBeDefined())
     await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-dev'))).toBeDefined())
 
@@ -126,7 +126,7 @@ describe('SaveScratchpadDialog', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://staging.example.com/books', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    const { queryClient } = renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    const { queryClient } = renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
     await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-staging'))).toBeDefined())
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
@@ -147,7 +147,7 @@ describe('SaveScratchpadDialog', () => {
       formRows: { scratchpad: [{ id: 'r1', key: 'qty', value: '2', enabled: true }] },
     })
     const user = userEvent.setup()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/This project has no Base URL, so the full URL is kept/)).toBeInTheDocument()
@@ -174,7 +174,7 @@ describe('SaveScratchpadDialog', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://httpbin.org/anything', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/Authentication: none\. This URL isn't on the project's Base URL/)).toBeInTheDocument()
@@ -204,7 +204,7 @@ describe('SaveScratchpadDialog', () => {
       },
     })
     const user = userEvent.setup()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText("Your Authorization header isn't saved: the endpoint uses the project's auth.")).toBeInTheDocument()
@@ -224,7 +224,7 @@ describe('SaveScratchpadDialog', () => {
     })
     const user = userEvent.setup()
     const onOpenChange = vi.fn()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={onOpenChange} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={onOpenChange} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/which has no auth set/)).toBeInTheDocument()
@@ -241,7 +241,7 @@ describe('SaveScratchpadDialog', () => {
       activeEnvironmentId: null,
       requestDrafts: { scratchpad: { method: 'GET', url: 'http://localhost:5199/books', headers: [], body: '' } },
     })
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/Saving selects the/)).toHaveTextContent('Saving selects the prod-eu PROD environment')
@@ -262,7 +262,7 @@ describe('SaveScratchpadDialog', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://staging.example.com/books', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/Saving selects the/)).toHaveTextContent('Saving selects the staging environment')
@@ -280,7 +280,7 @@ describe('SaveScratchpadDialog', () => {
       selectedProjectId: project.id,
       requestDrafts: { scratchpad: { method: 'GET', url: 'http://localhost:5199/books', headers: [], body: '' } },
     })
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByRole('button', { name: 'Checking environments…' })).toBeDisabled()
@@ -294,7 +294,7 @@ describe('SaveScratchpadDialog', () => {
       selectedProjectId: mockProjects[0].id,
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://other.test/orders', headers: [], body: '' } },
     })
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/Authentication: inherited from the project/)).toHaveTextContent(
@@ -307,7 +307,7 @@ describe('SaveScratchpadDialog', () => {
     useUIStore.setState({
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://other.test/x', headers: [], body: '' } },
     })
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     expect(await within(dialog).findByText(/You need a project you can edit/)).toBeInTheDocument()
@@ -323,7 +323,7 @@ describe('SaveScratchpadDialog', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://other.test/x', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    renderWithProviders(<SaveScratchpadDialog open onOpenChange={() => {}} />)
+    renderWithProviders(<SaveScratchpadDialog tabId="scratchpad" open onOpenChange={() => {}} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
     await user.click(await within(dialog).findByRole('button', { name: 'Save' }))

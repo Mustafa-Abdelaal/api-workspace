@@ -88,6 +88,8 @@ describe('ShortcutsDialog', () => {
     expect(within(closeRow).getByText('Ctrl/⌘+W')).toBeInTheDocument()
     const newRequestRow = screen.getByText('New request').closest('tr') as HTMLElement
     expect(within(newRequestRow).getByText('Ctrl/⌘+T')).toBeInTheDocument()
+    expect(within(newRequestRow).getByText('Alt+N')).toBeInTheDocument()
+    expect(within(newRequestRow).getByText('⌥N')).toBeInTheDocument()
     const workflowRow = screen.getByText('Open Workflow panel').closest('tr') as HTMLElement
     expect(within(workflowRow).getByText('—')).toBeInTheDocument()
   })

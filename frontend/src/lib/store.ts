@@ -835,8 +835,8 @@ interface TabState {
    */
   reconcileTabsWithProjects: (validProjectIds: string[]) => void
 
-  /** Open (or reactivate) the single Scratchpad tab. Initialises an empty draft. */
-  openScratchpad: () => void
+  /** Opens another quick-request tab and returns its id. */
+  openScratchpad: () => string
 
   /** Most-recently-opened endpoints, newest first, capped at `RECENTS_CAP`. */
   recentEndpoints: RecentEndpoint[]
@@ -1850,18 +1850,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   openScratchpad: () => {
-    const { openTabs, requestDrafts } = get()
-    const existing = openTabs.find((t) => t.id === 'scratchpad')
-    if (existing) {
-      _persistTabs(openTabs, 'scratchpad')
-      set({ activeTabId: 'scratchpad' })
-      return
-    }
-    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId: '' }
-    const next = [...openTabs, scratchpad]
-    const draft: RequestDraft = requestDrafts['scratchpad'] ?? { method: 'GET', url: '', headers: [], body: '' }
-    _persistTabs(next, 'scratchpad')
-    set({ openTabs: next, activeTabId: 'scratchpad', requestDrafts: { ...requestDrafts, scratchpad: draft } })
+    const { openTabs, requestDrafts, authDrafts } = get()
+    // A closed quick request keeps what was typed (Reopen closed tab brings it back), so its id is not taken again.
+    const taken = openTabs.some((t) => t.id === 'scratchpad') || 'scratchpad' in requestDrafts
+      || 'scratchpad' in authDrafts || 'scratchpad' in useExecutionStore.getState().tabs
+    const id = taken ? `scratchpad-${crypto.randomUUID()}` : 'scratchpad'
+    const next: WorkspaceTab[] = [...openTabs, { type: 'scratchpad', id, endpointId: '', projectId: '' }]
+    _persistTabs(next, id)
+    set({ openTabs: next, activeTabId: id, requestDrafts: { ...requestDrafts, [id]: { method: 'GET', url: '', headers: [], body: '' } } })
+    return id
   },
 
   // ── Request State ─────────────────────────────────────────────────────────────

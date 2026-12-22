@@ -844,6 +844,24 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-pane', 'first'))
   })
 
+  it('Alt+N opens another quick request with the cursor in its address; Alt+Shift+N is still New project', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    fireEvent.keyDown(document, { key: '˜', code: 'KeyN', altKey: true })
+    fireEvent.keyDown(document, { key: '˜', code: 'KeyN', altKey: true })
+    fireEvent.keyDown(document, { key: '˜', code: 'KeyN', altKey: true, repeat: true })
+    const quick = useUIStore.getState().openTabs.filter((t) => t.type === 'scratchpad')
+    expect(quick).toHaveLength(2)
+    expect(useUIStore.getState().activeTabId).toBe(quick[1].id)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveFocus())
+    expect(useUIStore.getState().isCreatingProject).toBe(false)
+
+    fireEvent.keyDown(document, { key: 'N', code: 'KeyN', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().isCreatingProject).toBe(true)
+    expect(useUIStore.getState().openTabs.filter((t) => t.type === 'scratchpad')).toHaveLength(2)
+  })
+
   it('Alt+Shift+- splits down, while on a Mac \\ and - are left to type in a text field', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()

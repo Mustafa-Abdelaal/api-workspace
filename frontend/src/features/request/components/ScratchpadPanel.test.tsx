@@ -34,7 +34,7 @@ describe('ScratchpadPanel — local request journal', () => {
   })
 
   it('shows the empty-history state when no ad-hoc requests have been made yet', async () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Toggle history' }))
     expect(screen.getByText('No requests yet.')).toBeInTheDocument()
@@ -42,7 +42,7 @@ describe('ScratchpadPanel — local request journal', () => {
 
   it('surfaces a locally-journaled request once one exists', async () => {
     useJournalStore.getState().addEntry(entry)
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Toggle history' }))
@@ -52,7 +52,7 @@ describe('ScratchpadPanel — local request journal', () => {
 
   it('loads a journaled entry back into the draft via "Load into Run"', async () => {
     useJournalStore.getState().addEntry(entry)
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Toggle history' }))
@@ -72,7 +72,7 @@ describe('ScratchpadPanel — request sub-tabs', () => {
   })
 
   it('opens a fresh GET scratchpad on Params', async () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(await screen.findByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -80,7 +80,7 @@ describe('ScratchpadPanel — request sub-tabs', () => {
     useUIStore.setState({
       requestDrafts: { scratchpad: { method: 'POST', url: 'https://example.com', headers: [], body: '' } },
     })
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(await screen.findByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -88,7 +88,7 @@ describe('ScratchpadPanel — request sub-tabs', () => {
     useUIStore.setState({
       requestDrafts: { scratchpad: { method: 'POST', url: 'https://example.com', headers: [], body: '' } },
     })
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(await screen.findByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
 
     act(() => useUIStore.getState().setDraftMethod('scratchpad', 'GET'))
@@ -101,11 +101,11 @@ describe('ScratchpadPanel — request sub-tabs', () => {
 
   it('keeps the picked sub-tab across a remount', async () => {
     const user = userEvent.setup()
-    const { unmount } = renderWithProviders(<ScratchpadPanel />)
+    const { unmount } = renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(await screen.findByRole('tab', { name: 'Headers' }))
     unmount()
 
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(await screen.findByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
   })
 })
@@ -126,14 +126,14 @@ describe('ScratchpadPanel — request/response split', () => {
   }
 
   it('gives the request pane the room and shrinks the response to its header row before a Send', () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(requestPane().style.height).toBe('')
     expect(requestPane().style.minHeight).toBe('180px')
     expect(screen.getByText('Response · nothing sent yet')).toBeInTheDocument()
   })
 
   it('marks the always-visible response column as the Alt+Shift+J response area', () => {
-    const { container } = renderWithProviders(<ScratchpadPanel />)
+    const { container } = renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     const area = container.querySelector('[data-focus-area="response"]') as HTMLElement
     expect(area).not.toBeNull()
     expect(area.tabIndex).toBe(-1)
@@ -141,7 +141,7 @@ describe('ScratchpadPanel — request/response split', () => {
   })
 
   it('splits 50/50 once a Send has a response', () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     act(() => useExecutionStore.getState().setSuccess('scratchpad', entry.response))
     expect(screen.queryByText(/nothing sent yet/)).not.toBeInTheDocument()
     expect(requestPane().style.flexGrow).toBe('1')
@@ -151,7 +151,7 @@ describe('ScratchpadPanel — request/response split', () => {
   it('resets a dragged height with a double-click on the divider', () => {
     useUIStore.setState({ requestResponseSplit: 520 })
     localStorage.setItem('postboy:request-response-split', '520')
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     fireEvent.doubleClick(screen.getByTitle('Drag to resize · Double-click to reset'))
     expect(useUIStore.getState().requestResponseSplit).toBeNull()
     expect(localStorage.getItem('postboy:request-response-split')).toBeNull()
@@ -160,12 +160,12 @@ describe('ScratchpadPanel — request/response split', () => {
 
   it('keeps a height the user dragged to', () => {
     useUIStore.setState({ requestResponseSplit: 520 })
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(requestPane().style.height).toBe('520px')
   })
 
   it('stores the dragged height in px', () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     const handle = screen.getByTitle('Drag to resize · Double-click to reset')
     // jsdom lays nothing out, so the drag clamps to the 100px minimum.
     fireEvent.mouseDown(handle)
@@ -202,7 +202,7 @@ describe('ScratchpadPanel — production environment confirmation', () => {
       requestDrafts: { scratchpad: { method: 'POST', url: 'https://example.com/scratch', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    const { queryClient } = renderWithProviders(<ScratchpadPanel />)
+    const { queryClient } = renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
 
     await user.keyboard('{Control>}{Enter}{/Control}')
@@ -227,7 +227,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   it('Ctrl+Shift+C copies the request as cURL', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
 
@@ -238,7 +238,7 @@ describe('ScratchpadPanel — cURL actions', () => {
 
   it('offers Copy and Edit as cURL in the URL bar menu, and Ctrl+E toggles the editor', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
     expect(await screen.findByText('Copy as cURL')).toBeInTheDocument()
     await user.click(screen.getByText('Edit as cURL'))
@@ -252,7 +252,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   })
 
   it('Ctrl+E with Caps Lock on opens the cURL editor', async () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
 
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Request URL' }), { key: 'E', ctrlKey: true })
 
@@ -260,7 +260,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   })
 
   it('Ctrl+Shift+E leaves the cURL editor closed', () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
 
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Request URL' }), { key: 'E', ctrlKey: true, shiftKey: true })
 
@@ -269,7 +269,7 @@ describe('ScratchpadPanel — cURL actions', () => {
 
   it('Apply & Exit replaces the draft with the edited command, a -u login as its Basic header', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
     await user.click(await screen.findByText('Edit as cURL'))
     const editor = await screen.findByRole('textbox', { name: 'Edit as cURL' })
@@ -292,7 +292,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   it('Copy as fetch from the menu copies a fetch call', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     // userEvent.click on the Base UI dropdown trigger is unreliable in jsdom; fireEvent opens it.
     fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
     await user.click(await screen.findByText('Copy as fetch'))
@@ -305,7 +305,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   it('Copy as Python from the menu copies a requests call', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
     await user.click(await screen.findByText('Copy as Python'))
 
@@ -319,7 +319,7 @@ describe('ScratchpadPanel — cURL actions', () => {
   it('Copy as cURL from the menu still copies cURL', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
     await user.click(await screen.findByText('Copy as cURL'))
 
@@ -344,7 +344,7 @@ describe('ScratchpadPanel — Save as Endpoint', () => {
     })
     useExecutionStore.getState().setSuccess('scratchpad', { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 })
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(screen.getByRole('button', { name: 'Save as endpoint' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
@@ -378,7 +378,7 @@ describe('ScratchpadPanel — first-minute fixes', () => {
 
   it('an empty Send sends nothing, records nothing and puts the cursor in the address field', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(await screen.findByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveFocus())
@@ -391,19 +391,19 @@ describe('ScratchpadPanel — first-minute fixes', () => {
     useUIStore.setState({
       requestDrafts: { scratchpad: { method: 'GET', url: '/users', headers: [], body: '' } },
     })
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await screen.findByRole('combobox', { name: 'Request URL' })
     expect(screen.queryByText('No base URL')).not.toBeInTheDocument()
   })
 
   it('offers Save as Endpoint before any response is in', async () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(await screen.findByRole('button', { name: 'Save as endpoint' })).toBeInTheDocument()
   })
 
   it('offers Import from cURL in the cURL menu, the one place for it', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     expect(screen.queryByRole('button', { name: 'Import from cURL' })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'cURL actions menu' }))
     await user.click(await screen.findByText('Import from cURL'))
@@ -411,7 +411,7 @@ describe('ScratchpadPanel — first-minute fixes', () => {
   })
 
   it('makes no /projects// request while mounted', async () => {
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await screen.findByRole('tab', { name: 'Params' })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(urls.filter((u) => u.includes('/projects//'))).toEqual([])
@@ -429,7 +429,7 @@ describe('ScratchpadPanel — first-minute fixes', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/secure', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(await screen.findByRole('tab', { name: 'Auth' }))
     // Only a token of your own: no Inherit, no OAuth 2.0.
     expect(screen.queryByRole('button', { name: 'Inherit from Project' })).not.toBeInTheDocument()
@@ -455,7 +455,7 @@ describe('ScratchpadPanel — first-minute fixes', () => {
       requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/echo', headers: [], body: '' } },
     })
     const user = userEvent.setup()
-    renderWithProviders(<ScratchpadPanel />)
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
     await user.click(await screen.findByRole('tab', { name: 'Auth' }))
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
     await user.type(screen.getByRole('combobox', { name: 'Bearer token' }), 'secret-token-42')

@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { ArrowRightLeft, BookOpen, ChevronDown, Columns2, History, Link, ListChecks, Plus, Rows2, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { formatBaseUrlHost, getParamsBasePath } from '@/lib/urlUtils'
 import { playEffect } from '@/lib/sakuga'
 import { copyEndpointLink } from '@/lib/endpointLink'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -582,13 +583,29 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   )
 }
 
+// A quick request has no name, so several are told apart by method and address (host and path, no query
+// string or credentials). It reads 'Scratchpad' while the address is empty.
+function quickRequestInfo(method: HttpMethod | undefined, url: string | undefined) {
+  const address = formatBaseUrlHost(getParamsBasePath(url?.trim() ?? '')).replace(/^[^/@]*@/, '')
+  return address && method
+    ? { address, method, label: `${method} ${address}` }
+    : { address: '', method: undefined, label: 'Scratchpad' }
+}
+
+function useQuickRequestTabInfo(tabId: string) {
+  const method = useUIStore((s) => s.requestDrafts[tabId]?.method)
+  const url = useUIStore((s) => s.requestDrafts[tabId]?.url)
+  return quickRequestInfo(method, url)
+}
+
 function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  const { address, method, label } = useQuickRequestTabInfo(tab.id)
   return (
     <TabShell
       closeButton={
         <TabCloseButton
           tabId={tab.id}
-          label={'Scratchpad'}
+          label={label}
           onClose={onClose}
           className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
         />
@@ -610,8 +627,15 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
         <Terminal size={11} className="shrink-0 text-muted-foreground" />
-        {/* pr-1: the italic last letter overhangs its box, and `truncate` clips at the box. */}
-        <span className="italic max-w-32 truncate pr-1">Scratchpad</span>
+        {method ? (
+          <>
+            <MethodBadge method={method} className="w-auto" />
+            <span className="font-mono max-w-32 truncate" title={address}>{address}</span>
+          </>
+        ) : (
+          // pr-1: the italic last letter overhangs its box, and `truncate` clips at the box.
+          <span className="italic max-w-32 truncate pr-1">Scratchpad</span>
+        )}
       </div>
     </TabShell>
   )
@@ -810,6 +834,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   const exampleInfo = useExampleTabInfo(tab)
   const historyInfo = useHistoryTabInfo(tab)
   const folderCheckLabel = useFolderCheckLabel(tab)
+  const quickRequest = useQuickRequestTabInfo(tab.id)
 
   let icon: ReactNode = null
   let label = 'Loading…'
@@ -817,8 +842,10 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
     icon = <Settings size={11} className="shrink-0 text-muted-foreground" />
     label = projectName ?? tab.label ?? 'Project Settings'
   } else if (tab.type === 'scratchpad') {
-    icon = <Terminal size={11} className="shrink-0 text-muted-foreground" />
-    label = 'Scratchpad'
+    icon = quickRequest.method
+      ? <MethodBadge method={quickRequest.method} className="w-auto" />
+      : <Terminal size={11} className="shrink-0 text-muted-foreground" />
+    label = quickRequest.label
   } else if (tab.type === 'scenario') {
     icon = <Zap size={11} className="shrink-0 text-muted-foreground" />
     label = suite?.name || 'Untitled Workflow'
@@ -853,7 +880,8 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
         onClick={() => onActivate(tab.id)}
       >
         {icon}
-        <span className="truncate max-w-48">{label}</span>
+        {/* A quick request's method is already in the badge, so its row shows only the address. */}
+        <span className="truncate max-w-48" title={label}>{(tab.type === 'scratchpad' && quickRequest.address) || label}</span>
         {projectName && tab.type === 'endpoint' && (
           <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
         )}
@@ -904,7 +932,10 @@ function TabOverflowMenu({
     const q = filter.trim().toLowerCase()
     if (!q) return openTabs
     return openTabs.filter((tab) => {
-      if (tab.type === 'scratchpad') return 'scratchpad'.includes(q)
+      if (tab.type === 'scratchpad') {
+        const draft = useUIStore.getState().requestDrafts[tab.id]
+        return quickRequestInfo(draft?.method, draft?.url).label.toLowerCase().includes(q)
+      }
       if (tab.type === 'folder-check') {
         const folder = queryClient.getQueryData<Folder[]>(folderListQueryKey(tab.projectId))?.find((f) => f.id === tab.folderId)
         return `${folder?.name ?? tab.label ?? ''} ${projectNameById.get(tab.projectId) ?? ''}`.toLowerCase().includes(q)
@@ -1336,9 +1367,8 @@ export function TabBar({ pane }: { pane?: PaneId } = {}) {
             aria-label="New request"
             className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              openScratchpad()
-              // The cursor lands in the address field, also when the tab was already open.
-              setPendingUrlBarFocusTabId('scratchpad')
+              // The cursor lands in the new tab's address field.
+              setPendingUrlBarFocusTabId(openScratchpad())
             }}
           >
             <Plus size={14} />

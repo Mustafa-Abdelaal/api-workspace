@@ -16,7 +16,7 @@ describe('TabBar — New request "+"', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
-  it('opens the quick-request tab, asks for the address field, and a second click keeps one tab', async () => {
+  it('opens a quick-request tab, asks for the address field, and a second click opens another', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
       openTabs: [{ type: 'project', id: projectId, endpointId: '', projectId, label: 'Settings' }],
@@ -31,9 +31,10 @@ describe('TabBar — New request "+"', () => {
     useUIStore.getState().setActiveTab(projectId)
     useUIStore.getState().setPendingUrlBarFocusTabId(null)
     await user.click(screen.getByRole('button', { name: 'New request' }))
-    expect(useUIStore.getState().activeTabId).toBe('scratchpad')
-    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBe('scratchpad')
-    expect(useUIStore.getState().openTabs.filter((t) => t.type === 'scratchpad')).toHaveLength(1)
+    const quick = useUIStore.getState().openTabs.filter((t) => t.type === 'scratchpad')
+    expect(quick).toHaveLength(2)
+    expect(useUIStore.getState().activeTabId).toBe(quick[1].id)
+    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBe(quick[1].id)
   })
 
   it('keeps the "+" outside the tab list, so the list holds only tabs', async () => {
