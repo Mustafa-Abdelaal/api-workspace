@@ -18,7 +18,7 @@ interface ScenarioRunState {
   mergeWorkflowVariables: (suiteId: string, values: Record<string, string>) => void
   /** Drops one workflow's values — its suite was deleted. */
   clearWorkflowVariables: (suiteId: string) => void
-  startRun: (suiteId: string, steps: ScenarioStepRun[]) => void
+  startRun: (suiteId: string, steps: ScenarioStepRun[], environmentName?: string | null) => void
   /** Pre-flight rejection: no thread ever fired. `unresolvedVariables` names the exact
    * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules;
    * `blockReason` explains any other pre-flight failure (an OAuth 2.0 token fetch). */
@@ -101,9 +101,9 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       return { workflowVariables: next }
     }),
 
-  startRun: (suiteId, steps) =>
+  startRun: (suiteId, steps, environmentName) =>
     set((s) => ({
-      runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {} } },
+      runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {}, environmentName } },
     })),
 
   blockRun: (suiteId, unresolvedVariables, blockReason) =>

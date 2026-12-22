@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect } from 'vitest'
 import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -718,6 +719,27 @@ describe('ScenarioRunView', () => {
 
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
     await waitFor(() => expect(screen.getByText(/storefront dev/i)).toBeInTheDocument())
+  })
+
+  it("copies a thread's bug report with the Workflow and environment names (UX-workflow-step-bug-report)", async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: SUITE_PROJECT_ID, name: 'Storefront Dev', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    renderWithProviders(<ScenarioRunView suite={{ ...mockScenarioSuites[0], thread_count: 1 }} />)
+    await waitFor(() => expect(screen.getByText(/storefront dev/i)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /^run$/i }))
+    await user.click(await screen.findByRole('button', { name: /^Thread 1: 201/ }))
+    await user.click(screen.getByRole('button', { name: 'Copy bug report' }))
+
+    const report = await navigator.clipboard.readText()
+    expect(report).toContain('**Workflow:** Coupon Race')
+    expect(report).toContain('**Environment:** Storefront Dev')
   })
 
   // ── Run Outcome Badge (Phase 6.2 P1-10) ─────────────────────────────────────

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ScenarioStepRunView } from './ScenarioStepRunView'
 import type { ScenarioStepRun } from '@/types/scenario'
 
@@ -348,6 +349,44 @@ describe('ScenarioStepRunView', () => {
     render(<ScenarioStepRunView step={step} maskedStep={{ ...step, threads: [...step.threads] }} index={0} />)
     fireEvent.click(screen.getByRole('button', { name: /Thread 1: 200/ }))
     expect(screen.queryByRole('button', { name: 'Show credentials' })).not.toBeInTheDocument()
+  })
+
+  // ── Copy bug report (UX-workflow-step-bug-report) ─────────────────────────
+
+  it('copies the masked report, also after Show credentials', async () => {
+    const user = userEvent.setup()
+    const thread = { threadIndex: 0, status: 'success' as const, responseStatus: 200, durationMs: 9, firedAtMs: 100 }
+    const raw = makeStep({ threads: [{ ...thread, responseBody: '{"note":"live-token-123"}' }] })
+    const masked = makeStep({ threads: [{ ...thread, responseBody: '{"note":"[redacted]"}' }] })
+    render(<ScenarioStepRunView step={raw} maskedStep={masked} index={0} workflowName="Checkout" environmentName="Staging" />)
+
+    await user.click(screen.getByRole('button', { name: /Thread 1: 200/ }))
+    await user.click(screen.getByRole('button', { name: 'Show credentials' }))
+    await user.click(screen.getByRole('button', { name: 'Copy bug report' }))
+
+    expect(screen.getByText('Bug report copied')).toHaveAttribute('role', 'status')
+    const report = await navigator.clipboard.readText()
+    expect(report).toContain('**Workflow:** Checkout')
+    expect(report).toContain('**Environment:** Staging')
+    expect(report).toContain('[redacted]')
+    expect(report).not.toContain('live-token-123')
+  })
+
+  it('copies an already-redacted History step as stored', async () => {
+    const user = userEvent.setup()
+    const step = makeStep({
+      request: { method: 'POST', url: 'https://api.test/redeem?token=[redacted]' },
+      threads: [{ threadIndex: 0, status: 'error', responseStatus: 409, durationMs: 9, responseBody: '{"token":"[redacted]"}', firedAtMs: 100 }],
+    })
+    render(<ScenarioStepRunView step={step} maskedStep={step} index={0} workflowName="Checkout" />)
+
+    await user.click(screen.getByRole('button', { name: /Thread 1: 409/ }))
+    await user.click(screen.getByRole('button', { name: 'Copy bug report' }))
+
+    const report = await navigator.clipboard.readText()
+    expect(report).toContain('https://api.test/redeem?token=[redacted]')
+    expect(report).toContain('"token": "[redacted]"')
+    expect(report).toContain('**Environment:** not recorded')
   })
 
   // ── No login marker (UX-workflow-shared-literal-token) ────────────────────

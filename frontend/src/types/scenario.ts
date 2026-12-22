@@ -241,6 +241,8 @@ export interface ScenarioRunResult {
   /** The credential values the run's steps sent (`sentCredentialValues`), kept so the Run view masks
    * them exactly as History saves them (UX-workflow-secrets-in-run-history). Live only, never saved. */
   sentCredentials?: string[]
+  /** The environment the run started with, `null` for none. Live only: History has its own field. */
+  environmentName?: string | null
   /** Populated only when `status === 'blocked'` — the exact `{{key}}` names that could not be
    * resolved from any scope (env/project/global) or any step's `extract` rules before dispatch. */
   unresolvedVariables?: string[]

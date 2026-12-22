@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -102,6 +103,27 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('Bob')).toBeInTheDocument()
     expect(screen.getByText('No environment recorded')).toBeInTheDocument()
+  })
+
+  it("copies a thread's bug report with the Workflow and environment names (UX-workflow-step-bug-report)", async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({ data: [makeRun({ environment_name: 'staging' })] }),
+      ),
+    )
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} suiteName="Coupon Race" />)
+
+    await screen.findByText('passed')
+    await user.click(screen.getByRole('button', { expanded: false }))
+    // A passed step in History starts collapsed.
+    await user.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    await user.click(await screen.findByRole('button', { name: /^Thread 1: 201/ }))
+    await user.click(screen.getByRole('button', { name: 'Copy bug report' }))
+
+    const report = await navigator.clipboard.readText()
+    expect(report).toContain('**Workflow:** Coupon Race')
+    expect(report).toContain('**Environment:** staging')
   })
 
   it('shows an assertions-failed badge for a run with a failing assertion', async () => {

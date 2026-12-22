@@ -1,6 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import { BUG_REPORT_BODY_LINES, buildBugReport } from './bugReport'
+import { BUG_REPORT_BODY_LINES, buildBugReport, buildStepBugReport } from './bugReport'
 import type { ExecutionResponse } from '@/types/execution'
+import type { ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
+
+function stepWith(thread: Partial<ScenarioThreadResult>, url = 'https://api.test/redeem'): ScenarioStepRun {
+  return {
+    stepId: 'step-1',
+    label: 'Redeem',
+    blocking: true,
+    loginName: 'Buyer',
+    request: { method: 'POST', url },
+    threads: [{ threadIndex: 0, status: 'error', responseStatus: 409, durationMs: 12, responseBody: null, firedAtMs: 1, ...thread }],
+    assertionResults: { perThread: [[{ pass: false, label: 'status is 200' }]], batch: [{ pass: false, label: 'exactly one succeeds' }] },
+  }
+}
+
+describe('buildStepBugReport', () => {
+  const report = (step: ScenarioStepRun) => buildStepBugReport({ workflowName: 'Checkout', step, threadIndex: 0, environmentName: null })
+
+  it('hides a URL token and its echo in the body, and lists the failed rules', () => {
+    const text = report(stepWith({ responseBody: '{"echo":"abc123secret"}' }, 'https://api.test/redeem?access_token=abc123secret'))
+
+    expect(text).not.toContain('abc123secret')
+    expect(text).toContain('## POST /redeem: 409')
+    expect(text).toContain('**Login:** Buyer')
+    expect(text).toContain('**Environment:** none')
+    expect(text).toContain('- status is 200\n- exactly one succeeds')
+    expect(text).toContain('Headers not recorded')
+  })
+
+  it('hides the values of a form-encoded token reply', () => {
+    for (const tail of ['', '\n', '&']) {
+      expect(report(stepWith({ responseBody: `access_token=abc123secret&token_type=bearer${tail}` }))).not.toContain('abc123secret')
+    }
+  })
+
+  it('says No response with the reason for a status-0 thread', () => {
+    const text = report(stepWith({ responseStatus: 0, statusText: 'Request cancelled', responseBody: '' }))
+
+    expect(text).toContain('**Status:** No response: Request cancelled')
+    expect(text).toContain('No response arrived.')
+  })
+
+  it('cuts a long body', () => {
+    const body = Array.from({ length: BUG_REPORT_BODY_LINES + 5 }, (_, i) => `line ${i}`).join('\n')
+
+    expect(report(stepWith({ responseBody: body }))).toContain('5 more not shown')
+  })
+})
 
 const response = (over: Partial<ExecutionResponse> = {}): ExecutionResponse => ({
   status: 500,

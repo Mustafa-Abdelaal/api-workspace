@@ -21,6 +21,7 @@ import {
 } from '@/lib/scenarioRunRedaction'
 import type { CredentialKeys } from '@/stores/executionStore'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
+import type { ScenarioStepRun } from '@/types/scenario'
 
 /** A body longer than this is cut in the report, with a note saying how much is missing. */
 export const BUG_REPORT_BODY_LINES = 200
@@ -154,6 +155,71 @@ function maskUrlHeaders(headers: Record<string, string>): Record<string, string>
   ]))
 }
 
+function urlPath(url: string): string {
+  return url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0] || '/'
+}
+
+/** A reply that is `name=value&…` pairs: a step keeps no response headers to say it is form-encoded. */
+const FORM_REPLY_RE = /^[\w.%+-]+=[^\s&]*(&[\w.%+-]+=[^\s&]*)*&?$/
+
+export interface StepBugReportInput {
+  workflowName: string
+  /** The masked copy of the step, never the revealed one: this text leaves Postboy. */
+  step: ScenarioStepRun
+  threadIndex: number
+  /** `null` for none, `undefined` when the run didn't record it. */
+  environmentName?: string | null
+}
+
+/**
+ * One Workflow thread as a bug report (UX-workflow-step-bug-report). A run keeps the request's method
+ * and URL and the response body, never headers. On top of the run's own masking, credential-named URL
+ * parameters and their echoes are hidden, as in `buildBugReport`.
+ */
+export function buildStepBugReport({ workflowName, step, threadIndex, environmentName }: StepBugReportInput): string {
+  const thread = step.threads.find((t) => t.threadIndex === threadIndex)
+  const url = step.request ? maskUrlCredentials(step.request.url) : null
+  const rawBody = thread?.responseBody ?? ''
+  const secrets = [...(url?.values ?? []), ...credentialFieldValues(rawBody, isRequestCredentialField)]
+
+  let body = redactSharedResponseBody(maskEchoedValues(rawBody, secrets), secrets)
+  if (FORM_REPLY_RE.test(body.trim())) body = redactSharedRequestBody(body, secrets) ?? ''
+
+  const noResponse = thread?.responseStatus === 0
+  const status = noResponse
+    ? ['No response', thread.statusText].filter(Boolean).join(': ')
+    : String(thread?.responseStatus ?? 'not recorded')
+  const failed = [
+    ...(step.assertionResults?.perThread[threadIndex] ?? []),
+    ...(step.assertionResults?.batch ?? []),
+  ].filter((result) => !result.pass)
+
+  const facts = [
+    `- **Workflow:** ${workflowName}`,
+    `- **Step:** ${step.label}`,
+    `- **Thread:** ${threadIndex + 1} of ${step.threads.length}`,
+    `- **Status:** ${status}`,
+    `- **Environment:** ${environmentName === undefined ? 'not recorded' : environmentName ?? 'none'}`,
+    ...(step.loginName ? [`- **Login:** ${step.loginName}`] : []),
+    ...(thread?.firedAtEpochMs ? [`- **Sent at:** ${new Date(thread.firedAtEpochMs).toISOString()}`] : []),
+    ...(thread?.durationMs != null ? [`- **Response time:** ${thread.durationMs} ms`] : []),
+    `- **Method:** ${step.request?.method ?? 'not recorded'}`,
+    `- **URL:** ${url?.url ?? 'not recorded'}`,
+  ]
+
+  // The last pass: nothing known to be a credential survives anywhere in the text.
+  return redactSharedUrl([
+    `## ${step.request && url ? `${step.request.method} ${urlPath(url.url)}` : step.label}: ${status}`,
+    facts.join('\n'),
+    ...(failed.length ? ['### Failed rules', failed.map((result) => `- ${result.label}`).join('\n')] : []),
+    '### Request',
+    'Headers not recorded. Body not recorded.',
+    '### Response',
+    ...(noResponse ? ['No response arrived.'] : ['Headers not recorded.', bodyBlock(body)]),
+    `_Credentials show as ${REDACTED_HEADER_VALUE}._`,
+  ].join('\n\n'), secrets) + '\n'
+}
+
 /**
  * The Markdown a member pastes into a chat or a ticket (UX-copy-bug-report): method and path, status,
  * environment, time, URL, request, response and a cURL command. Credentials are hidden as the shared
@@ -205,7 +271,7 @@ export function buildBugReport(input: BugReportInput): string {
       ? `Body: file ${request.binary.fileName}`
       : bodyBlock(body)
 
-  const path = sentUrl.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0] || '/'
+  const path = urlPath(sentUrl)
   const status = response
     ? `${response.status} ${response.statusText}`.trim()
     : 'No response'

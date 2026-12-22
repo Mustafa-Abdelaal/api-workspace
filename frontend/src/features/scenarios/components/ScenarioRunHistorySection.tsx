@@ -351,6 +351,8 @@ function ScenarioRunHistoryRow({
               key={step.stepId}
               step={step}
               maskedStep={maskedSteps[index]}
+              workflowName={suiteName}
+              environmentName={run.environment_name ?? undefined}
               index={index}
               collapsible
               rerunFrom={rerunFromList[index]}

@@ -686,7 +686,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
           })),
         }
       })
-      startRun(suite.id, initialSteps)
+      startRun(suite.id, initialSteps, governingEnvironment?.name ?? null)
       // A login's token is a credential wherever it appears in what comes back, even when a step
       // sends it in a header the masking wouldn't otherwise treat as one.
       for (const { tokenKey } of automatedLogins) {

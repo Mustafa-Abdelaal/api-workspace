@@ -825,6 +825,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                   key={step.stepId}
                   step={step}
                   maskedStep={maskedSteps[index]}
+                  workflowName={suite.name}
+                  environmentName={run.environmentName}
                   index={index}
                   showRuleSummary={!!suiteStep}
                   assertions={suiteStep?.assertions}

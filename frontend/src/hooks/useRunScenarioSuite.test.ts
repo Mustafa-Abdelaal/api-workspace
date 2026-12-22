@@ -1290,6 +1290,7 @@ describe('useRunScenarioSuite', () => {
 
     await waitFor(() => expect(capturedBody).toBeDefined())
     expect(capturedBody?.environment_name).toBe('staging')
+    expect(result.current.run?.environmentName).toBe('staging')
   })
 
   it('persists passed: true when every configured assertion in the run passes', async () => {

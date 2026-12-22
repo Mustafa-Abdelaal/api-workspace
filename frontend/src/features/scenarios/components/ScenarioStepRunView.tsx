@@ -1,8 +1,10 @@
 import { memo, useId, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, RotateCcw, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, Bug, Check, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, RotateCcw, Zap, XCircle } from 'lucide-react'
 import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
+import { buildStepBugReport } from '@/lib/bugReport'
+import { copyToClipboard } from '@/lib/clipboard'
 import { MethodBadge } from '@/components/MethodBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -89,13 +91,18 @@ function ThreadDetail({
   maskedStep,
   rawStep,
   threadIndex,
+  workflowName,
+  environmentName,
 }: {
   id: string
   maskedStep: ScenarioStepRun
   rawStep: ScenarioStepRun
   threadIndex: number
+  workflowName?: string
+  environmentName?: string | null
 }) {
   const [revealed, setRevealed] = useState(false)
+  const [reportCopied, setReportCopied] = useState(false)
   const hasCredentials = maskedStep !== rawStep && threadText(maskedStep, threadIndex) !== threadText(rawStep, threadIndex)
   const step = revealed ? rawStep : maskedStep
   const thread = step.threads.find((t) => t.threadIndex === threadIndex)
@@ -103,6 +110,14 @@ function ThreadDetail({
   const same = sameResponseThreads(step.threads, thread)
   const failed = (step.assertionResults?.perThread[thread.threadIndex] ?? []).filter((result) => !result.pass)
   const noResponse = thread.responseStatus === 0
+
+  async function handleCopyReport(name: string, anchor: Element) {
+    // Always the masked step, whatever Show credentials has on screen.
+    const report = buildStepBugReport({ workflowName: name, step: maskedStep, threadIndex, environmentName })
+    if (!(await copyToClipboard(report, anchor))) return
+    setReportCopied(true)
+    setTimeout(() => setReportCopied(false), 1500)
+  }
 
   return (
     <div id={id} className="flex flex-col gap-1.5 rounded-sm border border-border bg-muted/10 p-2 max-w-3xl">
@@ -114,12 +129,27 @@ function ThreadDetail({
             · {same.length} × this response (threads {same.map((t) => t.threadIndex + 1).join(', ')})
           </span>
         )}
-        {hasCredentials && (
-          <Button variant="ghost" size="xs" className="ml-auto font-sans" onClick={() => setRevealed((r) => !r)}>
-            {revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            {revealed ? 'Hide credentials' : 'Show credentials'}
-          </Button>
-        )}
+        <div className="ml-auto flex items-center gap-1">
+          {hasCredentials && (
+            <Button variant="ghost" size="xs" className="font-sans" onClick={() => setRevealed((r) => !r)}>
+              {revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              {revealed ? 'Hide credentials' : 'Show credentials'}
+            </Button>
+          )}
+          {workflowName !== undefined && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="font-sans"
+              title="Copy bug report: Markdown with the request line, failed rules and response, credentials hidden"
+              onClick={(e) => handleCopyReport(workflowName, e.currentTarget)}
+            >
+              {reportCopied ? <Check className="text-green-700 dark:text-green-400" aria-hidden="true" /> : <Bug aria-hidden="true" />}
+              Copy bug report
+            </Button>
+          )}
+          <span className="sr-only" role="status">{reportCopied ? 'Bug report copied' : ''}</span>
+        </div>
       </div>
       {step.request && (
         <div className="flex min-w-0 items-start gap-1.5">
@@ -195,6 +225,10 @@ interface ScenarioStepRunViewProps {
   /** History rows only, so the live Run view's memoised steps never receive it: re-runs the
    *  Workflow from this step onward as a new run. */
   rerunFrom?: { title: string; disabled: boolean; onClick: () => void }
+  /** For a thread's Copy bug report, offered when the Workflow is named. Plain strings, for `memo`. */
+  workflowName?: string
+  /** The environment the run used: `null` for none, omitted when it wasn't recorded. */
+  environmentName?: string | null
 }
 
 const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
@@ -213,6 +247,8 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
   rulesPending,
   collapsible,
   rerunFrom,
+  workflowName,
+  environmentName,
 }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const verdict = stepRunVerdict(rawStep)
@@ -368,7 +404,7 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
         })}
       </div>
       {openThread && (
-        <ThreadDetail key={openThread.threadIndex} id={detailId} maskedStep={step} rawStep={rawStep} threadIndex={openThread.threadIndex} />
+        <ThreadDetail key={openThread.threadIndex} id={detailId} maskedStep={step} rawStep={rawStep} threadIndex={openThread.threadIndex} workflowName={workflowName} environmentName={environmentName} />
       )}
       {step.threads.length > 1 && (
         <ConcurrencyTimeline threads={step.threads} tones={tones} rulesPending={rulesPending} />
