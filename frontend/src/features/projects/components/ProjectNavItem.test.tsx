@@ -9,6 +9,8 @@ import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore, useUIStore } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockFolders, mockResources } from '@/test/handlers'
 import type { Environment } from '@/types/variable'
+import { projectCheckTabId } from '@/lib/folderCheck'
+import { useFolderCheckStore } from '@/stores/folderCheckStore'
 import { ProjectNavItem } from './ProjectNavItem'
 import type { Project } from '@/types/project'
 
@@ -350,14 +352,14 @@ describe('ProjectNavItem', () => {
     renderItem()
     await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
     await screen.findByRole('menuitem', { name: 'Settings' })
-    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Delete'])
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Check project', 'Delete'])
   })
 
   it('opens the same menu on right-click', async () => {
     renderItem()
     fireEvent.contextMenu(screen.getByTestId('project-row'))
     await screen.findByRole('menuitem', { name: 'Settings' })
-    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Delete'])
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Check project', 'Delete'])
   })
 
   it('Settings in the menu opens the project settings tab', async () => {
@@ -384,6 +386,40 @@ describe('ProjectNavItem', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Export to Postman' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Exported Alpha.postman_collection.json'))
     expect(vi.mocked(downloadPostmanExport)).toHaveBeenCalledWith(mockProject)
+  })
+
+  it('Check project opens one results tab and reruns when chosen again', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    const id = projectCheckTabId(mockProject.id)
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Check project' }))
+    // Choosing it again focuses the same tab and reruns instead of opening a second one.
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Check project' }))
+
+    const tabs = useUIStore.getState().openTabs.filter((t) => t.id === id)
+    expect(tabs).toHaveLength(1)
+    expect(tabs[0]).toMatchObject({ type: 'folder-check', label: mockProject.name, projectId: mockProject.id })
+    expect(tabs[0].folderId).toBeUndefined()
+    expect(useFolderCheckStore.getState().runs[id].status).toBe('requested')
+  })
+
+  it('Check project requests a rerun when an earlier run is already done', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    const id = projectCheckTabId(mockProject.id)
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Check project' }))
+    expect(useFolderCheckStore.getState().runs[id].status).toBe('requested')
+    // Pretend the first run finished, so the second click must request a rerun, not just focus.
+    const prev = useFolderCheckStore.getState().runs[id]
+    useFolderCheckStore.setState({
+      runs: { ...useFolderCheckStore.getState().runs, [id]: { ...prev, status: 'done' as const, results: [] } },
+    })
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Check project' }))
+    expect(useFolderCheckStore.getState().runs[id].status).toBe('requested')
   })
 
   it('Delete in the right-click menu still asks first', async () => {

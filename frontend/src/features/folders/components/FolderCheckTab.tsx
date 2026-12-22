@@ -60,9 +60,9 @@ function FoldedGroup({ title, results, onOpen }: { title: string; results: Folde
   )
 }
 
-/** The results of **Check folder**: counts, the problems, then what passed and what had no contract. */
+/** The results of a check (**Check folder** or **Check project**): counts, the problems, then what passed and what had no contract. */
 export function FolderCheckTab({ tab }: { tab: WorkspaceTab }) {
-  const { run, folderName, loadFailed, runAgain, stop } = useFolderCheck(tab.id, tab.projectId, tab.folderId ?? '')
+  const { run, folderName, loadFailed, runAgain, stop } = useFolderCheck(tab.id, tab.projectId, tab.folderId ?? null)
   const openTab = useUIStore((s) => s.openTab)
   const name = folderName ?? tab.label ?? ''
 

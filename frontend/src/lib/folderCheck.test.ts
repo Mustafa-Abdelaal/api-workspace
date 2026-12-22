@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { describeViolations, folderCheckOutcome, skipReason, buildFolderCheckRequest, holdsBackBody, type ResponseContract, type FolderCheckRequestContext } from './folderCheck'
+import { describeViolations, folderCheckOutcome, skipReason, buildFolderCheckRequest, folderCheckTargets, holdsBackBody, type ResponseContract, type FolderCheckRequestContext } from './folderCheck'
 import type { ExecutionResponse } from '@/types/execution'
 import type { Field } from '@/types/field'
 import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
 
 const context: FolderCheckRequestContext = {
   scopes: [{ term: 'shoes' }],
@@ -131,5 +132,32 @@ describe('holdsBackBody', () => {
     expect(holdsBackBody(endpoint({ body: '{"q":"shoes"}', body_mode: 'raw' }), buildFolderCheckRequest(endpoint({ body: '{"q":"shoes"}', body_mode: 'raw' }), localContext), true)).toBe(false)
     expect(holdsBackBody(endpoint({ body: '{"q":"shoes"}', body_mode: 'raw' }), buildFolderCheckRequest(endpoint({ body: '{"q":"shoes"}', body_mode: 'raw' }), context), false)).toBe(false)
     expect(holdsBackBody(endpoint({ body: '{}', body_mode: null }), buildFolderCheckRequest(endpoint({ body: '{}', body_mode: null }), context), false)).toBe(false)
+  })
+})
+
+describe('folderCheckTargets', () => {
+  const folders: Folder[] = [
+    { id: 'folder-b', project_id: 'project-1', parent_id: null, name: 'B', order: 2, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    { id: 'folder-a', project_id: 'project-1', parent_id: null, name: 'A', order: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    { id: 'folder-sub', project_id: 'project-1', parent_id: 'folder-a', name: 'Sub', order: 0, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+  ]
+  const endpoints: Endpoint[] = [
+    { ...endpoint(), id: 'ep-root-post', folder_id: null, method: 'POST', path: '/root-post', order: 0 },
+    // Root GETs: array order is not the sort order — `order` then `created_at` decides.
+    { ...endpoint(), id: 'ep-root-get-late', folder_id: null, method: 'GET', path: '/root-late', order: 5 },
+    { ...endpoint(), id: 'ep-root-get-early', folder_id: null, method: 'GET', path: '/root-early', order: 1 },
+    { ...endpoint(), id: 'ep-root-get-eq-a', folder_id: null, method: 'GET', path: '/root-eq-a', order: 0, created_at: '2026-01-03T00:00:00Z' },
+    { ...endpoint(), id: 'ep-root-get-eq-b', folder_id: null, method: 'GET', path: '/root-eq-b', order: 0, created_at: '2026-01-01T00:00:00Z' },
+    { ...endpoint(), id: 'ep-a-get', folder_id: 'folder-a', method: 'GET', path: '/a', order: 0 },
+    { ...endpoint(), id: 'ep-sub-get', folder_id: 'folder-sub', method: 'GET', path: '/sub', order: 0 },
+    { ...endpoint(), id: 'ep-b-get', folder_id: 'folder-b', method: 'GET', path: '/b', order: 0 },
+  ]
+
+  it('checks the whole project for a null folder', () => {
+    const got = folderCheckTargets(null, folders, endpoints).map((e) => e.id)
+    expect(got).toEqual([
+      'ep-sub-get', 'ep-a-get', 'ep-b-get',
+      'ep-root-get-eq-b', 'ep-root-get-eq-a', 'ep-root-get-early', 'ep-root-get-late',
+    ])
   })
 })

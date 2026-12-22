@@ -8,9 +8,10 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { mockEndpoints, mockFolders, mockProjects, mockUser } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore, useUIStore, type WorkspaceTab } from '@/lib/store'
-import { folderCheckTabId } from '@/lib/folderCheck'
+import { folderCheckTabId, projectCheckTabId } from '@/lib/folderCheck'
 import { useFolderCheckStore } from '@/stores/folderCheckStore'
 import { FolderCheckTab } from './FolderCheckTab'
+import { TabBar } from '@/components/workspace/TabBar'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
 
@@ -31,6 +32,14 @@ const TAB: WorkspaceTab = {
   endpointId: '',
   folderId: root.id,
   label: root.name,
+  projectId: PROJECT_ID,
+}
+
+const PROJECT_TAB: WorkspaceTab = {
+  type: 'folder-check',
+  id: projectCheckTabId(PROJECT_ID),
+  endpointId: '',
+  label: 'Old project name',
   projectId: PROJECT_ID,
 }
 
@@ -311,5 +320,43 @@ describe('FolderCheckTab', () => {
     expect(useFolderCheckStore.getState().runs[TAB.id]).toBeUndefined()
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(sent).toHaveLength(1)
+  })
+
+  it('checks every GET in the project', async () => {
+    const release: Array<() => void> = []
+    serve(
+      [
+        endpoint('child', '/child', { folder_id: child.id }),
+        endpoint('root', '/root', { folder_id: root.id }),
+        endpoint('rootless', '/rootless', { folder_id: null }),
+      ],
+      () => new Promise<Response>((resolve) => release.push(() => resolve(HttpResponse.json({})))),
+    )
+    useFolderCheckStore.getState().request(PROJECT_TAB.id)
+    useUIStore.getState().openTab(PROJECT_TAB)
+    renderWithProviders(<FolderCheckTab tab={PROJECT_TAB} />)
+
+    for (let i = 1; i <= 3; i++) {
+      await waitFor(() => expect(release).toHaveLength(i))
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(sent).toHaveLength(i)
+      release[i - 1]()
+    }
+    await finished()
+    expect(sentPaths()).toEqual(['GET /child', 'GET /root', 'GET /rootless'])
+  })
+
+  it('names the project check after the project as it is now', async () => {
+    const project = { ...mockProjects[0], name: 'Renamed project', base_url: TARGET }
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [project] })))
+    useUIStore.setState({ openTabs: [PROJECT_TAB], activeTabId: PROJECT_TAB.id })
+    renderWithProviders(
+      <>
+        <TabBar />
+        <FolderCheckTab tab={PROJECT_TAB} />
+      </>,
+    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Renamed project' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Renamed project' })).toBeInTheDocument())
   })
 })

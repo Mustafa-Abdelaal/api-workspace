@@ -27,12 +27,12 @@ import { useUIStore } from '@/lib/store'
 import { useFolderCheckStore } from '@/stores/folderCheckStore'
 
 /**
- * Runs the folder check a tab asked for: every GET in the folder and its subfolders, one at a time.
- * Nothing but the outcomes is kept: no History entry, saved result, extraction rule, login or retry.
- * The environment and every variable scope are fixed when the run starts, so it carries on unchanged
- * while the user works in another tab.
+ * Runs the check a tab asked for: every GET in the tab's folder and its subfolders, or every GET in
+ * the whole project when `folderId` is `null`, one at a time. Nothing but the outcomes is kept: no
+ * History entry, saved result, extraction rule, login or retry. The environment and every variable
+ * scope are fixed when the run starts, so it carries on unchanged while the user works in another tab.
  */
-export function useFolderCheck(tabId: string, projectId: string, folderId: string) {
+export function useFolderCheck(tabId: string, projectId: string, folderId: string | null) {
   const queryClient = useQueryClient()
   const endpoints = useEndpointList(projectId)
   const folders = useFolderList(projectId)
@@ -116,7 +116,7 @@ export function useFolderCheck(tabId: string, projectId: string, folderId: strin
 
   return {
     run,
-    folderName: folders.data?.find((f) => f.id === folderId)?.name,
+    folderName: folderId === null ? projects.data?.find((p) => p.id === projectId)?.name : folders.data?.find((f) => f.id === folderId)?.name,
     loadFailed,
     runAgain,
     stop,

@@ -736,8 +736,9 @@ export interface WorkspaceTab {
    *  from the example, whose edits are never saved back to the endpoint.
    *  A History tab (`history`) shows a recorded request/response in its own tab, editable
    *  but never saved; its id is `historyTabId(entryId)` (`lib/historyTab.ts`).
-   *  A folder check (`folder-check`) lists the results of Check folder; its id is
-   *  `folderCheckTabId(folderId)` (`lib/folderCheck.ts`). */
+   *  A folder check (`folder-check`) lists the results of Check folder or Check project; its id
+   *  is `folderCheckTabId(folderId)`, or `projectCheckTabId(projectId)` with no `folderId`
+   *  (`lib/folderCheck.ts`). */
   type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example' | 'history' | 'folder-check'
   /** For endpoint tabs: endpointId. For project tabs: projectId. For example tabs:
    *  `exampleTabId(exampleId)` (`lib/exampleDraftSeed.ts`). For history tabs:
@@ -749,7 +750,7 @@ export interface WorkspaceTab {
   exampleId?: string
   /** History tabs only: the journal entry this tab was opened from. */
   historyEntryId?: string
-  /** Folder check tabs only: the folder it checks. */
+  /** Folder check tabs only: the folder it checks; unset for a project check. */
   folderId?: string
   /** Needed to invalidate / resolve the correct endpoint list query. */
   projectId: string

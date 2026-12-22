@@ -1,12 +1,14 @@
 import { useRef, useState, type RefObject } from 'react'
-import { Download, MoreHorizontal, PencilLine, Settings, Trash2 } from 'lucide-react'
+import { Download, ListChecks, MoreHorizontal, PencilLine, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project } from '@/types/project'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
+import { projectCheckTabId } from '@/lib/folderCheck'
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
 import { useUIStore } from '@/lib/store'
+import { useFolderCheckStore } from '@/stores/folderCheckStore'
 import { canEditProject } from '@/lib/permissions'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
@@ -70,6 +72,11 @@ export function ProjectNavItem({ project, projects, hints, onSelect, onCreate, c
       .catch(() => toast.error('Export failed'))
   }
 
+  function handleCheckProject() {
+    useFolderCheckStore.getState().request(projectCheckTabId(project.id))
+    openTab({ type: 'folder-check', id: projectCheckTabId(project.id), endpointId: '', projectId: project.id, label: project.name })
+  }
+
   function handleDeleteOpen() {
     deleteProject.reset()
     setIsPendingDelete(true)
@@ -92,6 +99,7 @@ export function ProjectNavItem({ project, projects, hints, onSelect, onCreate, c
     { key: 'settings', label: 'Settings', icon: <Settings size={12} className="shrink-0" />, onSelect: handleOpenSettings },
     ...(isOwner ? [{ key: 'rename', label: 'Rename', icon: <PencilLine size={12} className="shrink-0" />, onSelect: () => setIsEditing(true) }] : []),
     { key: 'export', label: 'Export to Postman', icon: <Download size={12} className="shrink-0" />, onSelect: handleExport },
+    { key: 'check', label: 'Check project', icon: <ListChecks size={12} className="shrink-0" />, onSelect: handleCheckProject },
     ...(isOwner ? [{ key: 'delete', label: 'Delete', icon: <Trash2 size={12} className="shrink-0" />, onSelect: handleDeleteOpen, danger: true }] : []),
   ]
   const dangerClass = 'text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400'

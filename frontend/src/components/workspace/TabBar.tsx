@@ -641,9 +641,14 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
   )
 }
 
-/** A folder check is named after its folder as it is now, as the header inside the tab is. */
+/** A folder check is named after its folder as it is now; a project check (no folderId) is named
+ *  after the project as it is now, as the header inside the tab is. */
 function useFolderCheckLabel(tab: WorkspaceTab): string {
   const { data: folders } = useFolderList(tab.type === 'folder-check' ? tab.projectId : '')
+  const { data: projects } = useProjectList()
+  if (tab.type === 'folder-check' && tab.folderId === undefined) {
+    return projects?.find((p) => p.id === tab.projectId)?.name ?? tab.label ?? 'Project'
+  }
   return folders?.find((f) => f.id === tab.folderId)?.name ?? tab.label ?? 'Folder'
 }
 

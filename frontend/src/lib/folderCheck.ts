@@ -39,6 +39,11 @@ export function folderCheckTabId(folderId: string): string {
   return `folder-check:${folderId}`
 }
 
+/** One tab per project: opening the check again focuses it and reruns it. */
+export function projectCheckTabId(projectId: string): string {
+  return `folder-check:project:${projectId}`
+}
+
 /** A folder's endpoints and every subfolder's, in the order the sidebar draws them: each folder's
  *  subfolders first, then its own endpoints. */
 export function endpointsInSidebarOrder(
@@ -51,13 +56,24 @@ export function endpointsInSidebarOrder(
   return [...subfolders.flatMap((f) => endpointsInSidebarOrder(f.id, childrenOf, endpointsInFolder)), ...own]
 }
 
-/** What a folder check sends: the GET endpoints only. */
-export function folderCheckTargets(folderId: string, folders: Folder[], endpoints: Endpoint[]): Endpoint[] {
-  return endpointsInSidebarOrder(
-    folderId,
-    (parentId) => folders.filter((f) => f.parent_id === parentId),
-    (id) => endpoints.filter((e) => e.folder_id === id),
-  ).filter((e) => e.method === 'GET')
+/** What a check sends: the GET endpoints only. A null folder means the whole project — its root
+ *  folders (each with its subfolders first), then its root endpoints. */
+export function folderCheckTargets(folderId: string | null, folders: Folder[], endpoints: Endpoint[]): Endpoint[] {
+  const childrenOf = (parentId: string) => folders.filter((f) => f.parent_id === parentId)
+  const endpointsInFolder = (id: string) => endpoints.filter((e) => e.folder_id === id)
+  const targets =
+    folderId === null
+      ? [
+          ...folders
+            .filter((f) => f.parent_id === null)
+            .sort((a, b) => a.order - b.order)
+            .flatMap((f) => endpointsInSidebarOrder(f.id, childrenOf, endpointsInFolder)),
+          ...endpoints
+            .filter((e) => e.folder_id === null)
+            .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at)),
+        ]
+      : endpointsInSidebarOrder(folderId, childrenOf, endpointsInFolder)
+  return targets.filter((e) => e.method === 'GET')
 }
 
 export interface FolderCheckRequestContext {
