@@ -285,7 +285,7 @@ describe('EndpointRow', () => {
     expect(trigger).toBeInTheDocument()
     const cls = trigger.className.split(/\s+/)
     expect(cls).toContain('opacity-100')
-    expect(cls).toContain('@min-[150px]:flex')
+    expect(cls).toContain('@min-[100px]:flex')
     expect(cls).not.toContain('opacity-0')
   })
 
@@ -294,8 +294,8 @@ describe('EndpointRow', () => {
     const trigger = screen.getByLabelText(`More actions for ${endpoint.path}`)
     const cls = trigger.className.split(/\s+/)
     expect(cls).toContain('opacity-0')
-    expect(cls).toContain('@min-[150px]:@max-[289px]:flex')
-    expect(cls).not.toContain('@min-[150px]:flex')
+    expect(cls).toContain('@min-[100px]:@max-[289px]:flex')
+    expect(cls).not.toContain('@min-[100px]:flex')
   })
 
   it('makes the "…" trigger an absolute overlay on non-active rows (keyboard-reachable), in flow on the active row', () => {

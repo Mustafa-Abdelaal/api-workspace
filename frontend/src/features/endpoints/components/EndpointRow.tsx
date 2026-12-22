@@ -607,9 +607,9 @@ export function EndpointRow({
           className={cn(
             'shrink-0 w-6 h-6 items-center justify-center text-muted-foreground data-popup-open:opacity-100 hover:text-foreground rounded-sm',
             isActive
-              ? 'hidden @min-[150px]:flex opacity-100'
+              ? 'hidden @min-[100px]:flex opacity-100'
               : cn(
-                  'hidden @min-[150px]:@max-[289px]:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                  'hidden @min-[100px]:@max-[289px]:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
                   !presenceChip && 'absolute right-1 top-1/2 -translate-y-1/2 bg-accent',
                 ),
           )}

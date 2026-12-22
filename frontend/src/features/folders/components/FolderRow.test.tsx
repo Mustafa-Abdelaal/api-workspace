@@ -92,13 +92,36 @@ describe('FolderRow', () => {
     expect(cls).toContain('group-focus-within:opacity-100')
   })
 
-  it('indents an expanded folder\'s contents group 12px per level', async () => {
+  it('indents an expanded folder\'s contents group 24px per level', async () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     const group = screen.getByRole('group', { name: 'Users contents' })
-    expect(group).toHaveClass('ml-2.5')
+    expect(group).toHaveClass('ml-5.5')
     expect(group).toHaveClass('pl-px')
+    expect(group).toHaveClass('border-l')
+    expect(group).toHaveClass('border-border')
+  })
+
+  it('keeps a smaller visible step below the third level', async () => {
+    const user = userEvent.setup()
+    renderRow({ depth: 3 })
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    const group = screen.getByRole('group', { name: 'Users contents' })
+    expect(group).toHaveClass('ml-2')
+    expect(group).not.toHaveClass('ml-5.5')
+  })
+
+  it('stops indenting at the fourth level and below', async () => {
+    const user = userEvent.setup()
+    renderRow({ depth: 4 })
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    const group = screen.getByRole('group', { name: 'Users contents' })
+    expect(group).toHaveClass('border-l')
+    expect(group).toHaveClass('pl-px')
+    expect(group).toHaveClass('border-border')
+    expect(group).not.toHaveClass('ml-5.5')
+    expect(group).not.toHaveClass('ml-2')
   })
 
   it('is collapsed by default — child content is hidden', () => {

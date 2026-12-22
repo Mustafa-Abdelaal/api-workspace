@@ -460,7 +460,7 @@ export function FolderRow({
             {(canEdit || hasWorkflowEndpoints) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm absolute right-1 top-1/2 -translate-y-1/2 bg-accent"
+                  className="hidden @min-[100px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm absolute right-1 top-1/2 -translate-y-1/2 bg-accent"
                   aria-label={`More actions for ${folder.name}`}
                   title="More actions"
                 >
@@ -560,7 +560,7 @@ export function FolderRow({
 
       {expanded && (
         <div
-          className={cn('border-l border-border/50 pl-px', depth < 3 && 'ml-2.5')}
+          className={cn('border-l border-border pl-px', depth < 3 && 'ml-5.5', depth === 3 && 'ml-2')}
           role="group"
           aria-label={`${folder.name} contents`}
         >
