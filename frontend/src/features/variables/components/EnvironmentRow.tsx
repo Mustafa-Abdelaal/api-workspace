@@ -1,5 +1,5 @@
 import { useId, useState, useRef } from 'react'
-import { ChevronRight, ChevronDown, Lock, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
+import { ChevronRight, ChevronDown, Copy, Lock, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ProductionTag } from '@/components/ProductionTag'
@@ -41,12 +41,13 @@ interface EnvironmentRowProps {
   onToggle: () => void
   onActivate: () => void
   onRename: (name: string) => Promise<unknown>
+  onDuplicate: () => void
   onDelete: () => void
 }
 
 /** One environment in the Project tab. A click on the row opens it; the name is renamed by
- *  double-click, F2 or the "…" menu (which also holds Delete). */
-export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, onActivate, onRename, onDelete }: EnvironmentRowProps) {
+ *  double-click, F2 or the "…" menu (which also holds Duplicate and Delete). */
+export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, onActivate, onRename, onDuplicate, onDelete }: EnvironmentRowProps) {
   const [renaming, setRenaming] = useState(false)
   // The server's message for a refused name (a 422), shown under the field while the editor stays open.
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -209,7 +210,7 @@ export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, o
             ref={menuTriggerRef}
             className="shrink-0 w-6 h-6 flex items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
             aria-label={`Actions for ${env.name}`}
-            title="Rename or delete"
+            title={env.is_local ? 'Delete' : 'Rename, duplicate or delete'}
             onClick={(e) => e.stopPropagation()}
           >
             <MoreHorizontal size={13} />
@@ -227,6 +228,12 @@ export function EnvironmentRow({ env, isExpanded, isActive, canEdit, onToggle, o
               <DropdownMenuItem onClick={() => { renameFromMenuRef.current = true; startRename() }}>
                 <PencilLine size={12} />
                 Rename
+              </DropdownMenuItem>
+            )}
+            {!env.is_local && (
+              <DropdownMenuItem onClick={onDuplicate}>
+                <Copy size={12} />
+                Duplicate
               </DropdownMenuItem>
             )}
             <DropdownMenuItem className="text-destructive" onClick={onDelete}>

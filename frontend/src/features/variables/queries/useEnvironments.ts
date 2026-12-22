@@ -7,6 +7,7 @@ import {
   createEnvironment,
   updateEnvironment,
   deleteEnvironment,
+  duplicateEnvironment,
   activateEnvironment,
   deactivateEnvironment,
   listEnvironmentVariables,
@@ -67,6 +68,18 @@ export function useRenameEnvironment(projectId: string) {
       // Source Sync presence names environments (ADR 031 §7).
       void queryClient.invalidateQueries({ queryKey: sourceEnvironmentsQueryKey(projectId) })
       toast.success('Environment renamed')
+    },
+    onError: (error) => { toastApiError(error) },
+  })
+}
+
+export function useDuplicateEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => duplicateEnvironment(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      toast.success('Environment duplicated')
     },
     onError: (error) => { toastApiError(error) },
   })

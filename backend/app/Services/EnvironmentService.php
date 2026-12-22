@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -108,6 +109,33 @@ class EnvironmentService extends BaseService
         $environment->update($dto->toArray());
 
         return $this->withSelectionOf($environment, $user);
+    }
+
+    /** Copies a shared environment's name and variables into a new shared one. Overrides, selections
+     *  and sync contracts stay behind, and nobody's selection changes. A local environment answers 404,
+     *  the caller's own included: its values are private (ADR 037 §3). */
+    public function duplicate(Environment $source, User $user): Environment
+    {
+        if ($source->owner_id !== null) {
+            throw (new ModelNotFoundException)->setModel(Environment::class, [$source->id]);
+        }
+        $this->projectMemberService->assertCanEdit($source->project, $user);
+
+        $copy = DB::transaction(function () use ($source): Environment {
+            $suffix = ' (copy)';
+            /** @var Environment $copy */
+            $copy = $this->getQuery()->create([
+                'project_id' => $source->project_id,
+                'name' => mb_substr($source->name, 0, 255 - mb_strlen($suffix)).$suffix,
+            ]);
+            $copy->variables()->createMany(
+                $source->variables()->get()->map(fn (EnvironmentVariable $variable) => $variable->only(['key', 'value', 'is_secret']))->all()
+            );
+
+            return $copy;
+        });
+
+        return $this->withSelectionOf($copy, $user);
     }
 
     /** Deleting your own local environment also deletes your local-only endpoints and Resources in

@@ -22,6 +22,7 @@ function renderRow(onRename: (name: string) => Promise<unknown>, env = makeEnv('
       onToggle={() => {}}
       onActivate={() => {}}
       onRename={onRename}
+      onDuplicate={() => {}}
       onDelete={() => {}}
     />,
   )
@@ -185,5 +186,50 @@ describe('EnvironmentRow rename', () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Environment name' })).not.toBeInTheDocument())
     expect(sameRename).not.toHaveBeenCalled()
+  })
+})
+
+describe('EnvironmentRow duplicate', () => {
+  function renderMenuRow(env: Environment, canEdit: boolean, onDuplicate = vi.fn()) {
+    render(
+      <EnvironmentRow
+        env={env}
+        isExpanded={false}
+        isActive={false}
+        canEdit={canEdit}
+        onToggle={() => {}}
+        onActivate={() => {}}
+        onRename={() => Promise.resolve()}
+        onDuplicate={onDuplicate}
+        onDelete={() => {}}
+      />,
+    )
+    return onDuplicate
+  }
+
+  it('the menu of a shared environment duplicates it', async () => {
+    const user = userEvent.setup()
+    const onDuplicate = renderMenuRow(makeEnv('Staging'), true)
+
+    await user.click(screen.getByRole('button', { name: 'Actions for Staging' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }))
+
+    expect(onDuplicate).toHaveBeenCalledOnce()
+  })
+
+  it('a member who cannot edit has no menu', () => {
+    renderMenuRow(makeEnv('Staging'), false)
+
+    expect(screen.queryByRole('button', { name: 'Actions for Staging' })).not.toBeInTheDocument()
+  })
+
+  it('a local environment offers no Duplicate', async () => {
+    const user = userEvent.setup()
+    renderMenuRow({ ...makeEnv('local'), is_local: true }, true)
+
+    await user.click(screen.getByRole('button', { name: 'Actions for local' }))
+
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument()
   })
 })

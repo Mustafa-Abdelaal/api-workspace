@@ -99,6 +99,24 @@ class EnvironmentController extends BaseController
     }
 
     /**
+     * Duplicate an environment.
+     *
+     * Creates a shared copy named "<name> (copy)" with the same variables and returns it. Nobody's
+     * selected environment changes. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404, and so does a private local environment.
+     */
+    public function duplicate(Request $request, string $environment): JsonResponse
+    {
+        $copy = $this->environmentService->duplicate(
+            $this->environmentService->findForUser($request->user(), $environment),
+            $request->user()
+        );
+        $resource = new EnvironmentResource($copy);
+
+        return $resource->response()->setStatusCode(201);
+    }
+
+    /**
      * Delete an environment.
      *
      * Removes the environment for good and answers 204 with no body. Needs the right to edit the

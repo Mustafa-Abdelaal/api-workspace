@@ -142,6 +142,7 @@ Route::middleware(['auth:sanctum', RefreshIamSession::class])->group(function ()
         ->shallow();
     Route::post('projects/{project}/environments/deselect', [EnvironmentController::class, 'deselect']);
     Route::post('environments/{environment}/activate', [EnvironmentController::class, 'activate']);
+    Route::post('environments/{environment}/duplicate', [EnvironmentController::class, 'duplicate']);
 
     Route::get('environments/{environment}/variables', [EnvironmentVariableController::class, 'index']);
     Route::post('environments/{environment}/variables', [EnvironmentVariableController::class, 'store']);

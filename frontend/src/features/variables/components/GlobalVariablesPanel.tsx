@@ -36,6 +36,7 @@ import {
   useCreateEnvironment,
   useRenameEnvironment,
   useDeleteEnvironment,
+  useDuplicateEnvironment,
   useActivateEnvironment,
   useDeactivateEnvironment,
   useEnvironmentVariableList,
@@ -928,6 +929,7 @@ function ProjectTab() {
   const create = useCreateEnvironment(selectedProjectId ?? '')
   const rename = useRenameEnvironment(selectedProjectId ?? '')
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
+  const duplicate = useDuplicateEnvironment(selectedProjectId ?? '')
   const activate = useActivateEnvironment(selectedProjectId ?? '')
   const deactivate = useDeactivateEnvironment(selectedProjectId ?? '')
 
@@ -1059,6 +1061,7 @@ function ProjectTab() {
                 onToggle={() => setExpandedEnvId(isExpanded ? null : env.id)}
                 onActivate={() => handleActivate(env.id)}
                 onRename={(name) => rename.mutateAsync({ id: env.id, name })}
+                onDuplicate={() => duplicate.mutate(env.id)}
                 onDelete={() => setDeleteConfirmId(env.id)}
               />
               {isExpanded && (

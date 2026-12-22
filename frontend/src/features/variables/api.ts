@@ -153,6 +153,11 @@ export async function updateEnvironment(
   return res.data
 }
 
+export async function duplicateEnvironment(id: string): Promise<Environment> {
+  const res = await apiFetch<EnvResponse>(`/environments/${id}/duplicate`, { method: 'POST' })
+  return res.data
+}
+
 export async function deleteEnvironment(id: string): Promise<void> {
   await apiFetch<void>(`/environments/${id}`, { method: 'DELETE' })
 }

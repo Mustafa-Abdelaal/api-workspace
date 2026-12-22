@@ -1090,6 +1090,31 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect((captured.body as { name: string } | null)?.name).toBe('Production'))
   })
 
+  it('Duplicate in the … menu copies the environment into the list without selecting it', async () => {
+    const user = userEvent.setup()
+    const environments = [makeEnv('env-1', 'Staging')]
+    const duplicated: string[] = []
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: environments })),
+      http.post(`${API}/environments/:id/duplicate`, ({ params }) => {
+        duplicated.push(String(params.id))
+        const copy = makeEnv('env-2', 'Staging (copy)')
+        environments.push(copy)
+        return HttpResponse.json({ data: copy }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Staging' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }))
+
+    expect(await screen.findByText('Staging (copy)')).toBeInTheDocument()
+    expect(duplicated).toEqual(['env-1'])
+    expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
+  })
+
   it('focus returns to the row\'s … menu button after a rename ends with Enter or Escape', async () => {
     const { user } = await openLocalEnvironment()
     const menuButton = screen.getByRole('button', { name: 'Actions for Local' })
