@@ -695,7 +695,7 @@ describe('JsonTreeNode', () => {
       expect(borderLAbove(bRow)).toHaveLength(2)
       expect(borderLAbove(cRow)).toHaveLength(3)
       for (const el of [...borderLAbove(bRow), ...borderLAbove(cRow)]) {
-        expect(el).toHaveClass('ml-3', 'pl-1', 'border-l', 'border-foreground/20')
+        expect(el).toHaveClass('ml-3', 'pl-1', 'border-l')
       }
       expect(document.querySelector('.pl-8, .pl-12')).toBeNull()
 
@@ -704,6 +704,60 @@ describe('JsonTreeNode', () => {
       expect(cRow.firstElementChild).toHaveClass('w-6', 'h-[19px]')
       // a container row's first child is its fold button
       expect(aRow.firstElementChild?.tagName).toBe('BUTTON')
+    })
+
+    it('gives each nesting level its own guide colour, repeating after four', () => {
+      renderWithProviders(
+        <JsonTreeNode
+          value={{ a: { b: { c: { d: { e: { f: 1 } } } } } }}
+          expandToken={0}
+          expandTarget={true}
+        />,
+      )
+      const row = (textContent: string) =>
+        screen.getByText((_, node) => node?.textContent === textContent).parentElement as HTMLElement
+      const borderLAbove = (el: HTMLElement) => {
+        const out: HTMLElement[] = []
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          if (p.classList.contains('border-l')) out.push(p)
+        }
+        return out
+      }
+      const guideColors = [
+        'border-violet-500/60',
+        'border-sky-500/60',
+        'border-amber-500/60',
+        'border-teal-500/60',
+      ]
+      const guideColor = (el: HTMLElement) => guideColors.find((c) => el.classList.contains(c))
+
+      const guides = borderLAbove(row('"f":')).reverse()
+      expect(guides).toHaveLength(6)
+      expect(guides.map(guideColor)).toEqual([
+        'border-violet-500/60',
+        'border-sky-500/60',
+        'border-amber-500/60',
+        'border-teal-500/60',
+        'border-violet-500/60',
+        'border-sky-500/60',
+      ])
+    })
+
+    it('sets key names apart from their punctuation', () => {
+      renderWithProviders(
+        <JsonTreeNode value={{ name: { child: 1 } }} expandToken={0} expandTarget={true} />,
+      )
+      const keySpan = (textContent: string) =>
+        screen.getByText((_, node) => node?.textContent === textContent)
+
+      for (const text of ['"name":', '"child":']) {
+        const span = keySpan(text)
+        expect(span).toHaveClass('font-semibold')
+        const quotes = span.querySelectorAll('[aria-hidden="true"]')
+        expect(quotes).toHaveLength(2)
+        quotes.forEach((quote) => expect(quote).toHaveClass('text-muted-foreground'))
+        expect(span.textContent).toBe(text)
+      }
     })
   })
 

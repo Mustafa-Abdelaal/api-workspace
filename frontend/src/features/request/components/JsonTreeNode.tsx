@@ -145,6 +145,16 @@ function useRowActions(id: string, depth: number) {
 /** Row action icons: 13px, up from 10px, still inside the 19px row. */
 const ACTION_ICON_SIZE = 13
 
+/** Guide-line colours, one per nesting level (the container's own `depth` picks the index), cycling
+ * four so a reader can tell levels apart at a glance without tracing them with the mouse. Whole
+ * literal class names so Tailwind includes them; no red or rose, which would read as an error. */
+const GUIDE_COLORS = [
+  'border-violet-500/60',
+  'border-sky-500/60',
+  'border-amber-500/60',
+  'border-teal-500/60',
+]
+
 /** Reveal for a row action that is mounted only while its row is active: visible as soon as it mounts. The focus
  * ring is inset because a leaf row's `content-visibility:auto` clips anything drawn outside its box, and each
  * button is exactly one row tall (19px), so the browser's outside outline would show only left and right. */
@@ -262,10 +272,10 @@ function JsonTreeNodeRow({
         {/* Fixed 24px-wide gutter so leaf keys line up with container rows whose gutter is the fold button. */}
         <span aria-hidden="true" className="w-6 h-[19px] shrink-0" />
         {keyName !== undefined && (
-          <span className="text-foreground font-mono text-xs shrink-0 leading-[19px]">
-            <span aria-hidden="true">"</span>
+          <span className="text-foreground font-mono text-xs shrink-0 leading-[19px] font-semibold">
+            <span aria-hidden="true" className="text-muted-foreground">"</span>
             {renderHighlighted(keyName, trimmedFilter)}
-            <span aria-hidden="true">"</span>
+            <span aria-hidden="true" className="text-muted-foreground">"</span>
             :
           </span>
         )}
@@ -389,10 +399,10 @@ function JsonTreeNodeRow({
   )
 
   const keySpan = keyName !== undefined && (
-    <span className="text-foreground font-mono text-xs shrink-0 leading-[19px]">
-      <span aria-hidden="true">"</span>
+    <span className="text-foreground font-mono text-xs shrink-0 leading-[19px] font-semibold">
+      <span aria-hidden="true" className="text-muted-foreground">"</span>
       {renderHighlighted(keyName, trimmedFilter)}
-      <span aria-hidden="true">"</span>
+      <span aria-hidden="true" className="text-muted-foreground">"</span>
       :
     </span>
   )
@@ -426,8 +436,9 @@ function JsonTreeNodeRow({
 
       {isExpanded && !isEmpty && (
         // One even indent step per nesting level; the border-l guide line runs under the
-        // parent's arrow and every level adds the same ~17px (ml-3 + pl-1).
-        <div className="ml-3 pl-1 border-l border-foreground/20">
+        // parent's arrow, adds the same ~17px (ml-3 + pl-1) per level, and its colour
+        // cycles by this container's depth so each level reads apart at a glance.
+        <div className={cn('ml-3 pl-1 border-l', GUIDE_COLORS[depth % GUIDE_COLORS.length])}>
           {visibleEntries.map((entry, i) => (
             <JsonTreeNode
               key={entry.path}
