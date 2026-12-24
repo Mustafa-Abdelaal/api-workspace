@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useResponseViewState } from '@/stores/responseViewStateStore'
@@ -8,6 +8,24 @@ import { ResponseBodyView, type BodyMode } from './ResponseBodyView'
 const LARGE_BODY = `{"data":"${'x'.repeat(300_001)}"}`
 
 describe('ResponseBodyView', () => {
+  it('shows the exact digits of a whole number past 2^53 in the tree', () => {
+    renderWithProviders(<ResponseBodyView body='{"id":9007199254740993,"note":"9007199254740993"}' bodyMode="pretty" />)
+    const tree = screen.getByLabelText('Response tree')
+    expect(tree).toHaveTextContent('"id":9007199254740993,')
+    expect(tree).toHaveTextContent('"note":"9007199254740993"')
+  })
+
+  it('copies the exact digits of a whole number past 2^53', async () => {
+    const user = userEvent.setup()
+    // After userEvent.setup(), which puts its own clipboard stub in place.
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderWithProviders(<ResponseBodyView body='{"id":-9007199254740993}' bodyMode="pretty" />)
+    await user.hover(screen.getByText('-9007199254740993').closest('[role="treeitem"]')!)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy value' })) })
+    expect(writeText).toHaveBeenCalledWith('-9007199254740993')
+  })
+
   // ── Empty state ──────────────────────────────────────────────────────────
 
   it('shows the empty-response placeholder when body is empty, regardless of mode', () => {

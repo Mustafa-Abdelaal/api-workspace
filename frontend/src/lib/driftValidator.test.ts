@@ -409,3 +409,38 @@ describe('nested resource recursion (Field.resource_id)', () => {
     })
   })
 })
+
+describe('enum values that are not text', () => {
+  const status = field({ name: 'status', type: 'enum', enum_values: ['1', '2', '3'] })
+  const flag = field({ name: 'flag', type: 'enum', enum_values: ['true'] })
+
+  it('passes a number or boolean the list holds as text', () => {
+    expect(validateDrift([status, flag], { status: 2, flag: true })).toEqual([])
+    expect(buildFieldChecklist([status], { status: 2 })[0].status).toBe('present_valid')
+    expect(validateDrift([field({ name: 'rate', type: 'enum', enum_values: ['1.0', '2.5'] })], { rate: 1 })).toEqual([])
+  })
+
+  it('reports a number or boolean outside the list as an unknown value', () => {
+    expect(validateDrift([status, flag], { status: 9, flag: false })).toEqual([
+      { key: 'status', type: 'enum_breach', expected: '1 | 2 | 3', actual: '9' },
+      { key: 'flag', type: 'enum_breach', expected: 'true', actual: 'false' },
+    ])
+    expect(buildFieldChecklist([status], { status: 9 })[0].status).toBe('present_invalid')
+  })
+
+  it('still reports a number where the enum holds words', () => {
+    const words = field({ name: 'state', type: 'enum', enum_values: ['paid', 'void'] })
+    expect(validateDrift([words], { state: 1 })).toEqual([
+      { key: 'state', type: 'type_mismatch', expected: 'enum', actual: 'number' },
+    ])
+  })
+
+  it('does not read padded or hex text as a number', () => {
+    const code = field({ name: 'code', type: 'enum', enum_values: ['001', '0x2', ' 3'] })
+    for (const value of [1, 2, 3]) {
+      expect(validateDrift([code], { code: value })).toEqual([
+        { key: 'code', type: 'type_mismatch', expected: 'enum', actual: 'number' },
+      ])
+    }
+  })
+})

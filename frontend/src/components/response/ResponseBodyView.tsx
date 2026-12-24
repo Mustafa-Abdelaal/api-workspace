@@ -4,6 +4,7 @@ import { JsonTreeNode, type FoldMemory } from '@/features/request/components/Jso
 import { useResponseViewState } from '@/stores/responseViewStateStore'
 import { renderHighlightedJson, markMatches } from '@/lib/jsonHighlight'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 import { playEffect } from '@/lib/sakuga'
 
 export type BodyMode = 'raw' | 'pretty'
@@ -42,7 +43,7 @@ interface ResponseBodyViewProps {
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
   try {
-    return { ok: true, value: JSON.parse(body) }
+    return { ok: true, value: parseJsonExact(body) }
   } catch {
     return { ok: false }
   }

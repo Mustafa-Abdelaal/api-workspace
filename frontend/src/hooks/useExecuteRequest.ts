@@ -47,6 +47,7 @@ import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 import { binaryRowOf, missingFileMessage, newBinaryRow, recordedBinaryBody, recordedMultipartBody } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 // First scope in the array wins — mirrors buildRequest's own [session, overrides, env,
 // project, global] precedence, used to check whether the Login-Token-Automation-managed
@@ -853,7 +854,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (!isTargeted && chainRules.length > 0 && result.response.body) {
       let parsed: unknown = null
       try {
-        parsed = JSON.parse(result.response.body)
+        parsed = parseJsonExact(result.response.body)
       } catch {
         // Response is not JSON — skip all extraction rules
       }

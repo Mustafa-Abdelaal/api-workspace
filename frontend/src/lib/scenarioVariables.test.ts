@@ -129,3 +129,10 @@ describe('personalExtractKeys (WF-ANY-01)', () => {
     expect(personalExtractKeys(steps, true, true).size).toBe(0)
   })
 })
+
+describe('extractVariables — big whole numbers', () => {
+  it('extracts an id past 2^53 with its exact digits', () => {
+    const result = extractVariables([{ jsonPath: 'data.id', variableKey: 'id' }], '{"data":{"id":9007199254740993}}')
+    expect(result).toEqual({ id: '9007199254740993' })
+  })
+})

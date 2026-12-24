@@ -4066,3 +4066,44 @@ describe('executeImport — placeholder variables', () => {
     })
   })
 })
+
+describe('buildImportPlan — turned-off variables and generated values', () => {
+  it('lists the turned-off variables of the collection, environment and globals files', () => {
+    const col = makeCollection({ variable: [{ key: 'old', value: '1', disabled: true }, { key: 'on', value: '2' }] })
+    const files = [
+      { name: 'Staging', _postman_variable_scope: 'environment', values: [{ key: 'token', value: 'x', enabled: false }] },
+      { name: 'My Workspace Globals', _postman_variable_scope: 'globals', values: [{ key: 'region', value: 'eu', enabled: false }] },
+    ]
+    const what = IMPORT_CHANGE_TEXT.disabledVariables
+    const entry = (subject: string) => ({ group: 'dropped', what, subject, endpointId: null, folderId: null })
+    expect(buildImportPlan(col, files).changes).toEqual([
+      entry(`${buildImportPlan(col, null).collectionName} (old)`), entry('Staging (token)'), entry('Globals (region)'),
+    ])
+    expect(buildImportPlan(null, files).changes).toEqual([entry('Staging (token)'), entry('Globals (region)')])
+  })
+
+  it('names each request that uses a generated value', () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Create',
+          request: {
+            method: 'POST',
+            url: { raw: '/orders?at={{$timestamp}}', query: [{ key: 'at', value: '{{$timestamp}}' }] },
+            header: [{ key: 'X-Id', value: '{{$guid}}' }],
+            body: { mode: 'raw', raw: '{"id":"{{$guid}}","who":"{{user}}"}' },
+          },
+        },
+        { name: 'List', request: { method: 'GET', url: { raw: '/orders/{{user}}' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.changes).toEqual([{
+      group: 'changed',
+      what: IMPORT_CHANGE_TEXT.generatedValues,
+      subject: 'Create ({{$guid}}, {{$timestamp}})',
+      endpointId: plan.endpoints[0]._id,
+      folderId: null,
+    }])
+  })
+})

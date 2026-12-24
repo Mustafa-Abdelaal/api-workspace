@@ -24,6 +24,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { JsonPathInput } from './JsonPathInput'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 const EMPTY_RULES: ChainRule[] = []
 // Narrower than `looksSecretLike`: `cacheKey` or `authorId` aren't login tokens.
@@ -81,7 +82,7 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
   const parsedLastBody = useMemo<{ kind: 'none' | 'notJson' | 'json'; value: unknown }>(() => {
     if (!lastBody || !lastBody.trim()) return { kind: 'none', value: null }
     try {
-      return { kind: 'json', value: JSON.parse(lastBody) }
+      return { kind: 'json', value: parseJsonExact(lastBody) }
     } catch {
       return { kind: 'notJson', value: null }
     }

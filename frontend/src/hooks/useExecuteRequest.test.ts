@@ -1869,6 +1869,21 @@ describe('useExecuteRequest', () => {
     )
   })
 
+  it('extracts an id past 2^53 with its exact digits', async () => {
+    server.use(http.get(TEST_URL, () => new HttpResponse('{"id":9007199254740993}', { headers: { 'Content-Type': 'application/json' } })))
+    seedGlobals([])
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: { [TAB_ID]: [{ id: 'r1', jsonPath: 'id', variableKey: 'last_id', scope: 'global' }] },
+    })
+
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(mockGlobalVariables.find((v) => v.key === 'last_id')?.value).toBe('9007199254740993'))
+  })
+
   it('updates an existing global variable rather than creating a duplicate', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ token: 'new-value' })))
     seedGlobals([{ key: 'auth_token', value: 'old-value' }])

@@ -7,6 +7,27 @@ function jsTypeOf(value: unknown): string {
   return typeof value
 }
 
+/** A number as JSON writes one: `001`, ` 1` and `0x1` are text, not the number 1. */
+const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/
+
+/** An import stores every enum value as text (`1,2,3`, `true`), so a number or boolean response value
+ * is of the right type when the list holds it, or holds only values of its kind (then it's an unknown value). */
+function isNonStringEnumValue(values: string[], value: unknown): boolean {
+  if (typeof value === 'number') {
+    return enumIncludes(values, value) || (values.length > 0 && values.every((v) => JSON_NUMBER.test(v)))
+  }
+  if (typeof value === 'boolean') {
+    return enumIncludes(values, value) || (values.length > 0 && values.every((v) => v === 'true' || v === 'false'))
+  }
+  return false
+}
+
+/** Text is compared as written; a number also by value, so `1` matches a stored `1.0`. */
+function enumIncludes(values: string[], value: unknown): boolean {
+  if (values.includes(String(value))) return true
+  return typeof value === 'number' && values.some((v) => JSON_NUMBER.test(v) && Number(v) === value)
+}
+
 function typeMatches(field: Field, value: unknown): boolean {
   switch (field.type) {
     case 'string':
@@ -22,7 +43,7 @@ function typeMatches(field: Field, value: unknown): boolean {
     case 'object':
       return typeof value === 'object' && !Array.isArray(value)
     case 'enum':
-      return typeof value === 'string'
+      return typeof value === 'string' || isNonStringEnumValue(field.enum_values ?? [], value)
     default:
       return true
   }
@@ -119,7 +140,7 @@ export function validateDrift(
       field.type === 'enum' &&
       Array.isArray(field.enum_values) &&
       field.enum_values.length > 0 &&
-      !field.enum_values.includes(value as string)
+      !enumIncludes(field.enum_values, value)
     ) {
       violations.push({
         key,
@@ -151,7 +172,7 @@ function isFieldValueValid(field: Field, value: unknown): boolean {
     field.type === 'enum' &&
     Array.isArray(field.enum_values) &&
     field.enum_values.length > 0 &&
-    !field.enum_values.includes(value as string)
+    !enumIncludes(field.enum_values, value)
   ) {
     return false
   }

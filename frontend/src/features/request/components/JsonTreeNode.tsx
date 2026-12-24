@@ -50,7 +50,7 @@ function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: 
       </span>
     )
   }
-  if (typeof value === 'number') {
+  if (typeof value === 'number' || typeof value === 'bigint') {
     return (
       <span title="number" className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold">
         {renderHighlighted(String(value), filterQuery)}

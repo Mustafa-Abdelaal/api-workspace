@@ -501,7 +501,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
               </div>
             )}
 
-            {hasCollection && !enriching && (
+            {!enriching && (
               <ImportChangesReport heading="What changes" collectionName={plan.collectionName ?? ''} changes={changes} folders={plan.folders} />
             )}
             </div>
@@ -873,9 +873,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
                 {result.placeholderUncheckedNames.join(', ')}.
               </p>
             )}
-            {hasCollection && (
-              <ImportChangesReport heading="What changed" collectionName={plan?.collectionName ?? ''} changes={result.changes} folders={plan?.folders ?? []} />
-            )}
+            <ImportChangesReport heading="What changed" collectionName={plan?.collectionName ?? ''} changes={result.changes} folders={plan?.folders ?? []} />
             {hasCollection && destinationMode === 'new' && plan?.baseUrl == null && (
               <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />

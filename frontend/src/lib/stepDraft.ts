@@ -21,6 +21,7 @@ import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderR
 import type { FormBodyRow } from '@/types/request'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
 const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
@@ -395,7 +396,7 @@ export function extractSuggestions(dryRun: DryRunResult | undefined): FlattenedJ
   if (!dryRun || dryRun.status !== 'done' || !dryRun.responseBody) return []
   let parsed: unknown
   try {
-    parsed = JSON.parse(dryRun.responseBody)
+    parsed = parseJsonExact(dryRun.responseBody)
   } catch {
     return []
   }

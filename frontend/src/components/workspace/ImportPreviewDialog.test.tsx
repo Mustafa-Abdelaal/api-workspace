@@ -854,6 +854,20 @@ describe('environment and globals files', () => {
     expect(screen.queryByText(/The project has been selected/i)).not.toBeInTheDocument()
   })
 
+  it('lists what a globals file alone drops, before and after the import', async () => {
+    const changes = [{ group: 'dropped' as const, what: 'Turned-off variables', subject: 'Globals (old)', endpointId: null, folderId: null }]
+    vi.mocked(buildImportPlan).mockReturnValue({ ...MOCK_PLAN, collectionName: null, globalVariables: [{ key: 'g', value: 'v' }], changes })
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, projectId: null, firstEndpointId: null, globalVariableCount: 1, changes })
+    const user = userEvent.setup()
+    renderDialog(true, makeFileList('globals.json', GLOBALS_CONTENT))
+
+    expect(await screen.findByRole('region', { name: 'What changes' })).toHaveTextContent('Globals (old)')
+
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
+
+    expect(await screen.findByRole('region', { name: 'What changed' })).toHaveTextContent('Globals (old)')
+  })
+
   it('counts secret values per environment and says they become personal overrides', async () => {
     vi.mocked(buildImportPlan).mockReturnValue({
       ...ENV_PLAN,

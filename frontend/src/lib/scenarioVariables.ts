@@ -1,11 +1,12 @@
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { VariableExtractionRule } from '@/types/scenario'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 function parseBody(raw: string | null): unknown {
   if (!raw) return undefined
   try {
-    return JSON.parse(raw)
+    return parseJsonExact(raw)
   } catch {
     return undefined
   }

@@ -3,6 +3,7 @@ import { useEndpointResponseContract } from '@/hooks/useEndpointResponseContract
 import { flattenJsonPaths, flattenResourceFieldPaths } from '@/lib/jsonPath'
 import { rootPathPrefix, type ResponseShapeSource } from '@/lib/responseContract'
 import { useExecutionStore } from '@/stores/executionStore'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 export interface ExtractionPathSuggestion {
   path: string
@@ -35,7 +36,7 @@ export function useExtractionPathSuggestions(
   return useMemo<ExtractionPathSuggestions>(() => {
     if (responseBody) {
       try {
-        const paths = flattenJsonPaths(JSON.parse(responseBody), MAX_SUGGESTIONS)
+        const paths = flattenJsonPaths(parseJsonExact(responseBody), MAX_SUGGESTIONS)
         if (paths.length > 0) {
           return { source: 'response', items: paths.map((p) => ({ path: p.path, hint: p.value })) }
         }

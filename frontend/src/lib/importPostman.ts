@@ -1104,6 +1104,8 @@ export const IMPORT_CHANGE_TEXT = {
   disabledBodyFields: 'Disabled body fields import enabled — a body field has no on/off switch. Remove them if they shouldn\'t be sent.',
   maskedExamples: 'Example credentials masked as [redacted]',
   folderAuth: "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+  disabledVariables: 'Turned-off variables',
+  generatedValues: 'Postman dynamic variables left empty',
 } as const
 
 /** `HEAD imports as GET — Postboy has no HEAD method.` */
@@ -1185,6 +1187,25 @@ export function collectionDescriptionChanges(plan: ImportPlan, destinationMode: 
 function withFields(name: string, keys: string[]): string {
   const unique = [...new Set(keys)]
   return unique.length > 0 ? `${name} (${unique.join(', ')})` : name
+}
+
+/** The report's entry for a variable list's turned-off rows, named after the list. */
+function disabledVariableChanges(owner: string, keys: (string | undefined)[]): ImportPlanChange[] {
+  const named = keys.filter((key): key is string => !!key)
+  if (named.length === 0) return []
+  return [{ group: 'dropped', what: IMPORT_CHANGE_TEXT.disabledVariables, subject: withFields(owner, named), endpointId: null, folderId: null }]
+}
+
+/** The requests using Postman's generated values (`{{$guid}}`): nothing generates them here, so each
+ *  imports as a variable with no value. */
+function generatedValueChanges(endpoints: ImportPlanEndpoint[], collectionAuth: AuthConfig | undefined): ImportPlanChange[] {
+  return endpoints.flatMap((ep): ImportPlanChange[] => {
+    const texts = [...endpointTexts(ep), ...(ep.inheritsCollectionAuth ? authTexts(collectionAuth) : [])]
+    const tokens = texts.flatMap((text) => parseVariableChips(text))
+      .flatMap((part) => (part.type === 'var' && part.key.startsWith('$') ? [`{{${part.key}}}`] : []))
+    if (tokens.length === 0) return []
+    return [{ group: 'changed', what: IMPORT_CHANGE_TEXT.generatedValues, subject: withFields(ep.name, tokens), endpointId: ep._id, folderId: ep.folderId }]
+  })
 }
 
 /** Everything a request's import leaves out or changes, except its auth (see `traverseItems`). A test
@@ -1416,9 +1437,14 @@ export function buildImportPlan(
   const globalVariables: ImportPlanVariable[] = []
   /** Whether an environment file sets a `baseUrl` of its own — before it is moved to `apiHost`. */
   let setsBaseUrl = false
+  const variableChanges: ImportPlanChange[] = []
   for (const file of variableFiles ?? []) {
     const kind = detectFileType(file)
     const values = (file as PostmanEnvironment).values
+    if (kind === 'globals' || kind === 'environment') {
+      const owner = kind === 'globals' ? 'Globals' : (file as PostmanEnvironment).name?.trim() || 'Imported Environment'
+      variableChanges.push(...disabledVariableChanges(owner, (values ?? []).filter((v) => v.enabled === false).map((v) => v.key)))
+    }
     if (kind === 'globals') globalVariables.push(...enabledPostmanVariables(values))
     else if (kind === 'environment') {
       setsBaseUrl ||= enabledPostmanVariables(values).some((v) => isReservedBaseUrlKey(v.key) && !!v.value)
@@ -1440,7 +1466,7 @@ export function buildImportPlan(
       baseUrl: host?.baseUrl ?? null,
       baseUrlVariableKey: null,
       hostVariable: host?.variable ?? null,
-      changes: [],
+      changes: variableChanges,
       collectionAuth: null,
       flattenedFolderCount: 0,
     }
@@ -1463,7 +1489,11 @@ export function buildImportPlan(
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
   const collectionName = col.info.name
-  const changes: ImportPlanChange[] = scriptChanges(col.event, collectionName, null, null)
+  const changes: ImportPlanChange[] = [
+    ...scriptChanges(col.event, collectionName, null, null),
+    ...disabledVariableChanges(collectionName, (col.variable ?? []).filter((v) => v.disabled).map((v) => v.key)),
+    ...variableChanges,
+  ]
   const flattenedFolderCounter = { count: 0 }
   traverseItems(
     col.item ?? [], null, 0, folders, endpoints, changes, nextId, nextEndpointId,
@@ -1549,6 +1579,8 @@ export function buildImportPlan(
   }
   if (host) baseUrl = host.baseUrl
 
+  changes.push(...generatedValueChanges(endpoints, collectionAuth?.authConfig))
+
   return {
     collectionName,
     collectionDescription: extractDescription(col.info.description),
@@ -1622,6 +1654,22 @@ function decodeUrlencodedBody(body: string): string {
   }
 }
 
+function authTexts(config: AuthConfig | null | undefined): string[] {
+  return Object.values(config ?? {}).filter((value): value is string => typeof value === 'string')
+}
+
+/** The texts of a request whose `{{name}}`s are filled in when it's sent. */
+function endpointTexts(ep: ImportPlanEndpoint): string[] {
+  return [
+    ep.path,
+    ep.bodyMode === 'urlencoded' ? decodeUrlencodedBody(ep.body ?? '') : (ep.body ?? ''),
+    ...(ep.queryParams ?? []).map((row) => row.value),
+    ...(ep.headers ?? []).map((row) => row.value),
+    ...Object.values(ep.pathParams ?? {}),
+    ...authTexts(ep.authConfig),
+  ]
+}
+
 /**
  * Every `{{name}}` the import writes into the project, in order of first appearance: each
  * endpoint's path, query-param, header and path-param values, body and auth fields, plus a
@@ -1635,22 +1683,8 @@ function decodeUrlencodedBody(body: string): string {
  */
 export function planPlaceholderNames(plan: ImportPlan, newProject: boolean): string[] {
   const texts: string[] = []
-  const addAuth = (config: AuthConfig | null | undefined) => {
-    for (const value of Object.values(config ?? {})) {
-      if (typeof value === 'string') texts.push(value)
-    }
-  }
-  if (newProject) {
-    texts.push(plan.baseUrl ?? '')
-    addAuth(plan.collectionAuth?.authConfig)
-  }
-  for (const ep of plan.endpoints) {
-    texts.push(ep.path, ep.bodyMode === 'urlencoded' ? decodeUrlencodedBody(ep.body ?? '') : (ep.body ?? ''))
-    for (const row of ep.queryParams ?? []) texts.push(row.value)
-    for (const row of ep.headers ?? []) texts.push(row.value)
-    texts.push(...Object.values(ep.pathParams ?? {}))
-    addAuth(ep.authConfig)
-  }
+  if (newProject) texts.push(plan.baseUrl ?? '', ...authTexts(plan.collectionAuth?.authConfig))
+  texts.push(...plan.endpoints.flatMap(endpointTexts))
 
   const names = new Map<string, string>()
   for (const text of texts) {

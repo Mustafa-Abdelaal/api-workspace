@@ -78,7 +78,7 @@ export function ImportChangesReport({ heading, collectionName, changes, folders 
   if (groups.length === 0) return null
 
   async function handleCopy(anchor: Element) {
-    if (!(await copyToClipboard(formatImportChanges(`${heading} — ${collectionName}`, groups), anchor))) return
+    if (!(await copyToClipboard(formatImportChanges(collectionName === '' ? heading : `${heading} — ${collectionName}`, groups), anchor))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

@@ -75,6 +75,7 @@ import { StepRunAs } from '@/features/scenarios/components/StepRunAs'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type { ProjectDefaultHeader } from '@/types/project'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { parseJsonExact } from '@/lib/parseJsonExact'
 
 interface ScenarioStepCardProps {
   step: StepDraft
@@ -218,7 +219,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
   const parsedDryRunBody = useMemo(() => {
     if (!dryRunResponseBody) return null
     try {
-      return { ok: true as const, value: JSON.parse(dryRunResponseBody) }
+      return { ok: true as const, value: parseJsonExact(dryRunResponseBody) }
     } catch {
       return { ok: false as const }
     }
