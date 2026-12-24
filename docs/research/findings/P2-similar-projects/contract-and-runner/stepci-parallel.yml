@@ -1,0 +1,33 @@
+version: "1.1"
+name: parallel
+tests:
+  t1:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/1
+          method: GET
+  t2:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/2
+          method: GET
+  t3:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/3
+          method: GET
+  t4:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/4
+          method: GET
+  t5:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/5
+          method: GET
+  t6:
+    steps:
+      - http:
+          url: http://127.0.0.1:18080/slow/6
+          method: GET

@@ -1,0 +1,202 @@
+Schemathesis v4.36.3
+━━━━━━━━━━━━━━━━━━━━
+
+ ✅  Loaded specification from spec/v1.yaml (in 0.31s)
+
+     Base URL:         http://127.0.0.1:8080
+     Specification:    Open API 3.1.0
+     Operations:       4 selected / 4 total
+
+ ✅  API capabilities:
+
+     Supports NULL byte in headers:                            ✘
+     Accepts backslash and control characters in URL paths:    ✓
+
+ ⏭   Examples (in 0.01s)
+
+     ⏭  4 skipped
+
+ ❌  Coverage (in 0.51s)
+
+     ❌ 4 failed
+
+ ❌  Fuzzing (in 1.38s)
+
+     ❌ 4 failed
+
+=================================== FAILURES ===================================
+____________________________ GET /api/v1/customers _____________________________
+1. Test Case ID: KxWERY
+
+- ST101 Server error
+
+- ST103 Undocumented status code
+
+    Received: 500
+    Documented: 200, 422
+
+[500] Internal Server Error:
+
+    `{"message":"Server Error"}`
+
+Reproduce with:
+
+    curl -X GET 'http://127.0.0.1:8080/api/v1/customers?per_page=0'
+
+    st replay KxWERY
+
+________________________ GET /api/v1/invoices/{invoice} ________________________
+1. Test Case ID: 3D54Y0
+
+- ST201 Schema-violating request accepted
+
+    Invalid data should have been rejected
+    Expected: 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 5xx
+    Invalid component: parameter `invoice` in path - value smaller than minimum
+
+[200] OK:
+
+    `{"data":{"id":0,"customer_id":7,"amount":120.5,"currency":"EGP","status":2,"paid_at":"2026-12-01T10:00:00Z","items":[{"sku":"PARA-500","quantity":2}],"internal_note":"do not show"}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/invoices/0
+
+    st replay 3D54Y0
+
+________________________ GET /api/v1/payments/{payment} ________________________
+1. Test Case ID: HqqHnA
+
+- ST201 Schema-violating request accepted
+
+    Invalid data should have been rejected
+    Expected: 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 5xx
+    Invalid component: parameter `payment` in path - incorrect type
+
+[200] OK:
+
+    `{"data":{"id":1,"method":{"kind":"wallet","provider":"vodafone-cash","phone":"+201000000000"}}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/payments/%20
+
+    st replay HqqHnA
+
+2. Test Case ID: ZMG9k7
+
+- ST108 Response violates schema
+
+    -3.9087681390986873e-212 is not of type "integer"
+
+    Validated against the response schema for status code 200.
+
+    Schema at /components/schemas/PaymentResource/properties/id:
+
+        {
+            "type": "integer"
+        }
+
+    Value:
+
+        -3.9087681390986873e-212
+
+[200] OK:
+
+    `{"data":{"id":-3.9087681390986873e-212,"method":{"kind":"wallet","provider":"vodafone-cash","phone":"+201000000000"}}}`
+
+Reproduce with:
+
+    curl -X GET http://127.0.0.1:8080/api/v1/payments/-3.9087681390986873e-212
+
+    st replay ZMG9k7
+
+____________________________ POST /api/v1/invoices _____________________________
+1. Test Case ID: vYqZzN
+
+- ST101 Server error
+
+- ST103 Undocumented status code
+
+    Received: 500
+    Documented: 201, 422
+
+[500] Internal Server Error:
+
+    `{"message":"Server Error"}`
+
+Reproduce with:
+
+    curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/v1/invoices
+
+    st replay vYqZzN
+
+___________________________ TRACE /api/v1/customers ____________________________
+1. Test Case ID: o89uZ6
+
+- ST204 Wrong response to undeclared method
+
+    Unsupported method TRACE returned 404, expected 405 Method Not Allowed
+
+    Return 405 for methods not listed in the OpenAPI spec
+
+[404] Not Found:
+
+    `{"message":"Not found"}`
+
+Reproduce with:
+
+    curl -X TRACE 'http://127.0.0.1:8080/api/v1/customers?per_page=15'
+
+    st replay o89uZ6
+
+____________________________ TRACE /api/v1/invoices ____________________________
+1. Test Case ID: PyRbJw
+
+- ST204 Wrong response to undeclared method
+
+    Unsupported method TRACE returned 404, expected 405 Method Not Allowed
+
+    Return 405 for methods not listed in the OpenAPI spec
+
+[404] Not Found:
+
+    `{"message":"Not found"}`
+
+Reproduce with:
+
+    curl -X TRACE -H 'Content-Type: application/json' -d '{"customer_id": 0, "amount": 0.0, "currency": "EGP", "note": "", "items": []}' http://127.0.0.1:8080/api/v1/invoices
+
+    st replay PyRbJw
+
+=================================== SUMMARY ====================================
+
+API Operations:
+  Selected: 4/4
+  Tested: 4
+
+Test Phases:
+  ⏭  Examples
+  ❌ Coverage
+  ❌ Fuzzing
+  ⏭  Stateful (not applicable)
+
+Failures:
+  ❌ ST101 Server error: 2
+  ❌ ST108 Response violates schema: 1
+  ❌ ST201 Schema-violating request accepted: 2
+  ❌ ST103 Undocumented status code: 2
+  ❌ ST204 Wrong response to undeclared method: 2
+
+For more information, run `st explain <code>` for ST101, ST103, ST108, ST201, ST204.
+
+Test cases:
+  161 generated, 7 found 9 unique failures
+
+Reports:
+  - JUnit: results/schemathesis-full/junit-20261217T131318Z.xml
+  - JSON: results/schemathesis-full/json-20261217T131318Z.json
+
+Seed: 1
+
+============================= 9 failures in 1.95s ==============================

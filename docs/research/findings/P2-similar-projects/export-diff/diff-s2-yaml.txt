@@ -1,0 +1,10 @@
+diff --git a/files/orders/patch-orders-3.E0_3.yaml b/files/tenants/patch-orders-3.E0_3.yaml
+similarity index 98%
+rename from files/orders/patch-orders-3.E0_3.yaml
+rename to files/tenants/patch-orders-3.E0_3.yaml
+index 329cedf..5f005e7 100644
+--- a/files/orders/patch-orders-3.E0_3.yaml
++++ b/files/tenants/patch-orders-3.E0_3.yaml
+@@ -3 +3 @@ name: PATCH orders 3
+-order: 3
++order: 99

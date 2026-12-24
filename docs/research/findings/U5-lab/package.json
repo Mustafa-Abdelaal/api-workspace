@@ -1,0 +1,36 @@
+{
+  "name": "u5-lab",
+  "private": true,
+  "type": "module",
+  "description": "Scratch lab for research brief U5; not part of the Postboy build",
+  "dependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@base-ui/react": "^1.9.0",
+    "@playwright/test": "^1.66.0",
+    "@sparticuz/chromium": "^158.0.1",
+    "@typescript-eslint/parser": "^8.76.0",
+    "axe-core": "^4.14.1",
+    "culori": "^4.0.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "lighthouse": "^13.9.0",
+    "pa11y": "^10.0.0",
+    "playwright": "^1.66.0",
+    "puppeteer-core": "^26.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "contrast": "node contrast.mjs",
+    "axe": "node run-axe.mjs",
+    "eslint": "node run-eslint.mjs",
+    "pa11y": "node run-pa11y.mjs",
+    "lighthouse": "node run-lighthouse.mjs",
+    "custom": "node run-custom.mjs",
+    "baseui": "node run-baseui-probe.mjs",
+    "matrix": "node summarize.mjs"
+  }
+}

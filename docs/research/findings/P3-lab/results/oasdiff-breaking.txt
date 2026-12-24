@@ -1,0 +1,48 @@
+11 changes: 11 error, 0 warning, 0 info
+error	[request-parameter-max-decreased] at spec/v2.yaml
+	in API GET /api/v1/customers
+		for the `query` request parameter `per_page`, the max was decreased from `100.00` to `50.00`
+
+error	[new-required-request-property] at spec/v2.yaml
+	in API POST /api/v1/invoices
+		added the new required request property `branch_id`
+
+error	[response-property-became-nullable] at spec/v2.yaml
+	in API POST /api/v1/invoices
+		the response property `data/paid_at` became nullable for the status `201`
+
+error	[response-property-enum-value-added] at spec/v2.yaml
+	in API POST /api/v1/invoices
+		added the new `4.00` enum value to the `data/status` response property for the response status `201`
+		The server may now return a value the previous contract excluded, so a client written against it may not handle the response. If the value set is meant to grow, declare it with x-extensible-enum.
+
+error	[response-property-type-changed] at spec/v2.yaml
+	in API POST /api/v1/invoices
+		the `data/amount` response's property `type` changed from `number` to `string` for status `201`
+
+error	[response-required-property-removed] at spec/v1.yaml
+	in API POST /api/v1/invoices
+		removed the required property `data/currency` from the response with the `201` status
+
+error	[response-property-became-nullable] at spec/v2.yaml
+	in API GET /api/v1/invoices/{invoice}
+		the response property `data/paid_at` became nullable for the status `200`
+
+error	[response-property-enum-value-added] at spec/v2.yaml
+	in API GET /api/v1/invoices/{invoice}
+		added the new `4.00` enum value to the `data/status` response property for the response status `200`
+		The server may now return a value the previous contract excluded, so a client written against it may not handle the response. If the value set is meant to grow, declare it with x-extensible-enum.
+
+error	[response-property-type-changed] at spec/v2.yaml
+	in API GET /api/v1/invoices/{invoice}
+		the `data/amount` response's property `type` changed from `number` to `string` for status `200`
+
+error	[response-required-property-removed] at spec/v1.yaml
+	in API GET /api/v1/invoices/{invoice}
+		removed the required property `data/currency` from the response with the `200` status
+
+error	[api-path-removed-without-deprecation] at spec/v1.yaml
+	in API GET /api/v1/payments/{payment}
+		API path removed without deprecation
+
+

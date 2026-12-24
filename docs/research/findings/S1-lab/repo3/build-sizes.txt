@@ -1,0 +1,19 @@
+vite build, frontend/ at 05b7bb0 (unchanged since 2026-12-11), Vite 8.4.1, Node 22.23.5, run 2026-12-20.
+
+As is (sign-in pages imported eagerly in App.tsx):
+  index (main chunk)        890.44 kB | gzip 240.46 kB
+  vendor                    396.25 kB | gzip 126.46 kB
+  react                     228.46 kB | gzip  73.21 kB
+  engine (Sakuga, lazy)      42.25 kB | gzip  14.12 kB
+  CSS                       217.53 kB | gzip  61.79 kB
+
+With lazy-signin.diff (LoginPage, RegisterPage, ActivatePasswordPage behind React.lazy):
+  index (main chunk)        819.82 kB | gzip 220.06 kB   (-20.40 kB gzip, -8.5%)
+  AuthLayout (new chunk)     57.79 kB | gzip  18.35 kB
+  LoginPage (new chunk)       6.84 kB | gzip   2.31 kB
+  RegisterPage (new chunk)    5.24 kB | gzip   1.68 kB
+  ActivatePasswordPage        2.81 kB | gzip   1.02 kB
+  vendor                    396.25 kB | gzip 126.31 kB
+
+A signed-in visit to /workspace no longer downloads the four sign-in chunks (23.4 kB gzip together).
+A visit to /login downloads them after the main chunk, one extra round trip.

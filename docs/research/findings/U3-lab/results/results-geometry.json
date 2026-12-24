@@ -1,0 +1,7457 @@
+{
+ "current/editor/220": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 42,
+     "name": 77
+    },
+    "endpoint": {
+     "firstGlyph": 36,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 81
+    },
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    },
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 82,
+     "name": 117
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 84,
+     "name": 119
+    },
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 86,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 80,
+     "name": 106
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 123
+    },
+    "endpoint": {
+     "firstGlyph": 82,
+     "name": 108
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 90,
+     "name": 125
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 110
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 92,
+     "name": 127
+    },
+    "endpoint": {
+     "firstGlyph": 86,
+     "name": 112
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 94,
+     "name": 129
+    },
+    "endpoint": {
+     "firstGlyph": 88,
+     "name": 114
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 96,
+     "name": 131
+    },
+    "endpoint": {
+     "firstGlyph": 90,
+     "name": 116
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 98,
+     "name": 133
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 118
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 100,
+     "name": 135
+    },
+    "endpoint": {
+     "firstGlyph": 94,
+     "name": 120
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 102,
+     "name": 137
+    },
+    "endpoint": {
+     "firstGlyph": 96,
+     "name": 122
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 104,
+     "name": 139
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 124
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 106,
+     "name": 141
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 126
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 108,
+     "name": 143
+    },
+    "endpoint": {
+     "firstGlyph": 102,
+     "name": 128
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 110,
+     "name": 145
+    },
+    "endpoint": {
+     "firstGlyph": 104,
+     "name": 130
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 106,
+     "name": 132
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": 4,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 132,
+   "nameWidthPx": 80
+  }
+ },
+ "current/editor/256": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 42,
+     "name": 77
+    },
+    "endpoint": {
+     "firstGlyph": 36,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 81
+    },
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    },
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 82,
+     "name": 117
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 84,
+     "name": 119
+    },
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 86,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 80,
+     "name": 106
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 123
+    },
+    "endpoint": {
+     "firstGlyph": 82,
+     "name": 108
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 90,
+     "name": 125
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 110
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 92,
+     "name": 127
+    },
+    "endpoint": {
+     "firstGlyph": 86,
+     "name": 112
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 94,
+     "name": 129
+    },
+    "endpoint": {
+     "firstGlyph": 88,
+     "name": 114
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 96,
+     "name": 131
+    },
+    "endpoint": {
+     "firstGlyph": 90,
+     "name": 116
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 98,
+     "name": 133
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 118
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 100,
+     "name": 135
+    },
+    "endpoint": {
+     "firstGlyph": 94,
+     "name": 120
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 102,
+     "name": 137
+    },
+    "endpoint": {
+     "firstGlyph": 96,
+     "name": 122
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 104,
+     "name": 139
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 124
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 106,
+     "name": 141
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 126
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 108,
+     "name": 143
+    },
+    "endpoint": {
+     "firstGlyph": 102,
+     "name": 128
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 110,
+     "name": 145
+    },
+    "endpoint": {
+     "firstGlyph": 104,
+     "name": 130
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 106,
+     "name": 132
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": 4,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 132,
+   "nameWidthPx": 116
+  }
+ },
+ "current/editor/320": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 42,
+     "name": 77
+    },
+    "endpoint": {
+     "firstGlyph": 36,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 81
+    },
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    },
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 82,
+     "name": 117
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 84,
+     "name": 119
+    },
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 86,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 80,
+     "name": 106
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 123
+    },
+    "endpoint": {
+     "firstGlyph": 82,
+     "name": 108
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 90,
+     "name": 125
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 110
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 92,
+     "name": 127
+    },
+    "endpoint": {
+     "firstGlyph": 86,
+     "name": 112
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 94,
+     "name": 129
+    },
+    "endpoint": {
+     "firstGlyph": 88,
+     "name": 114
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 96,
+     "name": 131
+    },
+    "endpoint": {
+     "firstGlyph": 90,
+     "name": 116
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 98,
+     "name": 133
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 118
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 100,
+     "name": 135
+    },
+    "endpoint": {
+     "firstGlyph": 94,
+     "name": 120
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 102,
+     "name": 137
+    },
+    "endpoint": {
+     "firstGlyph": 96,
+     "name": 122
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 104,
+     "name": 139
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 124
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 106,
+     "name": 141
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 126
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 108,
+     "name": 143
+    },
+    "endpoint": {
+     "firstGlyph": 102,
+     "name": 128
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 110,
+     "name": 145
+    },
+    "endpoint": {
+     "firstGlyph": 104,
+     "name": 130
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 106,
+     "name": 132
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": 4,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 6,
+    "childGlyphMinusParentName": -29,
+    "childNameMinusParentName": -3,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -4,
+    "childGlyphMinusParentName": -39,
+    "childNameMinusParentName": -13,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 132,
+   "nameWidthPx": 180
+  }
+ },
+ "current/viewer/220": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 12,
+     "name": 47
+    },
+    "endpoint": {
+     "firstGlyph": 8,
+     "name": 34
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 20,
+     "name": 53
+    },
+    "folder": {
+     "firstGlyph": 24,
+     "name": 59
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 36,
+     "name": 71
+    },
+    "endpoint": {
+     "firstGlyph": 32,
+     "name": 58
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 70
+    },
+    "folder": {
+     "firstGlyph": 48,
+     "name": 83
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 50,
+     "name": 85
+    },
+    "endpoint": {
+     "firstGlyph": 46,
+     "name": 72
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 52,
+     "name": 87
+    },
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 74
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    },
+    "endpoint": {
+     "firstGlyph": 50,
+     "name": 76
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 56,
+     "name": 91
+    },
+    "endpoint": {
+     "firstGlyph": 52,
+     "name": 78
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 58,
+     "name": 93
+    },
+    "endpoint": {
+     "firstGlyph": 54,
+     "name": 80
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 60,
+     "name": 95
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 82
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 62,
+     "name": 97
+    },
+    "endpoint": {
+     "firstGlyph": 58,
+     "name": 84
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 64,
+     "name": 99
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 62,
+     "name": 88
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 68,
+     "name": 103
+    },
+    "endpoint": {
+     "firstGlyph": 64,
+     "name": 90
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 70,
+     "name": 105
+    },
+    "endpoint": {
+     "firstGlyph": 66,
+     "name": 92
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 72,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 68,
+     "name": 94
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 109
+    },
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 96
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 76,
+     "name": 111
+    },
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": 6,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 104,
+   "nameWidthPx": 108
+  }
+ },
+ "current/viewer/256": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 12,
+     "name": 47
+    },
+    "endpoint": {
+     "firstGlyph": 8,
+     "name": 34
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 20,
+     "name": 53
+    },
+    "folder": {
+     "firstGlyph": 24,
+     "name": 59
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 36,
+     "name": 71
+    },
+    "endpoint": {
+     "firstGlyph": 32,
+     "name": 58
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 70
+    },
+    "folder": {
+     "firstGlyph": 48,
+     "name": 83
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 50,
+     "name": 85
+    },
+    "endpoint": {
+     "firstGlyph": 46,
+     "name": 72
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 52,
+     "name": 87
+    },
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 74
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    },
+    "endpoint": {
+     "firstGlyph": 50,
+     "name": 76
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 56,
+     "name": 91
+    },
+    "endpoint": {
+     "firstGlyph": 52,
+     "name": 78
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 58,
+     "name": 93
+    },
+    "endpoint": {
+     "firstGlyph": 54,
+     "name": 80
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 60,
+     "name": 95
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 82
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 62,
+     "name": 97
+    },
+    "endpoint": {
+     "firstGlyph": 58,
+     "name": 84
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 64,
+     "name": 99
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 62,
+     "name": 88
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 68,
+     "name": 103
+    },
+    "endpoint": {
+     "firstGlyph": 64,
+     "name": 90
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 70,
+     "name": 105
+    },
+    "endpoint": {
+     "firstGlyph": 66,
+     "name": 92
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 72,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 68,
+     "name": 94
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 109
+    },
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 96
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 76,
+     "name": 111
+    },
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": 6,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 104,
+   "nameWidthPx": 144
+  }
+ },
+ "current/viewer/320": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 12,
+     "name": 47
+    },
+    "endpoint": {
+     "firstGlyph": 8,
+     "name": 34
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 20,
+     "name": 53
+    },
+    "folder": {
+     "firstGlyph": 24,
+     "name": 59
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 36,
+     "name": 71
+    },
+    "endpoint": {
+     "firstGlyph": 32,
+     "name": 58
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 70
+    },
+    "folder": {
+     "firstGlyph": 48,
+     "name": 83
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 50,
+     "name": 85
+    },
+    "endpoint": {
+     "firstGlyph": 46,
+     "name": 72
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 52,
+     "name": 87
+    },
+    "endpoint": {
+     "firstGlyph": 48,
+     "name": 74
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 54,
+     "name": 89
+    },
+    "endpoint": {
+     "firstGlyph": 50,
+     "name": 76
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 56,
+     "name": 91
+    },
+    "endpoint": {
+     "firstGlyph": 52,
+     "name": 78
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 58,
+     "name": 93
+    },
+    "endpoint": {
+     "firstGlyph": 54,
+     "name": 80
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 60,
+     "name": 95
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 82
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 62,
+     "name": 97
+    },
+    "endpoint": {
+     "firstGlyph": 58,
+     "name": 84
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 64,
+     "name": 99
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 86
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 66,
+     "name": 101
+    },
+    "endpoint": {
+     "firstGlyph": 62,
+     "name": 88
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 68,
+     "name": 103
+    },
+    "endpoint": {
+     "firstGlyph": 64,
+     "name": 90
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 70,
+     "name": 105
+    },
+    "endpoint": {
+     "firstGlyph": 66,
+     "name": 92
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 72,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 68,
+     "name": 94
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 109
+    },
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 96
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 76,
+     "name": 111
+    },
+    "endpoint": {
+     "firstGlyph": 72,
+     "name": 98
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 78,
+     "name": 113
+    },
+    "endpoint": {
+     "firstGlyph": 74,
+     "name": 100
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 80,
+     "name": 115
+    },
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 102
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 78,
+     "name": 104
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": 6,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 7
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 21
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 8,
+    "childGlyphMinusParentName": -27,
+    "childNameMinusParentName": -1,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": -2,
+    "childGlyphMinusParentName": -37,
+    "childNameMinusParentName": -11,
+    "siblingNameRaggedPx": 7
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 104,
+   "nameWidthPx": 208
+  }
+ },
+ "a/editor/220": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 40
+  }
+ },
+ "a/editor/256": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 40
+  }
+ },
+ "a/editor/320": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 104
+  }
+ },
+ "b/editor/220": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 42,
+     "name": 76
+    },
+    "folder": {
+     "firstGlyph": 25,
+     "name": 58
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 39,
+     "name": 72
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 90
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 104
+    },
+    "folder": {
+     "firstGlyph": 53,
+     "name": 86
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 67,
+     "name": 100
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 118
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 91,
+     "name": 125
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 81,
+     "name": 114
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 132
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 105,
+     "name": 139
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 95,
+     "name": 128
+    },
+    "endpoint": {
+     "firstGlyph": 112,
+     "name": 146
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 103,
+     "name": 136
+    },
+    "endpoint": {
+     "firstGlyph": 120,
+     "name": 154
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 194,
+   "nameWidthPx": 40
+  }
+ },
+ "b/editor/256": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 42,
+     "name": 76
+    },
+    "folder": {
+     "firstGlyph": 25,
+     "name": 58
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 39,
+     "name": 72
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 90
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 104
+    },
+    "folder": {
+     "firstGlyph": 53,
+     "name": 86
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 67,
+     "name": 100
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 118
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 91,
+     "name": 125
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 81,
+     "name": 114
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 132
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 105,
+     "name": 139
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 95,
+     "name": 128
+    },
+    "endpoint": {
+     "firstGlyph": 112,
+     "name": 146
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 103,
+     "name": 136
+    },
+    "endpoint": {
+     "firstGlyph": 120,
+     "name": 154
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 194,
+   "nameWidthPx": 52
+  }
+ },
+ "b/editor/320": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 42,
+     "name": 76
+    },
+    "folder": {
+     "firstGlyph": 25,
+     "name": 58
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 39,
+     "name": 72
+    },
+    "endpoint": {
+     "firstGlyph": 56,
+     "name": 90
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 70,
+     "name": 104
+    },
+    "folder": {
+     "firstGlyph": 53,
+     "name": 86
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 67,
+     "name": 100
+    },
+    "endpoint": {
+     "firstGlyph": 84,
+     "name": 118
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 74,
+     "name": 107
+    },
+    "endpoint": {
+     "firstGlyph": 91,
+     "name": 125
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 81,
+     "name": 114
+    },
+    "endpoint": {
+     "firstGlyph": 98,
+     "name": 132
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 88,
+     "name": 121
+    },
+    "endpoint": {
+     "firstGlyph": 105,
+     "name": 139
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 95,
+     "name": 128
+    },
+    "endpoint": {
+     "firstGlyph": 112,
+     "name": 146
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 103,
+     "name": 136
+    },
+    "endpoint": {
+     "firstGlyph": 120,
+     "name": 154
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 31,
+    "childGlyphMinusParentName": -2,
+    "childNameMinusParentName": 32,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 24,
+    "childGlyphMinusParentName": -9,
+    "childNameMinusParentName": 25,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 194,
+   "nameWidthPx": 116
+  }
+ },
+ "c/editor/220": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 40
+  }
+ },
+ "c/editor/256": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 40
+  }
+ },
+ "c/editor/320": {
+  "perLevel": {
+   "0": {
+    "folder": {
+     "firstGlyph": 11,
+     "name": 44
+    },
+    "endpoint": {
+     "firstGlyph": 28,
+     "name": 62
+    }
+   },
+   "1": {
+    "endpoint": {
+     "firstGlyph": 44,
+     "name": 78
+    },
+    "folder": {
+     "firstGlyph": 27,
+     "name": 60
+    }
+   },
+   "2": {
+    "folder": {
+     "firstGlyph": 43,
+     "name": 76
+    },
+    "endpoint": {
+     "firstGlyph": 60,
+     "name": 94
+    }
+   },
+   "3": {
+    "endpoint": {
+     "firstGlyph": 76,
+     "name": 110
+    },
+    "folder": {
+     "firstGlyph": 59,
+     "name": 92
+    }
+   },
+   "4": {
+    "folder": {
+     "firstGlyph": 75,
+     "name": 108
+    },
+    "endpoint": {
+     "firstGlyph": 92,
+     "name": 126
+    }
+   },
+   "5": {
+    "folder": {
+     "firstGlyph": 83,
+     "name": 116
+    },
+    "endpoint": {
+     "firstGlyph": 100,
+     "name": 134
+    }
+   },
+   "6": {
+    "folder": {
+     "firstGlyph": 91,
+     "name": 124
+    },
+    "endpoint": {
+     "firstGlyph": 108,
+     "name": 142
+    }
+   },
+   "7": {
+    "folder": {
+     "firstGlyph": 99,
+     "name": 132
+    },
+    "endpoint": {
+     "firstGlyph": 116,
+     "name": 150
+    }
+   },
+   "8": {
+    "folder": {
+     "firstGlyph": 107,
+     "name": 140
+    },
+    "endpoint": {
+     "firstGlyph": 124,
+     "name": 158
+    }
+   },
+   "9": {
+    "folder": {
+     "firstGlyph": 111,
+     "name": 144
+    },
+    "endpoint": {
+     "firstGlyph": 128,
+     "name": 162
+    }
+   },
+   "10": {
+    "folder": {
+     "firstGlyph": 115,
+     "name": 148
+    },
+    "endpoint": {
+     "firstGlyph": 132,
+     "name": 166
+    }
+   },
+   "11": {
+    "folder": {
+     "firstGlyph": 119,
+     "name": 152
+    },
+    "endpoint": {
+     "firstGlyph": 136,
+     "name": 170
+    }
+   },
+   "12": {
+    "folder": {
+     "firstGlyph": 123,
+     "name": 156
+    },
+    "endpoint": {
+     "firstGlyph": 140,
+     "name": 174
+    }
+   },
+   "13": {
+    "folder": {
+     "firstGlyph": 127,
+     "name": 160
+    },
+    "endpoint": {
+     "firstGlyph": 144,
+     "name": 178
+    }
+   },
+   "14": {
+    "folder": {
+     "firstGlyph": 131,
+     "name": 164
+    },
+    "endpoint": {
+     "firstGlyph": 148,
+     "name": 182
+    }
+   },
+   "15": {
+    "folder": {
+     "firstGlyph": 135,
+     "name": 168
+    },
+    "endpoint": {
+     "firstGlyph": 152,
+     "name": 186
+    }
+   },
+   "16": {
+    "folder": {
+     "firstGlyph": 139,
+     "name": 172
+    },
+    "endpoint": {
+     "firstGlyph": 156,
+     "name": 190
+    }
+   },
+   "17": {
+    "folder": {
+     "firstGlyph": 143,
+     "name": 176
+    },
+    "endpoint": {
+     "firstGlyph": 160,
+     "name": 194
+    }
+   },
+   "18": {
+    "folder": {
+     "firstGlyph": 147,
+     "name": 180
+    },
+    "endpoint": {
+     "firstGlyph": 164,
+     "name": 198
+    }
+   },
+   "19": {
+    "folder": {
+     "firstGlyph": 151,
+     "name": 184
+    },
+    "endpoint": {
+     "firstGlyph": 168,
+     "name": 202
+    }
+   },
+   "20": {
+    "endpoint": {
+     "firstGlyph": 172,
+     "name": 206
+    }
+   }
+  },
+  "pairs": [
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 0,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 1,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 2,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 3,
+    "childGlyphMinusParentGlyph": 33,
+    "childGlyphMinusParentName": 0,
+    "childNameMinusParentName": 34,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 4,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 5,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 6,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 7,
+    "childGlyphMinusParentGlyph": 25,
+    "childGlyphMinusParentName": -8,
+    "childNameMinusParentName": 26,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 8,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 9,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 10,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 11,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 12,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 13,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 14,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 15,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 16,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 17,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 18,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   },
+   {
+    "parentLevel": 19,
+    "childGlyphMinusParentGlyph": 21,
+    "childGlyphMinusParentName": -12,
+    "childNameMinusParentName": 22,
+    "siblingNameRaggedPx": 0
+   }
+  ],
+  "deepest": {
+   "level": 21,
+   "nameX": 206,
+   "nameWidthPx": 104
+  }
+ }
+}

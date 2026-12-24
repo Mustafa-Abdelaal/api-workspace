@@ -1,0 +1,10 @@
+{
+  "name": "s2-lab",
+  "private": true,
+  "type": "module",
+  "description": "S2 scratch benchmarks. Not part of the app; nothing here is installed by the app's own scripts.",
+  "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
+    "puppeteer-core": "26.3.0"
+  }
+}

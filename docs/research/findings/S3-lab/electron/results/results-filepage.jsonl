@@ -1,0 +1,6 @@
+{"src":"file-page","origin":"file://","href":"file:///home/user/s3lab/electron/filetest/index.html"}
+{"src":"file-page","test":"fetch-file","url":"file:///etc/hostname","ok":true,"bytes":3,"head":"vm\n"}
+{"src":"file-page","test":"xhr-file","url":"file:///etc/hostname","ok":true,"bytes":3}
+{"src":"file-page","test":"fetch-file","url":"file:///etc/passwd","ok":true,"bytes":2848,"head":"root:x:0:0:root:/roo"}
+{"src":"file-page","test":"xhr-file","url":"file:///etc/passwd","ok":true,"bytes":2848}
+{"src":"file-page","test":"file-done"}

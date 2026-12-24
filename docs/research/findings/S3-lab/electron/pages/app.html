@@ -1,0 +1,8 @@
+<!doctype html><title>stand-in app</title>
+<body><p>Stand-in for the Postboy SPA. The wrapper clicks these links with a user gesture.</p>
+<!-- Same markup InlineMarkdown renders for a link in an endpoint description -->
+<a id="md" href="http://127.0.0.1:18100/evil.html?via=markdown-link" target="_blank" rel="noopener noreferrer">docs</a>
+<a id="plain" href="http://127.0.0.1:18100/evil.html?via=blank-no-rel" target="_blank">docs2</a>
+<script>
+fetch('http://127.0.0.1:18100/report', { method: 'POST', body: JSON.stringify({ src: 'app-window', href: location.href, hasElectronAPI: typeof window.electronAPI === 'object', keys: window.electronAPI ? Object.keys(window.electronAPI) : [] }) })
+</script></body>

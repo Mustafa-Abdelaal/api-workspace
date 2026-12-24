@@ -1,0 +1,14 @@
+{"file":"timing.js","n":50,"serverHoldMs":500,"bodyKB":0.0625,"connections":"unlimited","naiveTtfbP50":511.6,"naiveTtfbMax":512.8,"wireWaitP50":505,"wireWaitMax":506,"queuedBeforeWriteMax":7.6,"headerWriteSpreadMs":2.9}
+{"file":"timing.js","n":200,"serverHoldMs":500,"bodyKB":0.0625,"connections":"unlimited","naiveTtfbP50":512.8,"naiveTtfbMax":514,"wireWaitP50":503.7,"wireWaitMax":504.7,"queuedBeforeWriteMax":10.1,"headerWriteSpreadMs":6.8}
+{"file":"timing.js","n":500,"serverHoldMs":500,"bodyKB":0.0625,"connections":"unlimited","naiveTtfbP50":526.1,"naiveTtfbMax":533.7,"wireWaitP50":502.3,"wireWaitMax":504.8,"queuedBeforeWriteMax":29.4,"headerWriteSpreadMs":16.9}
+{"file":"timing.js","n":500,"serverHoldMs":200,"bodyKB":256,"connections":"unlimited","naiveTtfbP50":281.6,"naiveTtfbMax":355.4,"wireWaitP50":272.2,"wireWaitMax":345.4,"queuedBeforeWriteMax":11.1,"headerWriteSpreadMs":5.1}
+{"file":"timing.js","n":50,"serverHoldMs":500,"bodyKB":0.0625,"connections":6,"naiveTtfbP50":2510.2,"naiveTtfbMax":4515.7,"wireWaitP50":501.6,"wireWaitMax":502.2,"queuedBeforeWriteMax":1.1,"headerWriteSpreadMs":4014.1}
+{"file":"release.js","n":50,"style":"undici, cold (connect + send)","arrivalSpreadMsMedianOf5":1.41,"min":0.7,"max":1.91}
+{"file":"release.js","n":50,"style":"undici, connections pre-warmed","arrivalSpreadMsMedianOf5":0.7,"min":0.63,"max":1.1}
+{"file":"release.js","n":50,"style":"raw sockets pre-connected, full write","arrivalSpreadMsMedianOf5":0.65,"min":0.63,"max":1.09}
+{"file":"release.js","n":50,"style":"raw sockets, last-byte sync","arrivalSpreadMsMedianOf5":0.72,"min":0.61,"max":0.75}
+{"file":"release.js","n":200,"style":"undici, cold (connect + send)","arrivalSpreadMsMedianOf5":4.75,"min":2.24,"max":5.49}
+{"file":"release.js","n":200,"style":"undici, connections pre-warmed","arrivalSpreadMsMedianOf5":2.82,"min":2.52,"max":3.09}
+{"file":"release.js","n":200,"style":"raw sockets pre-connected, full write","arrivalSpreadMsMedianOf5":2.28,"min":2.12,"max":3.35}
+{"file":"release.js","n":200,"style":"raw sockets, last-byte sync","arrivalSpreadMsMedianOf5":4.24,"min":3.36,"max":5.48}
+{"file":"parity.js","undiciGetWithBody":"GET body=5","nodeFetchGetWithBody":"ERR Request with GET/HEAD method cannot have body.","electronNetGetWithBody":"GET body=5","undiciH2":{"versions":["v=2.0"],"stats":{"count":200,"peak":200,"sessions":1,"spreadMs":21.9}},"selfSignedError":"DEPTH_ZERO_SELF_SIGNED_CERT","resolveProxy":"PROXY 127.0.0.1:<port> (the container's proxy)","interceptors":["redirect","responseError","retry","dump","dns","cache","decompress","deduplicate"],"systemCAcount":462}

@@ -1,0 +1,10 @@
+{
+  "name": "u3-lab",
+  "private": true,
+  "type": "module",
+  "description": "U3 scratch lab for the sidebar tree. Not part of the app; nothing here is installed by the app's own scripts.",
+  "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
+    "playwright-core": "1.63.0"
+  }
+}

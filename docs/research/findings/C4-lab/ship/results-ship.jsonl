@@ -1,0 +1,6 @@
+{"name":"go-1.27","sizeMB":7.4,"startupMsMedian":6.4,"startupMsMin":5.6,"startupMsMax":14.8,"idleRssMB":7.3,"rssAfterBatchMB":16.1,"batch":{"ok":200,"wallMs":549},"serverPeak":200,"arrivalSpreadMs":46.7}
+{"name":"rust-1.97","sizeMB":2.3,"startupMsMedian":3.1,"startupMsMin":2.6,"startupMsMax":3.9,"idleRssMB":3.8,"rssAfterBatchMB":7.2,"batch":{"ok":200,"wallMs":541},"serverPeak":200,"arrivalSpreadMs":10.8}
+{"name":"pyinstaller-6.22","sizeMB":13.3,"startupMsMedian":354.7,"startupMsMin":314.8,"startupMsMax":475.3,"idleRssMB":2.2,"rssAfterBatchMB":2.2,"batch":{"ok":200,"wallMs":541},"serverPeak":200,"arrivalSpreadMs":8.6}
+{"name":"node22-script","sizeMB":0,"startupMsMedian":139.8,"startupMsMin":132.3,"startupMsMax":196.4,"idleRssMB":71.8,"rssAfterBatchMB":84,"batch":{"ok":200,"wallMs":586.6},"serverPeak":200,"arrivalSpreadMs":17.3}
+{"name":"node26-sea","sizeMB":154.6,"startupMsMedian":77.4,"startupMsMin":71.6,"startupMsMax":137.7,"idleRssMB":62.9,"rssAfterBatchMB":83.4,"batch":{"ok":200,"wallMs":595.1},"serverPeak":200,"arrivalSpreadMs":10.9}
+{"name":"bun-1.4.4","sizeMB":109.1,"startupMsMedian":45.1,"startupMsMin":31.8,"startupMsMax":59.3,"idleRssMB":24.2,"rssAfterBatchMB":null,"batch":{"err":"timeout"},"serverPeak":200,"arrivalSpreadMs":10.6}

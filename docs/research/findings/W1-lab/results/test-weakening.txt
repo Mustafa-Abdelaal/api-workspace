@@ -1,0 +1,8 @@
+commits=1034 flagged=7 net-assertion-drop>=3=6 skip-markers=1
+636fcc7161 +54 -61 skip=0 Show one project at a time in the sidebar, with a project letter on ta
+c7814d4068 +8 -52 skip=0 Remove the old per-environment auth-config endpoints
+b41cfa619d +4 -7 skip=0 Start every new Workflow step in Form, even after a Raw pick
+8cd04aad08 +0 -4 skip=0 Remove tab bar unsaved-endpoint dirty dot and save action
+90d8de2359 +32 -46 skip=0 Promote command palette from sidebar-embedded search to a real overlay
+31fe8f3d54 +7 -11 skip=0 State Layer Sanity
+1d40b99114 +41 -2 skip=2 Dual-Mode Response Viewer

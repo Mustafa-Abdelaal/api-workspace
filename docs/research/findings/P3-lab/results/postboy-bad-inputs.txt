@@ -1,0 +1,22 @@
+empty_body        (body)       -> 500 SERVER ERROR
+not_an_object     (body)       -> 422 refused (ok)
+missing_required  customer_id  -> 500 SERVER ERROR
+wrong_type        customer_id  -> 500 SERVER ERROR
+null_not_allowed  customer_id  -> 201 ACCEPTED (should be refused)
+missing_required  amount       -> 422 refused (ok)
+wrong_type        amount       -> 422 refused (ok)
+null_not_allowed  amount       -> 422 refused (ok)
+below_min         amount       -> 201 ACCEPTED (should be refused)
+missing_required  currency     -> 422 refused (ok)
+wrong_type        currency     -> 422 refused (ok)
+null_not_allowed  currency     -> 422 refused (ok)
+enum_outside      currency     -> 422 refused (ok)
+wrong_type        note         -> 201 ACCEPTED (should be refused)
+too_long          note         -> 201 ACCEPTED (should be refused)
+wrong_type        items        -> 422 refused (ok)
+null_not_allowed  items        -> 422 refused (ok)
+17 cases: {
+  'SERVER ERROR': 3,
+  'refused (ok)': 10,
+  'ACCEPTED (should be refused)': 4
+}

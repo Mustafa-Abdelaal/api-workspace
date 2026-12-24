@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Coupon redeemed once" tests="2" failures="0" errors="0" skipped="0" time="0.254">
+  <testsuite name="Coupon redeemed once (Lab)" tests="2" failures="0" errors="0" skipped="0" time="0.254" timestamp="2026-12-17T13:04:52.202Z">
+    <testcase name="1. Log in" classname="Coupon redeemed once" time="0.067">
+      <system-out>POST http://127.0.0.1:8787/login
+Responses: 1 × 200</system-out>
+    </testcase>
+    <testcase name="2. Redeem WELCOME 50 times at once" classname="Coupon redeemed once" time="0.181">
+      <system-out>POST http://127.0.0.1:8787/coupons/WELCOME/redeem
+Responses: 1 × 200, 49 × 409</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

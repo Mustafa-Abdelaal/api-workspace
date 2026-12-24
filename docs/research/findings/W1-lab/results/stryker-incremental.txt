@@ -1,0 +1,6 @@
+	Result:		731 of 731 mutant result(s) are reused.
+All files              |  79.07 |   85.88 |      573 |         5 |         95 |       58 |        0 |
+13:18:16 (32407) INFO MutationTestExecutor Done in 6 seconds.
+	Result:		726 of 731 mutant result(s) are reused.
+All files              |  79.07 |   85.88 |      573 |         5 |         95 |       58 |        0 |
+13:18:24 (32592) INFO MutationTestExecutor Done in 6 seconds.

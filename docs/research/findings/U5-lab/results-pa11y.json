@@ -1,0 +1,80 @@
+{
+  "htmlcs": {
+    "D31": [
+      "3_1_1.H57.2"
+    ],
+    "D01": [
+      "4_1_2.H91.Button.Name"
+    ],
+    "D02": [
+      "4_1_2.H91.InputText.Name",
+      "1_3_1.F68"
+    ],
+    "D03": [
+      "1_4_3.G18.Fail"
+    ],
+    "D14": [
+      "1_1_1.H37"
+    ],
+    "D15": [
+      "1_3_1.F68"
+    ],
+    "D16": [
+      "1_3_1.H42.2"
+    ],
+    "D30": [
+      "1_4_3.G18.Fail"
+    ]
+  },
+  "axe": {
+    "D07": [
+      "aria-hidden-focus"
+    ],
+    "D26": [
+      "aria-prohibited-attr"
+    ],
+    "D11": [
+      "aria-required-attr"
+    ],
+    "P1": [
+      "aria-required-children"
+    ],
+    "D10": [
+      "aria-required-parent"
+    ],
+    "D25": [
+      "aria-required-parent"
+    ],
+    "D01": [
+      "button-name"
+    ],
+    "D03": [
+      "color-contrast"
+    ],
+    "D30": [
+      "color-contrast"
+    ],
+    "D31": [
+      "html-has-lang"
+    ],
+    "D14": [
+      "image-alt"
+    ],
+    "D15": [
+      "label",
+      "aria-valid-attr-value"
+    ],
+    "D12": [
+      "nested-interactive"
+    ],
+    "D06": [
+      "tabindex"
+    ],
+    "CLEAN-Checkbox": [
+      "color-contrast"
+    ],
+    "CLEAN-Drag": [
+      "color-contrast"
+    ]
+  }
+}

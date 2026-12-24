@@ -1,0 +1,3 @@
+{"test":"cv-block-after-select","rows":20000,"liveSelection":false,"insertAndLayoutMs":18}
+{"test":"cv-block-after-select","rows":20000,"liveSelection":true,"insertAndLayoutMs":18.3}
+{"test":"cv-block-after-select","rows":50000,"liveSelection":true,"insertAndLayoutMs":52.3}

@@ -1,0 +1,6 @@
+{"test":"cv-row-after","step":"plain","rows":20000,"insertAndLayoutMs":74.6}
+{"test":"cv-row-after","step":"after-find","rows":20000,"insertAndLayoutMs":19371.6}
+{"test":"cv-row-after","step":"after-ax-snapshot","rows":20000,"insertAndLayoutMs":115.4}
+{"test":"cv-row-after","step":"after-find-and-ax","rows":20000,"insertAndLayoutMs":17960}
+{"test":"cv-row-after","step":"after-select","rows":20000,"insertAndLayoutMs":20662}
+{"test":"cv-row-after","step":"after-find-clear","rows":20000,"insertAndLayoutMs":153.1}

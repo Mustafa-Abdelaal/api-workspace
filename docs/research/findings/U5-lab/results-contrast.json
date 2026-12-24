@@ -1,0 +1,683 @@
+{
+ "generated": "2026-12-17T13:02:42.767Z",
+ "text": [
+  {
+   "title": "Method colours (text, 4.5:1)",
+   "minimum": 4.5,
+   "rows": [
+    {
+     "name": "GET",
+     "theme": "light",
+     "token": "blue-700",
+     "hex": "#1447e6",
+     "worst": "4.54 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 6.63,
+      "card": 6.82,
+      "popover": 6.25,
+      "muted": 5.2,
+      "accent": 5,
+      "sidebar": 5.36,
+      "sidebar-accent": 4.54
+     }
+    },
+    {
+     "name": "GET",
+     "theme": "dark",
+     "token": "blue-400",
+     "hex": "#51a2ff",
+     "worst": "4.78 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 7.57,
+      "card": 6.85,
+      "popover": 6.28,
+      "muted": 5.77,
+      "accent": 4.78,
+      "sidebar": 6.84,
+      "sidebar-accent": 5.13
+     }
+    },
+    {
+     "name": "POST",
+     "theme": "light",
+     "token": "green-800",
+     "hex": "#016630",
+     "worst": "4.72 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 6.89,
+      "card": 7.09,
+      "popover": 6.5,
+      "muted": 5.41,
+      "accent": 5.19,
+      "sidebar": 5.57,
+      "sidebar-accent": 4.72
+     }
+    },
+    {
+     "name": "POST",
+     "theme": "dark",
+     "token": "green-400",
+     "hex": "#05df72",
+     "worst": "7.03 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 11.14,
+      "card": 10.08,
+      "popover": 9.25,
+      "muted": 8.5,
+      "accent": 7.03,
+      "sidebar": 10.08,
+      "sidebar-accent": 7.55
+     }
+    },
+    {
+     "name": "PUT",
+     "theme": "light",
+     "token": "yellow-800",
+     "hex": "#894b00",
+     "worst": "4.58 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 6.68,
+      "card": 6.88,
+      "popover": 6.3,
+      "muted": 5.25,
+      "accent": 5.04,
+      "sidebar": 5.41,
+      "sidebar-accent": 4.58
+     }
+    },
+    {
+     "name": "PUT",
+     "theme": "dark",
+     "token": "yellow-400",
+     "hex": "#fdc700",
+     "worst": "7.91 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 12.54,
+      "card": 11.34,
+      "popover": 10.41,
+      "muted": 9.56,
+      "accent": 7.91,
+      "sidebar": 11.34,
+      "sidebar-accent": 8.5
+     }
+    },
+    {
+     "name": "PATCH",
+     "theme": "light",
+     "token": "orange-800",
+     "hex": "#9f2d00",
+     "worst": "4.9 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 7.14,
+      "card": 7.36,
+      "popover": 6.74,
+      "muted": 5.61,
+      "accent": 5.39,
+      "sidebar": 5.78,
+      "sidebar-accent": 4.9
+     }
+    },
+    {
+     "name": "PATCH",
+     "theme": "dark",
+     "token": "orange-400",
+     "hex": "#ff8904",
+     "worst": "5.32 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 8.43,
+      "card": 7.63,
+      "popover": 7,
+      "muted": 6.43,
+      "accent": 5.32,
+      "sidebar": 7.63,
+      "sidebar-accent": 5.72
+     }
+    },
+    {
+     "name": "DELETE",
+     "theme": "light",
+     "token": "red-700",
+     "hex": "#c10007",
+     "worst": "4.37 on sidebar-accent",
+     "pass": false,
+     "ratios": {
+      "background": 6.38,
+      "card": 6.57,
+      "popover": 6.02,
+      "muted": 5.01,
+      "accent": 4.81,
+      "sidebar": 5.16,
+      "sidebar-accent": 4.37
+     }
+    },
+    {
+     "name": "DELETE",
+     "theme": "dark",
+     "token": "red-400",
+     "hex": "#ff6467",
+     "worst": "4.35 on accent",
+     "pass": false,
+     "ratios": {
+      "background": 6.89,
+      "card": 6.23,
+      "popover": 5.72,
+      "muted": 5.26,
+      "accent": 4.35,
+      "sidebar": 6.23,
+      "sidebar-accent": 4.67
+     }
+    }
+   ]
+  },
+  {
+   "title": "Status-code colours (text, 4.5:1)",
+   "minimum": 4.5,
+   "rows": [
+    {
+     "name": "2xx",
+     "theme": "light",
+     "token": "green-700",
+     "hex": "#008236",
+     "worst": "3.32 on sidebar-accent",
+     "pass": false,
+     "ratios": {
+      "background": 4.84,
+      "card": 4.99,
+      "popover": 4.57,
+      "muted": 3.8,
+      "accent": 3.65,
+      "sidebar": 3.92,
+      "sidebar-accent": 3.32
+     }
+    },
+    {
+     "name": "2xx",
+     "theme": "dark",
+     "token": "green-400",
+     "hex": "#05df72",
+     "worst": "7.03 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 11.14,
+      "card": 10.08,
+      "popover": 9.25,
+      "muted": 8.5,
+      "accent": 7.03,
+      "sidebar": 10.08,
+      "sidebar-accent": 7.55
+     }
+    },
+    {
+     "name": "3xx",
+     "theme": "light",
+     "token": "blue-700",
+     "hex": "#1447e6",
+     "worst": "4.54 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 6.63,
+      "card": 6.82,
+      "popover": 6.25,
+      "muted": 5.2,
+      "accent": 5,
+      "sidebar": 5.36,
+      "sidebar-accent": 4.54
+     }
+    },
+    {
+     "name": "3xx",
+     "theme": "dark",
+     "token": "blue-400",
+     "hex": "#51a2ff",
+     "worst": "4.78 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 7.57,
+      "card": 6.85,
+      "popover": 6.28,
+      "muted": 5.77,
+      "accent": 4.78,
+      "sidebar": 6.84,
+      "sidebar-accent": 5.13
+     }
+    },
+    {
+     "name": "4xx",
+     "theme": "light",
+     "token": "yellow-700",
+     "hex": "#a65f00",
+     "worst": "3.29 on sidebar-accent",
+     "pass": false,
+     "ratios": {
+      "background": 4.8,
+      "card": 4.94,
+      "popover": 4.53,
+      "muted": 3.77,
+      "accent": 3.62,
+      "sidebar": 3.88,
+      "sidebar-accent": 3.29
+     }
+    },
+    {
+     "name": "4xx",
+     "theme": "dark",
+     "token": "yellow-400",
+     "hex": "#fdc700",
+     "worst": "7.91 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 12.54,
+      "card": 11.34,
+      "popover": 10.41,
+      "muted": 9.56,
+      "accent": 7.91,
+      "sidebar": 11.34,
+      "sidebar-accent": 8.5
+     }
+    },
+    {
+     "name": "5xx",
+     "theme": "light",
+     "token": "red-700",
+     "hex": "#c10007",
+     "worst": "4.37 on sidebar-accent",
+     "pass": false,
+     "ratios": {
+      "background": 6.38,
+      "card": 6.57,
+      "popover": 6.02,
+      "muted": 5.01,
+      "accent": 4.81,
+      "sidebar": 5.16,
+      "sidebar-accent": 4.37
+     }
+    },
+    {
+     "name": "5xx",
+     "theme": "dark",
+     "token": "red-400",
+     "hex": "#ff6467",
+     "worst": "4.35 on accent",
+     "pass": false,
+     "ratios": {
+      "background": 6.89,
+      "card": 6.23,
+      "popover": 5.72,
+      "muted": 5.26,
+      "accent": 4.35,
+      "sidebar": 6.23,
+      "sidebar-accent": 4.67
+     }
+    }
+   ]
+  },
+  {
+   "title": "Other text and the focus ring",
+   "minimum": 4.5,
+   "rows": [
+    {
+     "name": "muted-foreground",
+     "theme": "light",
+     "token": "oklch(0.38 0.025 55)",
+     "hex": "#4d3f36",
+     "worst": "6.71 on sidebar-accent",
+     "pass": true,
+     "ratios": {
+      "background": 9.79,
+      "card": 10.08,
+      "popover": 9.23,
+      "muted": 7.69,
+      "accent": 7.38,
+      "sidebar": 7.92,
+      "sidebar-accent": 6.71
+     }
+    },
+    {
+     "name": "muted-foreground",
+     "theme": "dark",
+     "token": "oklch(0.708 0.012 230)",
+     "hex": "#9aa2a7",
+     "worst": "4.83 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 7.65,
+      "card": 6.92,
+      "popover": 6.36,
+      "muted": 5.84,
+      "accent": 4.83,
+      "sidebar": 6.92,
+      "sidebar-accent": 5.19
+     }
+    },
+    {
+     "name": "primary (focus ring)",
+     "theme": "light",
+     "token": "oklch(0.5534 0.1739 38.4)",
+     "hex": "#c2410c",
+     "worst": "3.45 on sidebar-accent",
+     "pass": false,
+     "ratios": {
+      "background": 5.03,
+      "card": 5.18,
+      "popover": 4.74,
+      "muted": 3.95,
+      "accent": 3.79,
+      "sidebar": 4.07,
+      "sidebar-accent": 3.45
+     }
+    },
+    {
+     "name": "primary (focus ring)",
+     "theme": "dark",
+     "token": "oklch(0.8614 0.1189 212.25)",
+     "hex": "#63e6ff",
+     "worst": "8.5 on accent",
+     "pass": true,
+     "ratios": {
+      "background": 13.46,
+      "card": 12.18,
+      "popover": 11.18,
+      "muted": 10.27,
+      "accent": 8.5,
+      "sidebar": 12.18,
+      "sidebar-accent": 9.13
+     }
+    }
+   ]
+  }
+ ],
+ "nonText": {
+  "title": "Run outcome bars and dots (non-text, 3:1)",
+  "minimum": 3,
+  "rows": [
+   {
+    "name": "pass bar green-500",
+    "theme": "light",
+    "token": "green-500",
+    "hex": "#00c950",
+    "worst": "1.5 on sidebar-accent",
+    "pass": false,
+    "ratios": {
+     "background": 2.19,
+     "card": 2.25,
+     "popover": 2.07,
+     "muted": 1.72,
+     "accent": 1.65,
+     "sidebar": 1.77,
+     "sidebar-accent": 1.5
+    }
+   },
+   {
+    "name": "pass bar green-500",
+    "theme": "dark",
+    "token": "green-500",
+    "hex": "#00c950",
+    "worst": "5.54 on accent",
+    "pass": true,
+    "ratios": {
+     "background": 8.77,
+     "card": 7.94,
+     "popover": 7.29,
+     "muted": 6.69,
+     "accent": 5.54,
+     "sidebar": 7.94,
+     "sidebar-accent": 5.95
+    }
+   },
+   {
+    "name": "warn bar orange-500",
+    "theme": "light",
+    "token": "orange-500",
+    "hex": "#ff6900",
+    "worst": "1.89 on sidebar-accent",
+    "pass": false,
+    "ratios": {
+     "background": 2.75,
+     "card": 2.83,
+     "popover": 2.6,
+     "muted": 2.16,
+     "accent": 2.07,
+     "sidebar": 2.23,
+     "sidebar-accent": 1.89
+    }
+   },
+   {
+    "name": "warn bar orange-500",
+    "theme": "dark",
+    "token": "orange-500",
+    "hex": "#ff6900",
+    "worst": "4.41 on accent",
+    "pass": true,
+    "ratios": {
+     "background": 6.98,
+     "card": 6.32,
+     "popover": 5.8,
+     "muted": 5.33,
+     "accent": 4.41,
+     "sidebar": 6.31,
+     "sidebar-accent": 4.73
+    }
+   },
+   {
+    "name": "fail bar red-500",
+    "theme": "light",
+    "token": "red-500",
+    "hex": "#fb2c36",
+    "worst": "2.54 on sidebar-accent",
+    "pass": false,
+    "ratios": {
+     "background": 3.71,
+     "card": 3.82,
+     "popover": 3.5,
+     "muted": 2.91,
+     "accent": 2.8,
+     "sidebar": 3,
+     "sidebar-accent": 2.54
+    }
+   },
+   {
+    "name": "fail bar red-500",
+    "theme": "dark",
+    "token": "red-500",
+    "hex": "#fb2c36",
+    "worst": "3.27 on accent",
+    "pass": true,
+    "ratios": {
+     "background": 5.18,
+     "card": 4.69,
+     "popover": 4.3,
+     "muted": 3.95,
+     "accent": 3.27,
+     "sidebar": 4.68,
+     "sidebar-accent": 3.51
+    }
+   }
+  ]
+ },
+ "colourBlind": [
+  {
+   "title": "Method colours, light theme",
+   "pairs": [
+    {
+     "pair": "GET / POST",
+     "normal": 50.7,
+     "protanopia": 53.3,
+     "deuteranopia": 49.9,
+     "tritanopia": 18.1
+    },
+    {
+     "pair": "GET / PUT",
+     "normal": 54.5,
+     "protanopia": 59.3,
+     "deuteranopia": 62.7,
+     "tritanopia": 49.9
+    },
+    {
+     "pair": "GET / PATCH",
+     "normal": 48.2,
+     "protanopia": 58.5,
+     "deuteranopia": 62.7,
+     "tritanopia": 56.9
+    },
+    {
+     "pair": "GET / DELETE",
+     "normal": 46.4,
+     "protanopia": 58.2,
+     "deuteranopia": 64.2,
+     "tritanopia": 57.2
+    },
+    {
+     "pair": "POST / PUT",
+     "normal": 40.2,
+     "protanopia": 6.5,
+     "deuteranopia": 11.4,
+     "tritanopia": 48.9
+    },
+    {
+     "pair": "POST / PATCH",
+     "normal": 54.4,
+     "protanopia": 8.7,
+     "deuteranopia": 11.3,
+     "tritanopia": 55.9
+    },
+    {
+     "pair": "POST / DELETE",
+     "normal": 63.7,
+     "protanopia": 9.1,
+     "deuteranopia": 14.2,
+     "tritanopia": 55.8
+    },
+    {
+     "pair": "PUT / PATCH",
+     "normal": 13.8,
+     "protanopia": 4.3,
+     "deuteranopia": 0.2,
+     "tritanopia": 7.9
+    },
+    {
+     "pair": "PUT / DELETE",
+     "normal": 22,
+     "protanopia": 5.2,
+     "deuteranopia": 4.2,
+     "tritanopia": 16.2
+    },
+    {
+     "pair": "PATCH / DELETE",
+     "normal": 8.5,
+     "protanopia": 0.9,
+     "deuteranopia": 4.4,
+     "tritanopia": 12.2
+    }
+   ]
+  },
+  {
+   "title": "Method colours, dark theme",
+   "pairs": [
+    {
+     "pair": "GET / POST",
+     "normal": 53.3,
+     "protanopia": 53.2,
+     "deuteranopia": 51.6,
+     "tritanopia": 14.7
+    },
+    {
+     "pair": "GET / PUT",
+     "normal": 62.5,
+     "protanopia": 58.4,
+     "deuteranopia": 64.3,
+     "tritanopia": 45.3
+    },
+    {
+     "pair": "GET / PATCH",
+     "normal": 52.9,
+     "protanopia": 55.9,
+     "deuteranopia": 61.4,
+     "tritanopia": 71.5
+    },
+    {
+     "pair": "GET / DELETE",
+     "normal": 45.9,
+     "protanopia": 40.4,
+     "deuteranopia": 50.9,
+     "tritanopia": 76
+    },
+    {
+     "pair": "POST / PUT",
+     "normal": 38.5,
+     "protanopia": 7.8,
+     "deuteranopia": 14.7,
+     "tritanopia": 50.9
+    },
+    {
+     "pair": "POST / PATCH",
+     "normal": 57.2,
+     "protanopia": 14.8,
+     "deuteranopia": 11.7,
+     "tritanopia": 67.4
+    },
+    {
+     "pair": "POST / DELETE",
+     "normal": 78,
+     "protanopia": 24.9,
+     "deuteranopia": 6.6,
+     "tritanopia": 73.8
+    },
+    {
+     "pair": "PUT / PATCH",
+     "normal": 25.7,
+     "protanopia": 13.3,
+     "deuteranopia": 8.5,
+     "tritanopia": 15.8
+    },
+    {
+     "pair": "PUT / DELETE",
+     "normal": 50.8,
+     "protanopia": 28.1,
+     "deuteranopia": 18.2,
+     "tritanopia": 22.2
+    },
+    {
+     "pair": "PATCH / DELETE",
+     "normal": 26.7,
+     "protanopia": 18.5,
+     "deuteranopia": 12,
+     "tritanopia": 6.7
+    }
+   ]
+  },
+  {
+   "title": "Run outcome bars (both themes)",
+   "pairs": [
+    {
+     "pair": "pass / warn",
+     "normal": 63.6,
+     "protanopia": 15.5,
+     "deuteranopia": 8.5,
+     "tritanopia": 70.9
+    },
+    {
+     "pair": "pass / fail",
+     "normal": 82,
+     "protanopia": 29,
+     "deuteranopia": 7.6,
+     "tritanopia": 71.3
+    },
+    {
+     "pair": "warn / fail",
+     "normal": 23.6,
+     "protanopia": 15.5,
+     "deuteranopia": 8.1,
+     "tritanopia": 6.8
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+[1:13:18 PM] › [CLI] …  awaiting  Starting Prism…
+[1:13:18 PM] › [CLI] ℹ  info      GET        http://127.0.0.1:4010/api/v1/invoices/157
+[1:13:18 PM] › [CLI] ℹ  info      POST       http://127.0.0.1:4010/api/v1/invoices
+[1:13:18 PM] › [CLI] ℹ  info      GET        http://127.0.0.1:4010/api/v1/customers
+[1:13:18 PM] › [CLI] ℹ  info      GET        http://127.0.0.1:4010/api/v1/payments/965
+[1:13:18 PM] › [CLI] ▶  start     Prism is listening on http://127.0.0.1:4010
+[1:13:22 PM] › [HTTP SERVER] get /api/v1/invoices/13 ℹ  info      Request received
+[1:13:22 PM] ›     [PROXY] ℹ  info      > Forwarding "get" request to http://127.0.0.1:8080/api/v1/invoices/13...
+[1:13:22 PM] ›     [PROXY] ℹ  info      The upstream call to /api/v1/invoices/13 has returned 200
+[1:13:22 PM] ›     [PROXY] ℹ  info      < Received forward response
+[1:13:22 PM] ›     [VALIDATOR] ✖  error     Violation: response.body.data.paid_at Response body property data.paid_at must be string
+[1:13:22 PM] › [HTTP SERVER] get /api/v1/customers ℹ  info      Request received
+[1:13:22 PM] ›     [PROXY] ℹ  info      > Forwarding "get" request to http://127.0.0.1:8080/api/v1/customers?per_page=0...
+[1:13:22 PM] ›     [PROXY] ℹ  info      The upstream call to /api/v1/customers has returned 500
+[1:13:22 PM] ›     [PROXY] ℹ  info      < Received forward response
+[1:13:22 PM] ›     [VALIDATOR] ✖  error     Violation: request.query.per_page Request query parameter per_page must be >= 1
+[1:13:22 PM] ›     [VALIDATOR] ⚠  warning   Violation: response Unable to match the returned status code with those defined in the document: 200,422
+[1:13:22 PM] › [HTTP SERVER] get /api/v1/payments/1 ℹ  info      Request received
+[1:13:22 PM] ›     [PROXY] ℹ  info      > Forwarding "get" request to http://127.0.0.1:8080/api/v1/payments/1...
+[1:13:22 PM] ›     [PROXY] ℹ  info      The upstream call to /api/v1/payments/1 has returned 200
+[1:13:22 PM] ›     [PROXY] ℹ  info      < Received forward response
+[1:13:22 PM] › [HTTP SERVER] get /api/v1/invoices/5 ℹ  info      Request received
+[1:13:22 PM] ›     [PROXY] ℹ  info      > Forwarding "get" request to http://127.0.0.1:8080/api/v1/invoices/5...
+[1:13:22 PM] ›     [PROXY] ℹ  info      The upstream call to /api/v1/invoices/5 has returned 200
+[1:13:22 PM] ›     [PROXY] ℹ  info      < Received forward response
+[1:13:22 PM] › [HTTP SERVER] post /api/v1/invoices ℹ  info      Request received
+[1:13:22 PM] ›     [PROXY] ℹ  info      > Forwarding "post" request to http://127.0.0.1:8080/api/v1/invoices...
+[1:13:22 PM] ›     [PROXY] ℹ  info      The upstream call to /api/v1/invoices has returned 201
+[1:13:22 PM] ›     [PROXY] ℹ  info      < Received forward response
+[1:13:22 PM] ›     [VALIDATOR] ✖  error     Violation: request.body.amount Request body property amount must be >= 0

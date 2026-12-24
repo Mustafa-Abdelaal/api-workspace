@@ -1,0 +1,5 @@
+{"mode":"same","k":1,"n":48,"ms":1000,"credentiallessSupported":true,"okCount":48,"sample":null,"totalMs":8029,"peak":6,"conns":6}
+{"mode":"same","k":4,"n":48,"ms":1000,"credentiallessSupported":true,"okCount":48,"sample":null,"totalMs":8029,"peak":6,"conns":6}
+{"mode":"cross","k":4,"n":48,"ms":1000,"credentiallessSupported":true,"okCount":48,"sample":null,"totalMs":8022,"peak":6,"conns":6}
+{"mode":"credentialless","k":4,"n":48,"ms":1000,"credentiallessSupported":true,"okCount":48,"sample":null,"totalMs":8026,"peak":6,"conns":6}
+{"mode":"sandbox","k":4,"n":48,"ms":1000,"credentiallessSupported":true,"okCount":48,"sample":null,"totalMs":8030,"peak":6,"conns":6}

@@ -1,0 +1,182 @@
+{
+  "schemathesis_version": "4.36.3",
+  "command": "st run spec/v1.yaml --url http://127.0.0.1:8080 --seed 1 --report junit,json --report-dir results/schemathesis-full",
+  "seed": 1,
+  "started_at": "2026-12-17T13:13:01.073981+00:00",
+  "running_time": 1.8445396059998984,
+  "stop_reason": "completed",
+  "complete": true,
+  "exit_code": 1,
+  "operations": {
+    "total": 4,
+    "selected": 4,
+    "tested": 4,
+    "errored": 0,
+    "skipped": 0,
+    "skip_reasons": []
+  },
+  "phases": {
+    "examples": {
+      "status": "skip",
+      "skip_reason": null
+    },
+    "coverage": {
+      "status": "failure",
+      "skip_reason": null
+    },
+    "fuzzing": {
+      "status": "failure",
+      "skip_reason": null
+    },
+    "stateful": {
+      "status": "skip",
+      "skip_reason": "not_applicable"
+    }
+  },
+  "test_cases": {
+    "generated": 161,
+    "with_failures": 7,
+    "unique_failures": 9,
+    "without_checks": 0,
+    "errored": 0
+  },
+  "failures": [
+    {
+      "type": "ServerError",
+      "code": "ST101",
+      "title": "Server error",
+      "severity": "critical",
+      "count": 2,
+      "operations": [
+        "GET /api/v1/customers",
+        "POST /api/v1/invoices"
+      ]
+    },
+    {
+      "type": "JsonSchemaError",
+      "code": "ST108",
+      "title": "Response violates schema",
+      "severity": "high",
+      "count": 1,
+      "operations": [
+        "GET /api/v1/payments/{payment}"
+      ]
+    },
+    {
+      "type": "AcceptedNegativeData",
+      "code": "ST201",
+      "title": "Schema-violating request accepted",
+      "severity": "medium",
+      "count": 2,
+      "operations": [
+        "GET /api/v1/invoices/{invoice}",
+        "GET /api/v1/payments/{payment}"
+      ]
+    },
+    {
+      "type": "UndefinedStatusCode",
+      "code": "ST103",
+      "title": "Undocumented status code",
+      "severity": "medium",
+      "count": 2,
+      "operations": [
+        "GET /api/v1/customers",
+        "POST /api/v1/invoices"
+      ]
+    },
+    {
+      "type": "UnsupportedMethodResponse",
+      "code": "ST204",
+      "title": "Wrong response to undeclared method",
+      "severity": "medium",
+      "count": 2,
+      "operations": [
+        "TRACE /api/v1/customers",
+        "TRACE /api/v1/invoices"
+      ]
+    }
+  ],
+  "errors": [],
+  "baseline": null,
+  "filtered": 0,
+  "warnings": {
+    "missing_auth": [],
+    "base_url_mismatch": [],
+    "missing_test_data": [],
+    "validation_mismatch": [],
+    "missing_deserializer": [],
+    "unused_openapi_auth": [],
+    "unsupported_regex": [],
+    "method_not_allowed": [],
+    "constants_extraction": [],
+    "unmatched_filter": [],
+    "unresolvable_reference": [],
+    "unsupported_field": [],
+    "low_valid_rate": [],
+    "rate_limited": [],
+    "not_served": [],
+    "dictionary_mismatch": []
+  },
+  "valid_rates": {
+    "POST /api/v1/invoices": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 23,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/v1/customers": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 13,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/v1/invoices/{invoice}": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 35,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/v1/payments/{payment}": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 29,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    }
+  },
+  "auth": {
+    "reauth_count": 0,
+    "reauth_broke": false
+  }
+}

@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- U3 lab: two DOM shapes for the same small tree, to read what Chromium computes for each
+     treeitem (level, position in set, set size). "today" copies the structure FolderTreePanel /
+     FolderRow / EndpointRow render (a group for root folders, the treeitem is a button inside the
+     row, the folder's group is the row's sibling); "apg" is the WAI-ARIA APG shape (the group sits
+     inside its treeitem). Read by ax-dump.mjs. -->
+<html lang="en"><body>
+<div id="today" role="tree" aria-label="Endpoints and folders (today)">
+  <div role="group" aria-label="Folders">
+    <div><!-- ContextMenuTrigger -->
+      <div><span aria-label="Drag folder Orders"></span><button role="treeitem" aria-level="1" aria-expanded="true" aria-label="Orders">Orders</button></div>
+    </div>
+    <div role="group" aria-label="Orders contents">
+      <div><div><button role="treeitem" aria-level="2" aria-expanded="true" aria-label="Refunds">Refunds</button></div></div>
+      <div role="group" aria-label="Refunds contents">
+        <div><button role="treeitem" aria-level="3" aria-label="Open GET /api/refunds">GET List</button></div>
+        <div><button role="treeitem" aria-level="3" aria-label="Open POST /api/refunds">POST Create</button></div>
+      </div>
+      <div><button role="treeitem" aria-level="2" aria-label="Open GET /api/orders">GET List</button></div>
+      <div><button role="treeitem" aria-level="2" aria-label="Open POST /api/orders">POST Create</button></div>
+      <div><button role="treeitem" aria-level="2" aria-label="Open DELETE /api/orders/{id}">DELETE Delete</button></div>
+    </div>
+    <div><div><button role="treeitem" aria-level="1" aria-expanded="false" aria-label="Products">Products</button></div></div>
+  </div>
+  <div><button role="treeitem" aria-level="1" aria-label="Open GET /api/health">GET Health</button></div>
+</div>
+
+<ul id="apg" role="tree" aria-label="Endpoints and folders (APG shape)">
+  <li role="treeitem" aria-expanded="true" aria-label="Orders"><span>Orders</span>
+    <ul role="group">
+      <li role="treeitem" aria-expanded="true" aria-label="Refunds"><span>Refunds</span>
+        <ul role="group">
+          <li role="treeitem" aria-label="GET List, /api/refunds">GET List</li>
+          <li role="treeitem" aria-label="POST Create, /api/refunds">POST Create</li>
+        </ul>
+      </li>
+      <li role="treeitem" aria-label="GET List, /api/orders">GET List</li>
+      <li role="treeitem" aria-label="POST Create, /api/orders">POST Create</li>
+      <li role="treeitem" aria-label="DELETE Delete, /api/orders/{id}">DELETE Delete</li>
+    </ul>
+  </li>
+  <li role="treeitem" aria-expanded="false" aria-label="Products"><span>Products</span></li>
+  <li role="treeitem" aria-label="GET Health, /api/health">GET Health</li>
+</ul>
+
+<div id="flat" role="tree" aria-label="Endpoints and folders (flat rows, explicit level/posinset/setsize)">
+  <div role="treeitem" aria-level="1" aria-posinset="1" aria-setsize="3" aria-expanded="true">Orders</div>
+  <div role="treeitem" aria-level="2" aria-posinset="1" aria-setsize="4" aria-expanded="true">Refunds</div>
+  <div role="treeitem" aria-level="3" aria-posinset="1" aria-setsize="2">GET List</div>
+  <div role="treeitem" aria-level="3" aria-posinset="2" aria-setsize="2">POST Create</div>
+  <div role="treeitem" aria-level="2" aria-posinset="2" aria-setsize="4">GET List</div>
+  <div role="treeitem" aria-level="2" aria-posinset="3" aria-setsize="4">POST Create</div>
+  <div role="treeitem" aria-level="2" aria-posinset="4" aria-setsize="4">DELETE Delete</div>
+  <div role="treeitem" aria-level="1" aria-posinset="2" aria-setsize="3" aria-expanded="false">Products</div>
+  <div role="treeitem" aria-level="1" aria-posinset="3" aria-setsize="3">GET Health</div>
+</div>
+</body></html>

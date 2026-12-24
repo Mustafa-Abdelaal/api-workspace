@@ -1,0 +1,13 @@
+GET /api/v1/invoices/13
+HTTP/1.1 200 OK
+sl-violations: [{"location":["response","body","data","paid_at"],"severity":"Error","code":"type","message":"Response body property data.paid_at must be string"}]
+GET /api/v1/customers?per_page=0
+HTTP/1.1 500 Internal Server Error
+sl-violations: [{"location":["request","query","per_page"],"severity":"Error","code":"minimum","message":"Request query parameter per_page must be >= 1"},{"location":["response"],"severity":"Warning","message":"Unable to match the returned status code with those defined in the document: 200,422"}]
+GET /api/v1/payments/1
+HTTP/1.1 200 OK
+GET /api/v1/invoices/5
+HTTP/1.1 200 OK
+POST /api/v1/invoices amount -1
+HTTP/1.1 201 Created
+sl-violations: [{"location":["request","body","amount"],"severity":"Error","code":"minimum","message":"Request body property amount must be >= 0"}]

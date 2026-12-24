@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info: { title: Lab pharmacy API, version: 1.0.0 }
+servers: [{ url: 'http://127.0.0.1:8080' }]
+paths:
+  /api/v1/invoices/{invoice}:
+    get:
+      tags: [Invoices]
+      parameters:
+        - { name: invoice, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The invoice
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/InvoiceResource' } }
+                required: [data]
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/invoices:
+    post:
+      tags: [Invoices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreInvoiceRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/InvoiceResource' } }
+                required: [data]
+        '422': { $ref: '#/components/responses/ValidationException' }
+  /api/v1/customers:
+    get:
+      tags: [Customers]
+      parameters:
+        - { name: per_page, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+      responses:
+        '200':
+          description: Paginated customers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CustomerResource' } }
+                  meta:
+                    type: object
+                    required: [current_page, last_page, total]
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      total: { type: integer }
+        '422': { $ref: '#/components/responses/ValidationException' }
+  /api/v1/payments/{payment}:
+    get:
+      tags: [Payments]
+      parameters:
+        - { name: payment, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: { data: { $ref: '#/components/schemas/PaymentResource' } }
+components:
+  schemas:
+    InvoiceStatus:
+      type: integer
+      enum: [1, 2, 3]
+      x-enum-varnames: [Draft, Paid, Refunded]
+    InvoiceResource:
+      type: object
+      required: [id, customer_id, amount, currency, status, paid_at, items]
+      properties:
+        id: { type: integer }
+        customer_id: { type: integer }
+        amount: { type: number }
+        currency: { type: string, enum: [EGP, USD] }
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+        paid_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [sku, quantity]
+            properties:
+              sku: { type: string }
+              quantity: { type: integer }
+    StoreInvoiceRequest:
+      type: object
+      required: [customer_id, amount, currency]
+      properties:
+        customer_id: { type: integer }
+        amount: { type: number, minimum: 0 }
+        currency: { type: string, enum: [EGP, USD] }
+        note: { type: [string, 'null'], maxLength: 255 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [sku, quantity]
+            properties:
+              sku: { type: string }
+              quantity: { type: integer, minimum: 1 }
+    CustomerResource:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    CardMethod:
+      type: object
+      required: [kind, brand, last4]
+      properties:
+        kind: { type: string, const: card }
+        brand: { type: string }
+        last4: { type: string }
+    WalletMethod:
+      type: object
+      required: [kind, provider, phone]
+      properties:
+        kind: { type: string, const: wallet }
+        provider: { type: string }
+        phone: { type: string }
+    PaymentResource:
+      type: object
+      required: [id, method]
+      properties:
+        id: { type: integer }
+        method:
+          oneOf:
+            - { $ref: '#/components/schemas/CardMethod' }
+            - { $ref: '#/components/schemas/WalletMethod' }
+          discriminator: { propertyName: kind, mapping: { card: '#/components/schemas/CardMethod', wallet: '#/components/schemas/WalletMethod' } }
+  responses:
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { type: object, required: [message], properties: { message: { type: string } } }
+    ValidationException:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [message, errors]
+            properties:
+              message: { type: string }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }

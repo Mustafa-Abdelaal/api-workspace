@@ -1,0 +1,3 @@
+{"url":"http://127.0.0.1:8090/reveal.html?mode=width","frames":226,"p95GapMs":33,"longFrames":0,"longestFrameMs":0,"mainBusyMsPerSec":779}
+{"url":"http://127.0.0.1:8090/reveal.html?mode=overlay","frames":248,"p95GapMs":17,"longFrames":0,"longestFrameMs":0,"mainBusyMsPerSec":403}
+{"url":"http://127.0.0.1:8090/duelist.html?mode=today&switch=circle","frames":255,"p95GapMs":33,"longFrames":4,"longestFrameMs":1195,"mainBusyMsPerSec":443}

@@ -1,0 +1,759 @@
+[Survived] BlockStatement
+src/lib/interpolation.ts:27:31
+-     for (const scope of scopes) {
+-       if (Object.prototype.hasOwnProperty.call(scope, key)) return scope[key]
+-     }
++     for (const scope of scopes) {}
+Tests ran:
+--
+[Survived] BlockStatement
+src/lib/interpolation.ts:26:92
+-   function lookupVariable(key: string, scopes: Array<Record<string, string>>): string | null {
+-     for (const scope of scopes) {
+-       if (Object.prototype.hasOwnProperty.call(scope, key)) return scope[key]
+-     }
+-     return null
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:28:9
+-       if (Object.prototype.hasOwnProperty.call(scope, key)) return scope[key]
++       if (true) return scope[key]
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:28:9
+-       if (Object.prototype.hasOwnProperty.call(scope, key)) return scope[key]
++       if (false) return scope[key]
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] StringLiteral
+src/lib/interpolation.ts:80:37
+-     const envBaseUrl = lookupVariable('baseUrl', scopes)
++     const envBaseUrl = lookupVariable("", scopes)
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] Regex
+src/lib/interpolation.ts:81:32
+-     const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
++     const referencesBaseUrlVar = /\{\{\S*baseUrl\s*}}/.test(projectBaseUrl)
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] Regex
+src/lib/interpolation.ts:81:32
+-     const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
++     const referencesBaseUrlVar = /\{\{\s*baseUrl\S*}}/.test(projectBaseUrl)
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:82:7
+-     if (envBaseUrl && !referencesBaseUrlVar) return envBaseUrl
++     if (false) return envBaseUrl
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:83:7
+-     if (projectBaseUrl) return projectBaseUrl
++     if (true) return projectBaseUrl
+Tests ran:
+    resolveBaseUrlSource reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}
+
+--
+[Survived] Regex
+src/lib/interpolation.ts:106:32
+-     const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
++     const referencesBaseUrlVar = /\{\{\S*baseUrl\s*}}/.test(projectBaseUrl)
+Tests ran:
+    resolveBaseUrlSource reports "project" when only the project.base_url field is set
+    resolveBaseUrlSource reports "session" when a session override provides baseUrl
+--
+[Survived] Regex
+src/lib/interpolation.ts:106:32
+-     const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
++     const referencesBaseUrlVar = /\{\{\s*baseUrl\S*}}/.test(projectBaseUrl)
+Tests ran:
+    resolveBaseUrlSource reports "project" when only the project.base_url field is set
+    resolveBaseUrlSource reports "session" when a session override provides baseUrl
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:112:7
+-     if (winningScope) return winningScope
++     if (false) return winningScope
+Tests ran:
+    resolveBaseUrlSource reports "none" when nothing is set
+
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:201:9
+-       if (k) projectKeys.add(k)
++       if (true) projectKeys.add(k)
+Tests ran:
+    buildEnvironmentScope lets the project value apply when the environment value is null
+    buildEnvironmentScope keeps the environment value over the project value
+--
+[Survived] ConditionalExpression
+src/lib/interpolation.ts:218:15
+-     const own = environmentId == null ? [] : rows.filter((r) => r.environment_id === environmentId)
++     const own = false ? [] : rows.filter((r) => r.environment_id === environmentId)
+Tests ran:
+    buildOverrideMap lets an environment's own override beat the all-environments one
+    buildOverrideMap drops other environments' overrides
+--
+[Survived] MethodExpression
+src/lib/interpolation.ts:234:15
+-       const k = row.key.trim()
++       const k = row.key
+Tests ran:
+    buildOverrideMap lets an environment's own override beat the all-environments one
+    buildOverrideMap drops other environments' overrides
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:25:9
+-       if (acc === null || typeof acc !== 'object') return undefined
++       if (false || typeof acc !== 'object') return undefined
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:31:7
+-     if (!raw) return undefined
++     if (false) return undefined
+Tests ran:
+    evaluatePerThreadAssertions status eq passes when the response status matches
+    evaluatePerThreadAssertions status eq fails when the response status does not match
+--
+[Survived] BlockStatement
+src/lib/scenarioAssertions.ts:34:11
+-     } catch {
+-       return undefined
+-     }
++     } catch {}
+Tests ran:
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:42:10
+-     return actual >= expected
++     return false
+Tests ran:
+    evaluatePerThreadAssertions arrayLength gte fails when the array is shorter than expected
+    evaluatePerThreadAssertions phrases an arrayLength assertion result in authoring vocabulary
+--
+[Survived] EqualityOperator
+src/lib/scenarioAssertions.ts:42:10
+-     return actual >= expected
++     return actual > expected
+Tests ran:
+    evaluatePerThreadAssertions arrayLength gte fails when the array is shorter than expected
+    evaluatePerThreadAssertions phrases an arrayLength assertion result in authoring vocabulary
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:72:22
+-     if (!assertions || assertions.length === 0) return []
++     if (!assertions || false) return []
+Tests ran:
+    evaluatePerThreadAssertions returns an empty array when no assertions are configured
+    evaluatePerThreadAssertions status eq passes when the response status matches
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:80:22
+-           const verb = assertion.operator === 'eq' ? 'to be' : 'not to be'
++           const verb = true ? 'to be' : 'not to be'
+Tests ran:
+    evaluatePerThreadAssertions status eq passes when the response status matches
+    evaluatePerThreadAssertions status eq fails when the response status does not match
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:80:62
+-           const verb = assertion.operator === 'eq' ? 'to be' : 'not to be'
++           const verb = assertion.operator === 'eq' ? 'to be' : ""
+Tests ran:
+    evaluatePerThreadAssertions status neq passes when the response status differs
+    evaluatePerThreadAssertions status neq fails when the response status matches the forbidden value
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:87:13
+-           if (assertion.operator === 'exists') pass = exists
++           if (false) pass = exists
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:87:36
+-           if (assertion.operator === 'exists') pass = exists
++           if (assertion.operator === "") pass = exists
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:93:13
+-           if (assertion.operator === 'exists') {
++           if (false) {
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:93:36
+-           if (assertion.operator === 'exists') {
++           if (assertion.operator === "") {
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] BlockStatement
+src/lib/scenarioAssertions.ts:93:46
+-           if (assertion.operator === 'exists') {
+-             return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ' — but it was missing'}` }
+-           }
++           if (assertion.operator === 'exists') {}
+Tests ran:
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:94:33
+-             return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ' — but it was missing'}` }
++             return { pass, label: `` }
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:94:78
+-             return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ' — but it was missing'}` }
++             return { pass, label: `Expected ${assertion.path} to exist${pass ? "Stryker was here!" : ' — but it was missing'}` }
+Tests ran:
+    evaluatePerThreadAssertions field exists passes when the dot-path resolves to a defined value
+
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:94:83
+-             return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ' — but it was missing'}` }
++             return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ""}` }
+Tests ran:
+    evaluatePerThreadAssertions field exists fails when the dot-path is absent
+    evaluatePerThreadAssertions field assertion fails closed when the response body is not valid JSON
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:97:13
+-           if (assertion.operator === 'eq') {
++           if (true) {
+Tests ran:
+    evaluatePerThreadAssertions field eq passes when the value matches expected
+    evaluatePerThreadAssertions field neq fails when the key is absent entirely
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:99:94
+-             return { pass, label: `Expected ${assertion.path} to equal ${expectedText}${pass ? '' : ` — got ${gotText}`}` }
++             return { pass, label: `Expected ${assertion.path} to equal ${expectedText}${pass ? "Stryker was here!" : ` — got ${gotText}`}` }
+Tests ran:
+    evaluatePerThreadAssertions field eq passes when the value matches expected
+
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:101:31
+-           return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? '' : ' — but it did'}` }
++           return { pass, label: `` }
+Tests ran:
+    evaluatePerThreadAssertions field neq fails when the key is absent entirely
+    evaluatePerThreadAssertions field neq passes when the key exists with a different value
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:101:96
+-           return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? '' : ' — but it did'}` }
++           return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? "Stryker was here!" : ' — but it did'}` }
+Tests ran:
+    evaluatePerThreadAssertions field neq passes when the key exists with a different value
+
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:101:101
+-           return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? '' : ' — but it did'}` }
++           return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? '' : ""}` }
+Tests ran:
+    evaluatePerThreadAssertions field neq fails when the key is absent entirely
+    evaluatePerThreadAssertions field neq fails when the key exists with the forbidden value
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:106:22
+-           const pass = length !== null && compareCount(length, assertion.operator, assertion.expected)
++           const pass = true && compareCount(length, assertion.operator, assertion.expected)
+Tests ran:
+    evaluatePerThreadAssertions arrayLength lte passes when the array is within bounds
+    evaluatePerThreadAssertions arrayLength gte fails when the array is shorter than expected
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:110:82
+-             label: `Expected ${assertion.path} to have ${wanted} — got ${length ?? 'none'}`,
++             label: `Expected ${assertion.path} to have ${wanted} — got ${length ?? ""}`,
+Tests ran:
+    evaluatePerThreadAssertions arrayLength fails when the target path is not an array
+
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:117:31
+-           return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ' — drift detected'}` }
++           return { pass, label: `` }
+Tests ran:
+    evaluatePerThreadAssertions schema assertion passes when the body matches the resource field list
+    evaluatePerThreadAssertions schema assertion fails when the body violates the resource field list
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:117:94
+-           return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ' — drift detected'}` }
++           return { pass, label: `Expected response to match its linked contract schema${pass ? "Stryker was here!" : ' — drift detected'}` }
+Tests ran:
+    evaluatePerThreadAssertions schema assertion passes when the body matches the resource field list
+    evaluatePerThreadAssertions against an endpoint response root (ADR 030) passes a single Resource under data with the extra field beside it
+--
+[Survived] StringLiteral
+src/lib/scenarioAssertions.ts:117:99
+-           return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ' — drift detected'}` }
++           return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ""}` }
+Tests ran:
+    evaluatePerThreadAssertions schema assertion fails when the body violates the resource field list
+    evaluatePerThreadAssertions against an endpoint response root (ADR 030) fails a Resource under data whose own field breaks the contract
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:132:22
+-     if (!assertions || assertions.length === 0) return []
++     if (!assertions || false) return []
+Tests ran:
+    evaluateBatchAssertions returns an empty array when no batch assertions are configured
+    evaluateBatchAssertions statusDistribution passes when the coupon-race split matches exactly (1 success, 49 rejected)
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:135:9
+-       if (assertion.type !== 'statusDistribution') return []
++       if (false) return []
+Tests ran:
+    evaluateBatchAssertions statusDistribution passes when the coupon-race split matches exactly (1 success, 49 rejected)
+    evaluateBatchAssertions statusDistribution fails a rule when more threads succeed than expected (race condition detected)
+--
+[Survived] OptionalChaining
+src/lib/scenarioAssertions.ts:164:20
+-         const name = resourceName?.(assertion.resourceId)
++         const name = resourceName(assertion.resourceId)
+Tests ran:
+    summarizeStepRules (WF-05) phrases every per-thread rule kind in the editor's words
+
+--
+[Survived] ArrayDeclaration
+src/lib/scenarioAssertions.ts:172:25
+-     return (assertions ?? []).flatMap((assertion) =>
++     return (assertions ?? ["Stryker was here"]).flatMap((assertion) =>
+Tests ran:
+    summarizeStepRules (WF-05) phrases every per-thread rule kind in the editor's words
+    summarizeStepRules (WF-05) flags a multi-thread step with no batch rule, and never a single-thread one
+--
+[Survived] ConditionalExpression
+src/lib/scenarioAssertions.ts:173:5
+-       assertion.type === 'statusDistribution'
++       true
+Tests ran:
+    summarizeStepRules (WF-05) phrases batch rules as counts of responses by status
+
+--
+[Survived] ArrayDeclaration
+src/lib/scenarioAssertions.ts:195:48
+-     const eachThread = (assertions?.perThread ?? []).map((assertion) => describePerThreadAssertion(assertion, resourceName))
++     const eachThread = (assertions?.perThread ?? ["Stryker was here"]).map((assertion) => describePerThreadAssertion(assertion, resourceName))
+Tests ran:
+    summarizeStepRules (WF-05) phrases batch rules as counts of responses by status
+    summarizeStepRules (WF-05) flags a multi-thread step with no batch rule, and never a single-thread one
+--
+[Survived] BlockStatement
+src/lib/serializeBody.ts:11:11
+-     } catch {
+-       return undefined
+-     }
++     } catch {}
+Tests ran:
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:18:7
+-     if (!row.literal) return 'text'
++     if (false) return 'text'
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    typed Form rows reads a typed row holding a quoted string as text, and sends it as written
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:24:7
+-     if (parsed !== null && typeof parsed === 'object') return 'object'
++     if (true && typeof parsed === 'object') return 'object'
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    typed Form rows reads a typed row holding a quoted string as text, and sends it as written
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:31:25
+-     return row.literal && row.value.trim() === 'null' ? '' : row.value
++     return row.literal && row.value === 'null' ? '' : row.value
+Tests ran:
+    typed Form rows keeps a {{variable}} as written when retyping, and reads a typed null as empty text for Urlencoded
+
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:39:16
+-     const text = row.value.trim()
++     const text = row.value
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+    typed Form rows keeps a {{variable}} as written when retyping, and reads a typed null as empty text for Urlencoded
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:46:29
+-       case 'boolean': value = typeof parsed === 'boolean' ? text : 'true'; break
++       case 'boolean': value = false ? text : 'true'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:46:47
+-       case 'boolean': value = typeof parsed === 'boolean' ? text : 'true'; break
++       case 'boolean': value = typeof parsed === "" ? text : 'true'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:49:28
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = false ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:49:28
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = true && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:49:28
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = true && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] LogicalOperator
+src/lib/serializeBody.ts:49:28
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = parsed !== null || typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] EqualityOperator
+src/lib/serializeBody.ts:49:28
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = parsed === null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:49:47
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = parsed !== null && true && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] EqualityOperator
+src/lib/serializeBody.ts:49:47
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = parsed !== null && typeof parsed !== 'object' && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:49:65
+-       case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
++       case 'object': value = parsed !== null && typeof parsed === "" && !Array.isArray(parsed) ? text : '{}'; break
+Tests ran:
+    typed Form rows retypes a row, keeping a value that already fits and falling back to a neutral one
+
+--
+[Survived] ObjectLiteral
+src/lib/serializeBody.ts:115:10
+-     return { id: crypto.randomUUID(), key: '', value: '', enabled: true }
++     return {}
+Tests ran:
+    Object and List rows edited in place leaves out a disabled field or item and a field without a key, but keeps them as rows
+
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:115:53
+-     return { id: crypto.randomUUID(), key: '', value: '', enabled: true }
++     return { id: crypto.randomUUID(), key: '', value: "Stryker was here!", enabled: true }
+Tests ran:
+    Object and List rows edited in place leaves out a disabled field or item and a field without a key, but keeps them as rows
+
+--
+[Survived] BooleanLiteral
+src/lib/serializeBody.ts:115:66
+-     return { id: crypto.randomUUID(), key: '', value: '', enabled: true }
++     return { id: crypto.randomUUID(), key: '', value: '', enabled: false }
+Tests ran:
+    Object and List rows edited in place leaves out a disabled field or item and a field without a key, but keeps them as rows
+
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:131:7
+-     if (!body.trim()) return null
++     if (false) return null
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:131:8
+-     if (!body.trim()) return null
++     if (!body) return null
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:134:9
+-       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
++       if (true) {
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] LogicalOperator
+src/lib/serializeBody.ts:134:9
+-       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
++       if (parsed && typeof parsed === 'object' || !Array.isArray(parsed)) {
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:134:9
+-       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
++       if (true && !Array.isArray(parsed)) {
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] LogicalOperator
+src/lib/serializeBody.ts:134:9
+-       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
++       if (parsed || typeof parsed === 'object' && !Array.isArray(parsed)) {
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:134:19
+-       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
++       if (parsed && true && !Array.isArray(parsed)) {
+Tests ran:
+    typed Form rows reads a JSON object into rows without losing a value type
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:147:15
+-     let token = ''
++     let token = "Stryker was here!"
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:150:13
+-       token = ''
++       token = "Stryker was here!"
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] EqualityOperator
+src/lib/serializeBody.ts:153:19
+-     for (let i = 0; i < body.length; i++) {
++     for (let i = 0; i <= body.length; i++) {
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:162:11
+-         if (flush()) return false
++         if (false) return false
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:163:16
+-       } else if (/[\d.eE+-]/.test(c)) {
++       } else if (true) {
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:165:16
+-       } else if (flush()) {
++       } else if (false) {
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:169:7
+-     if (flush()) return false
++     if (false) return false
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:171:11
+-     return !Object.keys(parsed).some((key) => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
++     return !Object.keys(parsed).every(key => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] Regex
+src/lib/serializeBody.ts:171:45
+-     return !Object.keys(parsed).some((key) => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
++     return !Object.keys(parsed).some((key) => /\d+$/.test(key)) && !hasEmptyKey(parsed)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] Regex
+src/lib/serializeBody.ts:171:45
+-     return !Object.keys(parsed).some((key) => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
++     return !Object.keys(parsed).some((key) => /^\d+/.test(key)) && !hasEmptyKey(parsed)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] Regex
+src/lib/serializeBody.ts:171:45
+-     return !Object.keys(parsed).some((key) => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
++     return !Object.keys(parsed).some((key) => /^\d$/.test(key)) && !hasEmptyKey(parsed)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:177:7
+-     if (Array.isArray(value)) return value.some(hasEmptyKey)
++     if (false) return value.some(hasEmptyKey)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:177:36
+-     if (Array.isArray(value)) return value.some(hasEmptyKey)
++     if (Array.isArray(value)) return value.every(hasEmptyKey)
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:178:7
+-     if (value === null || typeof value !== 'object') return false
++     if (false || typeof value !== 'object') return false
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens a body with an empty key at any depth in Raw, since a row without a key is not sent
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:187:8
+-     if (!body?.trim()) return 'form'
++     if (!body) return 'form'
+Tests ran:
+    defaultBodyMode opens a JSON object, and no body at all, in Form
+    defaultBodyMode opens what the rows cannot hold (a list, text, JSON with a bare variable) in Raw
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:199:34
+-     if (stored === 'urlencoded' || stored === 'multipart' || stored === 'binary' || stored == null) return stored ?? null
++     if (stored === 'urlencoded' || false || stored === 'binary' || stored == null) return stored ?? null
+Tests ran:
+    openingBodyMode opens a JSON object saved as Raw (an older import or sync) in Form, written as its rows send it
+    openingBodyMode keeps Raw only for what the rows cannot hold, and leaves other modes alone
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:199:45
+-     if (stored === 'urlencoded' || stored === 'multipart' || stored === 'binary' || stored == null) return stored ?? null
++     if (stored === 'urlencoded' || stored === "" || stored === 'binary' || stored == null) return stored ?? null
+Tests ran:
+    openingBodyMode opens a JSON object saved as Raw (an older import or sync) in Form, written as its rows send it
+    openingBodyMode keeps Raw only for what the rows cannot hold, and leaves other modes alone
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:199:60
+-     if (stored === 'urlencoded' || stored === 'multipart' || stored === 'binary' || stored == null) return stored ?? null
++     if (stored === 'urlencoded' || stored === 'multipart' || false || stored == null) return stored ?? null
+Tests ran:
+    openingBodyMode opens a JSON object saved as Raw (an older import or sync) in Form, written as its rows send it
+    openingBodyMode keeps Raw only for what the rows cannot hold, and leaves other modes alone
+--
+[Survived] StringLiteral
+src/lib/serializeBody.ts:199:71
+-     if (stored === 'urlencoded' || stored === 'multipart' || stored === 'binary' || stored == null) return stored ?? null
++     if (stored === 'urlencoded' || stored === 'multipart' || stored === "" || stored == null) return stored ?? null
+Tests ran:
+    openingBodyMode opens a JSON object saved as Raw (an older import or sync) in Form, written as its rows send it
+    openingBodyMode keeps Raw only for what the rows cannot hold, and leaves other modes alone
+--
+[Survived] ArrayDeclaration
+src/lib/serializeBody.ts:207:70
+-       ? serializeFormRowsToJson(parseJsonBodyToFormRows(body ?? '') ?? [])
++       ? serializeFormRowsToJson(parseJsonBodyToFormRows(body ?? '') ?? ["Stryker was here"])
+Tests ran:
+    openingBodyMode keeps Raw only for what the rows cannot hold, and leaves other modes alone
+
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:214:51
+-     const enabled = rows.filter((r) => r.enabled && r.key.trim())
++     const enabled = rows.filter((r) => r.enabled && r.key)
+Tests ran:
+    serializeFormRowsToJson serializes enabled, keyed rows into a JSON object
+    serializeFormRowsToJson excludes disabled rows
+--
+[Survived] MethodExpression
+src/lib/serializeBody.ts:236:51
+-     const enabled = rows.filter((r) => r.enabled && r.key.trim())
++     const enabled = rows.filter((r) => r.enabled && r.key)
+Tests ran:
+    serializeUrlencodedRowsToBody serializes enabled, keyed rows into key=value pairs
+    serializeUrlencodedRowsToBody URL-encodes keys and values
+--
+[Survived] ConditionalExpression
+src/lib/serializeBody.ts:237:7
+-     if (enabled.length === 0) return ''
++     if (false) return ''
+Tests ran:
+    serializeUrlencodedRowsToBody serializes enabled, keyed rows into key=value pairs
+    serializeUrlencodedRowsToBody URL-encodes keys and values

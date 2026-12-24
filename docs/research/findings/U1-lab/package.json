@@ -1,0 +1,15 @@
+{
+  "name": "u1-lab",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Scratch frame-cost lab behind ../U1-animation-performance.md",
+  "scripts": {
+    "serve": "node server.mjs ../../../../frontend/src 8090",
+    "summary": "node summarise.mjs"
+  },
+  "dependencies": {
+    "@puppeteer/browsers": "^3.3.3",
+    "@sparticuz/chromium": "^158.0.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}

@@ -1,0 +1,5 @@
+{"q": "pinned-9251.rebind.test", "type": "A", "answer": "127.0.0.2", "n": 0}
+{"q": "pinned-9251.rebind.test", "type": 28, "answer": null}
+{"q": "nopin-9251.rebind.test", "type": "A", "answer": "127.0.0.2", "n": 0}
+{"q": "nopin-9251.rebind.test", "type": 28, "answer": null}
+{"q": "nopin-9251.rebind.test", "type": "A", "answer": "127.0.0.1", "n": 1}

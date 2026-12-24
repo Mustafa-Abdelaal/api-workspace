@@ -1,0 +1,170 @@
+{
+  "Order": [
+    {
+      "name": "id",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "number",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "status",
+      "type": "enum",
+      "required": true,
+      "nullable": false,
+      "enum_values": [
+        "pending",
+        "paid",
+        "shipped",
+        "delivered",
+        "cancelled"
+      ]
+    },
+    {
+      "name": "total",
+      "type": "number",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "currency",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "placed_at",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "customer",
+      "type": "object",
+      "required": true,
+      "nullable": false,
+      "resource": "Customer"
+    },
+    {
+      "name": "shipping_address",
+      "type": "object",
+      "required": true,
+      "nullable": false,
+      "resource": "Address"
+    },
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "nullable": false,
+      "resource": "OrderItem"
+    },
+    {
+      "name": "notes",
+      "type": "string",
+      "required": false,
+      "nullable": true
+    },
+    {
+      "name": "tags",
+      "type": "array",
+      "required": true,
+      "nullable": false
+    }
+  ],
+  "Customer": [
+    {
+      "name": "id",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "email",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "phone",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    }
+  ],
+  "Address": [
+    {
+      "name": "line1",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "city",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "country",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "geo",
+      "type": "object",
+      "required": false,
+      "nullable": false
+    }
+  ],
+  "OrderItem": [
+    {
+      "name": "id",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "sku",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "quantity",
+      "type": "integer",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "unit_price",
+      "type": "number",
+      "required": true,
+      "nullable": false
+    },
+    {
+      "name": "tax",
+      "type": "object",
+      "required": true,
+      "nullable": false
+    }
+  ]
+}

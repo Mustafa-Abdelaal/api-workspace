@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8>
+<style>@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #c2410c;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+.big{display:block;width:200px;height:200px;margin:40px}</style>
+<script>const q=new URLSearchParams(location.search);document.write(`<span class="spin ${q.get('big')?'big':''}"></span>`)</script>

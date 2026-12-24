@@ -1,0 +1,7 @@
+diff --git a/postman/collection.json b/postman/collection.json
+index 78ad4fd..4df56ba 100644
+--- a/postman/collection.json
++++ b/postman/collection.json
+@@ -33 +33 @@
+-              "raw": "{\n  \"coupon_0\": \"value 0\",\n  \"stock_1\": 753,\n  \"stock_2\": \"value 2\",\n  \"drug_3\": 151,\n  \"order_4\": \"value 4\",\n  \"patient_5\": 287,\n  \"refund_6\": \"value 6\"\n}",
++              "raw": "{\n  \"coupon_0\": \"value 0\",\n  \"renamed_field\": 753,\n  \"stock_2\": \"value 2\",\n  \"drug_3\": 151,\n  \"order_4\": \"value 4\",\n  \"patient_5\": 287,\n  \"refund_6\": \"value 6\"\n}",

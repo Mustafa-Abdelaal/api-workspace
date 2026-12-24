@@ -1,0 +1,200 @@
+{
+ "chromium": "158.0.8127.0",
+ "trees": {
+  "Endpoints and folders (today)": [
+   {
+    "name": "Orders",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "Refunds",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "Open GET /api/refunds",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Open POST /api/refunds",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Open GET /api/orders",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Open POST /api/orders",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Open DELETE /api/orders/{id}",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Products",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": false
+   },
+   {
+    "name": "Open GET /api/health",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   }
+  ],
+  "Endpoints and folders (APG shape)": [
+   {
+    "name": "Orders",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "Refunds",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "GET List, /api/refunds",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "POST Create, /api/refunds",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "GET List, /api/orders",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "POST Create, /api/orders",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "DELETE Delete, /api/orders/{id}",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Products",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": false
+   },
+   {
+    "name": "GET Health, /api/health",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   }
+  ],
+  "Endpoints and folders (flat rows, explicit level/posinset/setsize)": [
+   {
+    "name": "Orders",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "Refunds",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": true
+   },
+   {
+    "name": "GET List",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "POST Create",
+    "level": 3,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "GET List",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "POST Create",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "DELETE Delete",
+    "level": 2,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   },
+   {
+    "name": "Products",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": false
+   },
+   {
+    "name": "GET Health",
+    "level": 1,
+    "posinset": null,
+    "setsize": null,
+    "expanded": null
+   }
+  ]
+ }
+}

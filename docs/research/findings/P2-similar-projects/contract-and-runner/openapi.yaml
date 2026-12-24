@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info: { title: lab, version: '1' }
+paths:
+  /orders/1:
+    get:
+      responses:
+        '200':
+          description: ok
+          content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
+components:
+  schemas:
+    Order:
+      type: object
+      required: [id, total, currency, status]
+      properties:
+        id: { type: integer }
+        total: { type: integer }
+        currency: { type: string }
+        status: { type: string }

@@ -1,0 +1,8 @@
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":false,"render":1,"rows":20000,"insertAndLayoutMs":91.4}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":false,"render":2,"rows":20000,"insertAndLayoutMs":122.3}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":false,"render":3,"rows":20000,"insertAndLayoutMs":115.3}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":false,"render":4,"rows":20000,"insertAndLayoutMs":123.6}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":true,"render":1,"rows":20000,"insertAndLayoutMs":92.7}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":true,"render":2,"rows":20000,"insertAndLayoutMs":102}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":true,"render":3,"rows":20000,"insertAndLayoutMs":70.6}
+{"test":"cv-row-repeat","scrolledToEndBetweenRenders":true,"render":4,"rows":20000,"insertAndLayoutMs":78.5}

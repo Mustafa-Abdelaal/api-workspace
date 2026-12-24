@@ -1,0 +1,12 @@
+{"test":"cv-ax","n":5000,"mode":"none","axOnDuringRender":false,"insertAndLayoutMs":172.4,"toSecondFrameMs":216.4,"treeitemsInAxTree":5000,"treeitemsWithText":5000,"lastRowFindable":true}
+{"test":"cv-ax","n":5000,"mode":"none","axOnDuringRender":true,"insertAndLayoutMs":198.5,"toSecondFrameMs":385.3,"treeitemsInAxTree":5000,"treeitemsWithText":5000,"lastRowFindable":true}
+{"test":"cv-ax","n":5000,"mode":"block","axOnDuringRender":false,"insertAndLayoutMs":10.8,"toSecondFrameMs":31.5,"treeitemsInAxTree":100,"treeitemsWithText":100,"lastRowFindable":true}
+{"test":"cv-ax","n":5000,"mode":"block","axOnDuringRender":true,"insertAndLayoutMs":10.2,"toSecondFrameMs":33.3,"treeitemsInAxTree":100,"treeitemsWithText":100,"lastRowFindable":true}
+{"test":"cv-ax","n":5000,"mode":"row","axOnDuringRender":false,"insertAndLayoutMs":28.5,"toSecondFrameMs":70.1,"treeitemsInAxTree":5000,"treeitemsWithText":75,"lastRowFindable":true}
+{"test":"cv-ax","n":5000,"mode":"row","axOnDuringRender":true,"insertAndLayoutMs":30.2,"toSecondFrameMs":85.5,"treeitemsInAxTree":5000,"treeitemsWithText":75,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"none","axOnDuringRender":false,"insertAndLayoutMs":898,"toSecondFrameMs":1037.3,"treeitemsInAxTree":20000,"treeitemsWithText":20000,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"none","axOnDuringRender":true,"insertAndLayoutMs":1012.9,"toSecondFrameMs":1704.5,"treeitemsInAxTree":20000,"treeitemsWithText":20000,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"block","axOnDuringRender":false,"insertAndLayoutMs":54.3,"toSecondFrameMs":80.6,"treeitemsInAxTree":100,"treeitemsWithText":100,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"block","axOnDuringRender":true,"insertAndLayoutMs":59.1,"toSecondFrameMs":83,"treeitemsInAxTree":100,"treeitemsWithText":100,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"row","axOnDuringRender":false,"insertAndLayoutMs":155.4,"toSecondFrameMs":479.4,"treeitemsInAxTree":20000,"treeitemsWithText":75,"lastRowFindable":true}
+{"test":"cv-ax","n":20000,"mode":"row","axOnDuringRender":true,"insertAndLayoutMs":192.7,"toSecondFrameMs":591,"treeitemsInAxTree":20000,"treeitemsWithText":75,"lastRowFindable":true}

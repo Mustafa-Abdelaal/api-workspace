@@ -1,0 +1,21 @@
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":250,"n":50,"wallMs":514,"clientCpuMs":21,"serverPeakInflight":50,"arrivalSpreadMs":4,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici preferH2","streamsLimit":250,"n":50,"wallMs":510,"clientCpuMs":12,"serverPeakInflight":50,"arrivalSpreadMs":3.7,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici allowH2:false (HTTP/1.1 only)","streamsLimit":250,"n":50,"wallMs":538,"clientCpuMs":66,"serverPeakInflight":50,"arrivalSpreadMs":18.3,"conns":50,"protos":{"HTTP/1.1":50}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":250,"n":200,"wallMs":529,"clientCpuMs":68,"serverPeakInflight":200,"arrivalSpreadMs":17.1,"conns":2,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici preferH2","streamsLimit":250,"n":200,"wallMs":521,"clientCpuMs":50,"serverPeakInflight":200,"arrivalSpreadMs":13,"conns":2,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici allowH2:false (HTTP/1.1 only)","streamsLimit":250,"n":200,"wallMs":637,"clientCpuMs":169,"serverPeakInflight":200,"arrivalSpreadMs":37.9,"conns":200,"protos":{"HTTP/1.1":200}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":250,"n":500,"wallMs":527,"clientCpuMs":49,"serverPeakInflight":500,"arrivalSpreadMs":20.4,"conns":5,"protos":{"HTTP/2.0":500}}
+{"test":"tls","label":"undici preferH2","streamsLimit":250,"n":500,"wallMs":525,"clientCpuMs":43,"serverPeakInflight":500,"arrivalSpreadMs":18.8,"conns":5,"protos":{"HTTP/2.0":500}}
+{"test":"tls","label":"undici allowH2:false (HTTP/1.1 only)","streamsLimit":250,"n":500,"wallMs":835,"clientCpuMs":389,"serverPeakInflight":500,"arrivalSpreadMs":209.2,"conns":500,"protos":{"HTTP/1.1":500}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":100,"n":50,"wallMs":513,"clientCpuMs":21,"serverPeakInflight":50,"arrivalSpreadMs":5.7,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici preferH2","streamsLimit":100,"n":50,"wallMs":509,"clientCpuMs":11,"serverPeakInflight":50,"arrivalSpreadMs":2.9,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":100,"n":200,"wallMs":531,"clientCpuMs":78,"serverPeakInflight":200,"arrivalSpreadMs":21.9,"conns":2,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici preferH2","streamsLimit":100,"n":200,"wallMs":527,"clientCpuMs":58,"serverPeakInflight":200,"arrivalSpreadMs":13.5,"conns":2,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":100,"n":500,"wallMs":534,"clientCpuMs":59,"serverPeakInflight":500,"arrivalSpreadMs":26,"conns":5,"protos":{"HTTP/2.0":500}}
+{"test":"tls","label":"undici preferH2","streamsLimit":100,"n":500,"wallMs":522,"clientCpuMs":44,"serverPeakInflight":500,"arrivalSpreadMs":15.7,"conns":5,"protos":{"HTTP/2.0":500}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":50,"n":50,"wallMs":518,"clientCpuMs":27,"serverPeakInflight":50,"arrivalSpreadMs":6,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici preferH2","streamsLimit":50,"n":50,"wallMs":512,"clientCpuMs":15,"serverPeakInflight":50,"arrivalSpreadMs":5,"conns":1,"protos":{"HTTP/2.0":50}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":50,"n":200,"wallMs":546,"clientCpuMs":116,"serverPeakInflight":200,"arrivalSpreadMs":35,"conns":4,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici preferH2","streamsLimit":50,"n":200,"wallMs":523,"clientCpuMs":60,"serverPeakInflight":200,"arrivalSpreadMs":13.8,"conns":4,"protos":{"HTTP/2.0":200}}
+{"test":"tls","label":"undici default (allowH2 on, http/1.1 offered first)","streamsLimit":50,"n":500,"wallMs":537,"clientCpuMs":72,"serverPeakInflight":500,"arrivalSpreadMs":28.3,"conns":10,"protos":{"HTTP/2.0":500}}
+{"test":"tls","label":"undici preferH2","streamsLimit":50,"n":500,"wallMs":548,"clientCpuMs":84,"serverPeakInflight":500,"arrivalSpreadMs":30.9,"conns":10,"protos":{"HTTP/2.0":500}}

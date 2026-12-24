@@ -1,0 +1,18 @@
+
+Wanderer card
+  string   contrast 7.1:1
+  number   contrast 6.7:1
+  boolean  contrast 4.9:1
+  null     contrast 10.1:1
+  string/boolean OKLab distance: normal 0.19, deutan 0.13, protan 0.06
+  string/number OKLab distance: normal 0.28, deutan 0.26, protan 0.27
+  number/boolean OKLab distance: normal 0.34, deutan 0.33, protan 0.30
+
+Duelist card
+  string   contrast 10.3:1
+  number   contrast 7.0:1
+  boolean  contrast 11.7:1
+  null     contrast 6.9:1
+  string/boolean OKLab distance: normal 0.19, deutan 0.12, protan 0.07
+  string/number OKLab distance: normal 0.27, deutan 0.24, protan 0.25
+  number/boolean OKLab distance: normal 0.35, deutan 0.36, protan 0.31

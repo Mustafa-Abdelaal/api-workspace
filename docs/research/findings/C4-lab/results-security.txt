@@ -1,0 +1,22 @@
+ok 1 - T1 listens on loopback only (not on the LAN address)
+ok 2 - T2 DNS rebinding: Host other than 127.0.0.1/localhost/[::1] gets 421
+ok 3 - T3 Host on the right name but wrong port gets 421
+ok 4 - T4 cross-site WebSocket hijacking: foreign Origin gets 403
+ok 5 - T5 missing Origin (curl, scripts) gets 403
+ok 6 - T6 plain HTTP (simple-request CSRF, no-cors fetch, form POST) gets 404 and no CORS headers
+ok 7 - T7 token in the query string is not accepted (path must be exactly /v0)
+ok 8 - T8 right Origin but no pairing: batch before hello closes with 4401
+ok 9 - T9 wrong pairing code is refused and code dies after 5 tries
+ok 10 - T10 right code pairs once; the same code cannot pair a second client
+ok 11 - T11 token works on a new connection; a wrong token closes 4401
+ok 12 - T12 token is stored hashed, file mode 600
+ok 13 - T13 refuses non-http schemes and the helper's own port
+ok 14 - T14 batch over the ceiling (1,000) is refused
+ok 15 - T15 unpair revokes every stored token
+ok 16 - T16 lock-out: after 20 failed attempts even a right token is refused until restart
+# F1 {"wallMs":598.7,"ok":200,"peak":200,"spreadMs":14.250942}
+# Subtest: F1 function: 200 requests, concurrency 200, all in flight at once against a 500 ms target
+ok 17 - F1 function: 200 requests, concurrency 200, all in flight at once against a 500 ms target
+ok 18 - F2 abort stops a running batch
+# pass 18
+# fail 0

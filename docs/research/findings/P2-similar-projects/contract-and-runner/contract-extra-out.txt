@@ -1,0 +1,9 @@
+ PASS  order ⏲ 0.038s ⬆ 0 bytes ⬇ 0 bytes
+
+Tests: 0 failed, 1 passed, 1 total
+Steps: 0 failed, 0 skipped, 1 passed, 1 total
+Time:  0.042s, estimated 0s
+CO2:   0.00003g
+
+Workflow passed after 0.042s
+Give us your feedback on https://step.ci/feedback

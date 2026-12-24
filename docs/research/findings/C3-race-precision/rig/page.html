@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><title>C3 browser sender</title>
+<script>
+// Served from the target's own origin so no CORS is involved. Called from main.js.
+const enc = new TextEncoder(), body = enc.encode('{"code":"WELCOME50"}')
+const url = (run, i, w) => `/race.php?run=${run}&id=${i}&w=${w}`
+async function warm() { await (await fetch('/hello.php', { cache: 'no-store' })).text() }
+async function burst(n, run, w) {                       // what Postboy does today: N fetch() calls in one loop
+  await warm(); const t0 = performance.now()
+  const ps = Array.from({ length: n }, (_, i) => fetch(url(run, i, w), { method: 'POST', body, headers: { 'content-type': 'application/json' } }).then(r => r.status))
+  const span = performance.now() - t0
+  return { releaseSpanMs: span, statuses: await Promise.all(ps) }
+}
+async function streamGate(n, run, w) {                  // the fetch() version of last-byte sync: streaming bodies held open
+  await warm(); const ctrls = []; let released = false
+  const ps = Array.from({ length: n }, (_, i) => {
+    const stream = new ReadableStream({ start(c) { ctrls.push(c); c.enqueue(body.subarray(0, -1)) } })
+    return fetch(url(run, i, w), { method: 'POST', body: stream, duplex: 'half', headers: { 'content-type': 'application/json' } })
+      .then(r => ({ s: r.status, early: !released }), e => ({ s: -1, e: String(e) }))
+  })
+  await new Promise(r => setTimeout(r, 300))
+  released = true; const t0 = performance.now(); for (const c of ctrls) { c.enqueue(body.subarray(-1)); c.close() }
+  const span = performance.now() - t0
+  const out = await Promise.all(ps)
+  return { releaseSpanMs: span, statuses: out.map(o => o.s), early: out.filter(o => o.early).length, errors: [...new Set(out.filter(o => o.e).map(o => o.e))] }
+}
+function protocols() { return [...new Set(performance.getEntriesByType('resource').map(e => e.nextHopProtocol))] }
+</script>
+<script>
+// Web build to a public target: every thread goes through the relay (one PHP request -> one cURL request).
+const relayBody = (run, i, w) => enc.encode(JSON.stringify({ url: `https://10.77.0.2:8443/race.php?run=${run}&id=${i}&w=${w}`, body: '{"code":"WELCOME50"}' }))
+async function relayBurst(n, run, w) {
+  await warm(); const t0 = performance.now()
+  const ps = Array.from({ length: n }, (_, i) => fetch('/relay.php', { method: 'POST', body: relayBody(run, i, w) }).then(r => r.status))
+  const span = performance.now() - t0
+  return { releaseSpanMs: span, statuses: await Promise.all(ps) }
+}
+async function relayGate(n, run, w) {
+  await warm(); const ctrls = []
+  const ps = Array.from({ length: n }, (_, i) => {
+    const b = relayBody(run, i, w)
+    const stream = new ReadableStream({ start(c) { ctrls.push([c, b]); c.enqueue(b.subarray(0, -1)) } })
+    return fetch('/relay.php', { method: 'POST', body: stream, duplex: 'half' }).then(r => r.status, () => -1)
+  })
+  await new Promise(r => setTimeout(r, 300))
+  const t0 = performance.now(); for (const [c, b] of ctrls) { c.enqueue(b.subarray(-1)); c.close() }
+  const span = performance.now() - t0
+  return { releaseSpanMs: span, statuses: await Promise.all(ps) }
+}
+</script>

@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>U2 parse benchmark</title><body><script>
+// Main-thread parse vs worker parse for big bodies, and what a lossless (context.source) reviver costs.
+const workerSrc = `
+self.onmessage = (e) => {
+  const t0 = performance.now()
+  const text = new TextDecoder().decode(e.data.buf)
+  const t1 = performance.now()
+  const v = JSON.parse(text)
+  const t2 = performance.now()
+  // Flatten to typed arrays (depth, parent, kind) plus a keys array: the row table a virtual list needs.
+  let n = 0; const depth = [], parent = [], kind = []
+  const walk = (x, d, p) => { const i = n++; depth.push(d); parent.push(p); const c = x !== null && typeof x === 'object'; kind.push(c ? (Array.isArray(x) ? 2 : 1) : 0); if (c) for (const k in x) walk(x[k], d + 1, i) }
+  walk(v, 0, -1)
+  const D = Uint8Array.from(depth), P = Int32Array.from(parent), K = Uint8Array.from(kind)
+  const t3 = performance.now()
+  self.postMessage({ rows: n, decode: t1 - t0, parse: t2 - t1, flatten: t3 - t2, D, P, K }, [D.buffer, P.buffer, K.buffer])
+}`
+const wurl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }))
+// Longest main-thread stall while something runs, sampled with a 1 ms setInterval-free rAF/timeout probe.
+function stallProbe() { let last = performance.now(), worst = 0, on = true; const tick = () => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; if (on) setTimeout(tick, 0) }; setTimeout(tick, 0); return () => { on = false; return worst } }
+window.runParse = async (fx) => {
+  const buf = await (await fetch(`/fixtures/${fx}.json`)).arrayBuffer()
+  const text0 = new TextDecoder().decode(buf); const min = JSON.stringify(JSON.parse(text0)); const bytes = new TextEncoder().encode(min)
+  const res = { fixture: fx, body_kb: Math.round(bytes.length / 1024) }
+  // 1. Main thread: plain parse
+  let t = performance.now(); JSON.parse(min); res.main_parse_ms = +(performance.now() - t).toFixed(1)
+  // 2. Main thread: reviver that keeps the source text of numbers that would lose precision
+  let lossy = 0; t = performance.now()
+  JSON.parse(min, function (k, v, ctx) { if (typeof v === 'number' && ctx && ctx.source !== String(v)) lossy++; return v })
+  res.main_parse_reviver_ms = +(performance.now() - t).toFixed(1); res.numbers_changed_by_parse = lossy
+  // 3. Worker: transfer the bytes, decode + parse + flatten there, get typed arrays back
+  const w = new Worker(wurl); await new Promise((r) => { w.onmessage = r; w.postMessage({ buf: new TextEncoder().encode('{}').buffer }) }) // warm-up with a tiny valid body
+  const copy = bytes.slice().buffer; const stop = stallProbe(); t = performance.now()
+  const msg = await new Promise((r) => { w.onmessage = (e) => r(e.data); w.postMessage({ buf: copy }, [copy]) })
+  res.worker_total_ms = +(performance.now() - t).toFixed(1); res.main_worst_stall_during_worker_ms = +stop().toFixed(1)
+  res.worker_decode_ms = +msg.decode.toFixed(1); res.worker_parse_ms = +msg.parse.toFixed(1); res.worker_flatten_ms = +msg.flatten.toFixed(1); res.rows = msg.rows
+  // 4. For comparison: sending the parsed object back by structured clone (what to avoid)
+  const w2 = new Worker(URL.createObjectURL(new Blob([`self.onmessage=(e)=>{const v=JSON.parse(e.data);const t=performance.now();self.postMessage({v,t})}`])))
+  const got = await new Promise((r) => { w2.onmessage = (e) => r({ e, at: performance.now() }); w2.postMessage(min) })
+  res.clone_parsed_object_back_ms = +(got.at - got.e.data.t).toFixed(1) // includes deserialize on main
+  w.terminate(); w2.terminate(); return res
+}
+window.bigint = async () => {
+  const text = await (await fetch('/fixtures/bigint.json')).text()
+  const plain = JSON.parse(text)
+  const marks = {}
+  const lossless = JSON.parse(text, function (k, v, ctx) { if (typeof v === 'number' && ctx.source !== String(v)) { marks[k] = ctx.source } return v })
+  return { plain_id: String(plain.id), plain_parent_id: String(plain.parent_id), plain_price: String(plain.price), source_kept_for: marks, rawJSON: JSON.stringify({ id: JSON.rawJSON(marks.id) }) }
+}
+</script>

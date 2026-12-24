@@ -1,0 +1,8 @@
+{"switch":"ignore-connections-limit=127.0.0.1","mode":"renderer-fetch (Chromium)","n":50,"wallMs":517,"serverPeakInflight":50,"arrivalSpreadMs":11.5}
+{"switch":"ignore-connections-limit=127.0.0.1","mode":"renderer-fetch (Chromium)","n":200,"wallMs":541,"serverPeakInflight":200,"arrivalSpreadMs":37.7}
+{"switch":"ignore-connections-limit=127.0.0.1","mode":"electron net.fetch (main)","n":50,"wallMs":531,"serverPeakInflight":50,"arrivalSpreadMs":10.9}
+{"switch":"ignore-connections-limit=127.0.0.1","mode":"electron net.fetch (main)","n":200,"wallMs":585,"serverPeakInflight":200,"arrivalSpreadMs":62.3}
+{"switch":"ignore-connections-limit=127.0.0.1","mode":"electron net.fetch (main)","n":500,"wallMs":714,"serverPeakInflight":500,"arrivalSpreadMs":171.2}
+{"switch":"ignore-connections-limit=localhost (URLs use 127.0.0.1)","mode":"renderer-fetch / net.fetch","n":"50-500","serverPeakInflight":6,"note":"no effect: the switch matches the URL's host name"}
+{"icl2.js (switch changed after start, then a new session)":{"defaultSessionBefore":6,"newSessionAfterSwitch":50,"defaultSessionAfterSwitch":6,"rendererOnNewSession":50,"session2_127":50,"session2_localhost":6,"switchValue":"127.0.0.1"}}
+{"suffix match (switch=localhost, URL http://sub.localhost)":30,"of":30}

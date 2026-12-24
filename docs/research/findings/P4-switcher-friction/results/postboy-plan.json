@@ -1,0 +1,829 @@
+{
+  "collectionName": "Orders API (P4 import fixture)",
+  "collectionDescription": "Synthetic fixture that exercises every Postman feature a switcher is likely to rely on. Written for the P4 import lab.",
+  "folders": [
+    {
+      "_id": "f1",
+      "name": "Auth",
+      "parentId": null,
+      "depth": 0
+    },
+    {
+      "_id": "f2",
+      "name": "Orders",
+      "parentId": null,
+      "depth": 0
+    },
+    {
+      "_id": "f3",
+      "name": "Archived",
+      "parentId": "f2",
+      "depth": 1
+    },
+    {
+      "_id": "f4",
+      "name": "Legacy",
+      "parentId": "f3",
+      "depth": 2
+    },
+    {
+      "_id": "f5",
+      "name": "Misc",
+      "parentId": null,
+      "depth": 0
+    }
+  ],
+  "endpoints": [
+    {
+      "_id": "e1",
+      "name": "Login",
+      "method": "POST",
+      "path": "/{{apiVersion}}/auth/login",
+      "authType": "none",
+      "authConfig": null,
+      "inheritsCollectionAuth": false,
+      "description": "Returns a bearer token.",
+      "queryParams": null,
+      "folderId": "f1",
+      "dtoFields": [
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "password",
+          "type": "string"
+        },
+        {
+          "name": "device",
+          "type": "string"
+        }
+      ],
+      "resourceFields": [
+        {
+          "name": "data",
+          "type": "object"
+        }
+      ],
+      "examples": [
+        {
+          "name": "200 OK",
+          "statusCode": 200,
+          "responseBody": {
+            "data": {
+              "token": "eyJhbGciOiJIUzI1NiJ9.sample.sig",
+              "user": {
+                "id": "01J0000000000000000000000A",
+                "name": "Sara"
+              }
+            }
+          },
+          "responseHeaders": {
+            "Content-Type": "application/json"
+          },
+          "responseBodyText": null,
+          "requestMethod": "POST",
+          "requestUrl": "{{baseUrl}}/{{apiVersion}}/auth/login",
+          "requestHeaders": null,
+          "requestQueryParams": null,
+          "requestBody": null
+        },
+        {
+          "name": "422 bad password",
+          "statusCode": 422,
+          "responseBody": {
+            "message": "The given data was invalid.",
+            "errors": {
+              "password": [
+                "Wrong password"
+              ]
+            }
+          },
+          "responseHeaders": {
+            "Content-Type": "application/json"
+          },
+          "responseBodyText": null,
+          "requestMethod": "POST",
+          "requestUrl": "{{baseUrl}}/{{apiVersion}}/auth/login",
+          "requestHeaders": null,
+          "requestQueryParams": null,
+          "requestBody": null
+        }
+      ],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "pathParams": null,
+      "body": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"device\": \"postman\"\n}",
+      "bodyMode": "form",
+      "chainRules": [
+        {
+          "json_path": "data.token",
+          "variable_key": "access_token",
+          "scope": "env"
+        },
+        {
+          "json_path": "data.user.id",
+          "variable_key": "userId",
+          "scope": "env"
+        }
+      ],
+      "postmanItemId": "path:Auth/Login",
+      "matchPath": "/{{apiVersion}}/auth/login",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e2",
+      "name": "Refresh token (OAuth2 client credentials)",
+      "method": "GET",
+      "path": "/{{apiVersion}}/me",
+      "authType": "oauth2",
+      "authConfig": {
+        "type": "oauth2",
+        "grant_type": "client_credentials",
+        "client_auth": "basic",
+        "token_url": "{{baseUrl}}/oauth/token",
+        "client_id": "{{clientId}}",
+        "client_secret": "{{clientSecret}}",
+        "scope": "orders:read orders:write",
+        "token_variable": "svc"
+      },
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f1",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Auth/Refresh token (OAuth2 client credentials)",
+      "matchPath": "/{{apiVersion}}/me",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e3",
+      "name": "List orders",
+      "method": "GET",
+      "path": "/{{apiVersion}}/orders",
+      "authType": "basic",
+      "authConfig": {
+        "type": "basic",
+        "username": "{{basicUser}}",
+        "password": "{{basicPass}}"
+      },
+      "inheritsCollectionAuth": false,
+      "description": "Paginated list.",
+      "queryParams": [
+        {
+          "key": "page",
+          "value": "1",
+          "enabled": true
+        },
+        {
+          "key": "per_page",
+          "value": "25",
+          "enabled": true
+        },
+        {
+          "key": "status",
+          "value": "open",
+          "enabled": true
+        },
+        {
+          "key": "include",
+          "value": "items",
+          "enabled": false
+        }
+      ],
+      "folderId": "f2",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "X-Debug",
+          "value": "1",
+          "enabled": false
+        }
+      ],
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Orders/List orders",
+      "matchPath": "/{{apiVersion}}/orders",
+      "fieldNotes": {
+        "query:per_page": "Max 100",
+        "header:X-Debug": "Turn on for verbose logs"
+      }
+    },
+    {
+      "_id": "e4",
+      "name": "Get order by id",
+      "method": "GET",
+      "path": "/{{apiVersion}}/orders/:orderId",
+      "authType": "basic",
+      "authConfig": {
+        "type": "basic",
+        "username": "{{basicUser}}",
+        "password": "{{basicPass}}"
+      },
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f2",
+      "dtoFields": [],
+      "resourceFields": [
+        {
+          "name": "data",
+          "type": "object"
+        }
+      ],
+      "examples": [
+        {
+          "name": "found",
+          "statusCode": 200,
+          "responseBody": {
+            "data": {
+              "id": 1042,
+              "status": "open",
+              "total": 99.5,
+              "items": [
+                {
+                  "sku": "A-1",
+                  "qty": 2
+                }
+              ],
+              "customer": {
+                "email": "sara@example.test"
+              }
+            }
+          },
+          "responseHeaders": {
+            "Content-Type": "application/json",
+            "Set-Cookie": "session=abc; HttpOnly"
+          },
+          "responseBodyText": null,
+          "requestMethod": "GET",
+          "requestUrl": "{{baseUrl}}/{{apiVersion}}/orders/1042",
+          "requestHeaders": null,
+          "requestQueryParams": null,
+          "requestBody": null
+        }
+      ],
+      "headers": null,
+      "pathParams": {
+        "orderId": "{{orderId}}"
+      },
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Orders/Get order by id",
+      "matchPath": "/{{apiVersion}}/orders/:orderId",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e5",
+      "name": "Create order",
+      "method": "POST",
+      "path": "/{{apiVersion}}/orders",
+      "authType": "basic",
+      "authConfig": {
+        "type": "basic",
+        "username": "{{basicUser}}",
+        "password": "{{basicPass}}"
+      },
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f2",
+      "dtoFields": [
+        {
+          "name": "customer_id",
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "type": "array"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "rush",
+          "type": "boolean"
+        }
+      ],
+      "resourceFields": [],
+      "examples": [],
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Idempotency-Key",
+          "value": "{{$guid}}",
+          "enabled": true
+        }
+      ],
+      "pathParams": null,
+      "body": "{\n  \"customer_id\": \"{{customerId}}\",\n  \"items\": [\n    {\n      \"sku\": \"A-1\",\n      \"qty\": 2\n    }\n  ],\n  \"note\": \"created at {{$isoTimestamp}}\",\n  \"rush\": false\n}",
+      "bodyMode": "form",
+      "chainRules": [
+        {
+          "json_path": "data.id",
+          "variable_key": "orderId",
+          "scope": "env"
+        }
+      ],
+      "postmanItemId": "path:Orders/Create order",
+      "matchPath": "/{{apiVersion}}/orders",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e6",
+      "name": "Upload invoice (form-data)",
+      "method": "POST",
+      "path": "/{{apiVersion}}/orders/{{orderId}}/invoice",
+      "authType": "basic",
+      "authConfig": {
+        "type": "basic",
+        "username": "{{basicUser}}",
+        "password": "{{basicPass}}"
+      },
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f2",
+      "dtoFields": [
+        {
+          "name": "order_id",
+          "type": "string"
+        },
+        {
+          "name": "notes",
+          "type": "string"
+        }
+      ],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": "[{\"key\":\"order_id\",\"type\":\"text\",\"value\":\"{{orderId}}\",\"enabled\":true},{\"key\":\"file\",\"type\":\"file\",\"file_name\":\"invoice-1042.pdf\",\"enabled\":true},{\"key\":\"notes\",\"type\":\"text\",\"value\":\"paid\",\"enabled\":false}]",
+      "bodyMode": "multipart",
+      "postmanItemId": "path:Orders/Upload invoice (form-data)",
+      "matchPath": "/{{apiVersion}}/orders/{{orderId}}/invoice",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e7",
+      "name": "Search (x-www-form-urlencoded)",
+      "method": "POST",
+      "path": "/{{apiVersion}}/orders/search",
+      "authType": "api_key",
+      "authConfig": {
+        "type": "api_key",
+        "keyVariable": "{{apiKey}}",
+        "keyLocation": "header",
+        "keyHeader": "X-Api-Key"
+      },
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f2",
+      "dtoFields": [
+        {
+          "name": "q",
+          "type": "string"
+        },
+        {
+          "name": "tags[]",
+          "type": "string"
+        },
+        {
+          "name": "tags[]",
+          "type": "string"
+        }
+      ],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": "q=laptop&tags%5B%5D=a&tags%5B%5D=b",
+      "bodyMode": "urlencoded",
+      "postmanItemId": "path:Orders/Search (x-www-form-urlencoded)",
+      "matchPath": "/{{apiVersion}}/orders/search",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e8",
+      "name": "Delete archived order",
+      "method": "DELETE",
+      "path": "/{{apiVersion}}/orders/archived/{{orderId}}",
+      "authType": "none",
+      "authConfig": null,
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f4",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Orders/Archived/Legacy/Delete archived order",
+      "matchPath": "/{{apiVersion}}/orders/archived/{{orderId}}",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e9",
+      "name": "GET with body",
+      "method": "GET",
+      "path": "/{{apiVersion}}/reports",
+      "authType": "bearer",
+      "authConfig": {
+        "type": "bearer",
+        "token": "{{access_token}}"
+      },
+      "inheritsCollectionAuth": true,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [
+        {
+          "name": "filter",
+          "type": "object"
+        }
+      ],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": "{\n  \"filter\": {\n    \"status\": \"open\"\n  }\n}",
+      "bodyMode": "form",
+      "postmanItemId": "path:Misc/GET with body",
+      "matchPath": "/{{apiVersion}}/reports",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e10",
+      "name": "GraphQL query",
+      "method": "POST",
+      "path": "/graphql",
+      "authType": "bearer",
+      "authConfig": {
+        "type": "bearer",
+        "token": "{{access_token}}"
+      },
+      "inheritsCollectionAuth": true,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Misc/GraphQL query",
+      "matchPath": "/graphql",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e11",
+      "name": "Upload binary",
+      "method": "PUT",
+      "path": "/{{apiVersion}}/assets/logo",
+      "authType": "bearer",
+      "authConfig": {
+        "type": "bearer",
+        "token": "{{access_token}}"
+      },
+      "inheritsCollectionAuth": true,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "image/png",
+          "enabled": true
+        }
+      ],
+      "pathParams": null,
+      "body": "{\"file_name\":\"logo.png\"}",
+      "bodyMode": "binary",
+      "postmanItemId": "path:Misc/Upload binary",
+      "matchPath": "/{{apiVersion}}/assets/logo",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e12",
+      "name": "Health (absolute URL, no variables)",
+      "method": "GET",
+      "path": "https://status.example.test/health",
+      "authType": "none",
+      "authConfig": null,
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Misc/Health (absolute URL, no variables)",
+      "matchPath": "/health",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e13",
+      "name": "Custom method PURGE",
+      "method": "GET",
+      "path": "/cache",
+      "authType": "bearer",
+      "authConfig": {
+        "type": "bearer",
+        "token": "{{access_token}}"
+      },
+      "inheritsCollectionAuth": true,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Misc/Custom method PURGE",
+      "matchPath": "/cache",
+      "fieldNotes": {}
+    },
+    {
+      "_id": "e14",
+      "name": "Digest auth",
+      "method": "GET",
+      "path": "/digest",
+      "authType": "inherit",
+      "authConfig": null,
+      "inheritsCollectionAuth": false,
+      "description": null,
+      "queryParams": null,
+      "folderId": "f5",
+      "dtoFields": [],
+      "resourceFields": [],
+      "examples": [],
+      "headers": null,
+      "pathParams": null,
+      "body": null,
+      "bodyMode": null,
+      "postmanItemId": "path:Misc/Digest auth",
+      "matchPath": "/digest",
+      "fieldNotes": {}
+    }
+  ],
+  "collectionVariables": [
+    {
+      "key": "apiVersion",
+      "value": "v2"
+    },
+    {
+      "key": "orderId",
+      "value": "1042"
+    },
+    {
+      "key": "apiHost",
+      "value": "https://staging.example.test/api"
+    }
+  ],
+  "environments": [
+    {
+      "name": "Staging",
+      "variables": [
+        {
+          "key": "apiHost",
+          "value": "https://staging.example.test/api"
+        },
+        {
+          "key": "userEmail",
+          "value": "qa@example.test"
+        },
+        {
+          "key": "userPassword",
+          "value": "s3cret-pass",
+          "secret": true
+        },
+        {
+          "key": "access_token",
+          "value": "",
+          "secret": true
+        },
+        {
+          "key": "clientId",
+          "value": "orders-svc"
+        },
+        {
+          "key": "clientSecret",
+          "value": "cs-123",
+          "secret": true
+        },
+        {
+          "key": "apiKey",
+          "value": "k-abc",
+          "secret": true
+        },
+        {
+          "key": "basicUser",
+          "value": "ops"
+        },
+        {
+          "key": "basicPass",
+          "value": "ops-pass",
+          "secret": true
+        },
+        {
+          "key": "customerId",
+          "value": "01J0000000000000000000000C"
+        }
+      ]
+    }
+  ],
+  "globalVariables": [],
+  "baseUrl": "{{apiHost}}",
+  "baseUrlVariableKey": "baseUrl",
+  "hostVariable": "apiHost",
+  "changes": [
+    {
+      "group": "dropped",
+      "what": "Pre-request scripts aren't imported — Postboy runs no scripts.",
+      "subject": "Orders API (P4 import fixture)",
+      "endpointId": null,
+      "folderId": null
+    },
+    {
+      "group": "dropped",
+      "what": "Test scripts aren't imported — Postboy runs no scripts. To save a value from a response, use the request's Extractions tab.",
+      "subject": "Orders API (P4 import fixture)",
+      "endpointId": null,
+      "folderId": null
+    },
+    {
+      "group": "dropped",
+      "what": "Folder descriptions aren't imported — Postboy folders have none.",
+      "subject": "Auth",
+      "endpointId": null,
+      "folderId": "f1"
+    },
+    {
+      "group": "changed",
+      "what": "Test scripts that save a response value into a variable import as Extractions rules — the value is saved after each Send, and no script runs.",
+      "subject": "Login (access_token, userId)",
+      "endpointId": "e1",
+      "folderId": "f1"
+    },
+    {
+      "group": "dropped",
+      "what": "The rest of the test script isn't imported — only lines that save a response value become Extractions rules, and Postboy runs no scripts.",
+      "subject": "Login",
+      "endpointId": "e1",
+      "folderId": "f1"
+    },
+    {
+      "group": "changed",
+      "what": "Example credentials masked as [redacted]",
+      "subject": "Login",
+      "endpointId": "e1",
+      "folderId": "f1"
+    },
+    {
+      "group": "dropped",
+      "what": "Pre-request scripts aren't imported — Postboy runs no scripts.",
+      "subject": "Orders",
+      "endpointId": null,
+      "folderId": "f2"
+    },
+    {
+      "group": "dropped",
+      "what": "Header, param and body field descriptions aren't imported.",
+      "subject": "List orders",
+      "endpointId": "e3",
+      "folderId": "f2"
+    },
+    {
+      "group": "caveat",
+      "what": "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+      "subject": "List orders",
+      "endpointId": "e3",
+      "folderId": "f2"
+    },
+    {
+      "group": "dropped",
+      "what": "Header, param and body field descriptions aren't imported.",
+      "subject": "Get order by id",
+      "endpointId": "e4",
+      "folderId": "f2"
+    },
+    {
+      "group": "changed",
+      "what": "Example credentials masked as [redacted]",
+      "subject": "Get order by id",
+      "endpointId": "e4",
+      "folderId": "f2"
+    },
+    {
+      "group": "caveat",
+      "what": "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+      "subject": "Get order by id",
+      "endpointId": "e4",
+      "folderId": "f2"
+    },
+    {
+      "group": "changed",
+      "what": "Test scripts that save a response value into a variable import as Extractions rules — the value is saved after each Send, and no script runs.",
+      "subject": "Create order (orderId)",
+      "endpointId": "e5",
+      "folderId": "f2"
+    },
+    {
+      "group": "dropped",
+      "what": "The rest of the test script isn't imported — only lines that save a response value become Extractions rules, and Postboy runs no scripts.",
+      "subject": "Create order",
+      "endpointId": "e5",
+      "folderId": "f2"
+    },
+    {
+      "group": "caveat",
+      "what": "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+      "subject": "Create order",
+      "endpointId": "e5",
+      "folderId": "f2"
+    },
+    {
+      "group": "caveat",
+      "what": "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+      "subject": "Upload invoice (form-data)",
+      "endpointId": "e6",
+      "folderId": "f2"
+    },
+    {
+      "group": "dropped",
+      "what": "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
+      "subject": "GraphQL query",
+      "endpointId": "e10",
+      "folderId": "f5"
+    },
+    {
+      "group": "changed",
+      "what": "HEAD imports as GET — Postboy has no HEAD method.",
+      "subject": "Health (absolute URL, no variables)",
+      "endpointId": "e12",
+      "folderId": "f5"
+    },
+    {
+      "group": "changed",
+      "what": "PURGE imports as GET — Postboy has no PURGE method.",
+      "subject": "Custom method PURGE",
+      "endpointId": "e13",
+      "folderId": "f5"
+    },
+    {
+      "group": "changed",
+      "what": "Digest auth imports as Inherit from Project — set a matching Project Default Auth, or set auth on each endpoint.",
+      "subject": "Digest auth",
+      "endpointId": "e14",
+      "folderId": "f5"
+    }
+  ],
+  "collectionAuth": {
+    "authType": "bearer",
+    "authConfig": {
+      "type": "bearer",
+      "token": "{{access_token}}"
+    }
+  },
+  "flattenedFolderCount": 0
+}

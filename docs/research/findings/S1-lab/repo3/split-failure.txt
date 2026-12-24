@@ -1,0 +1,12 @@
+     × falls back to "History of <endpoint>" on the tab while its row is not in the list 3113ms
+       × says the row is no longer available when History no longer holds it 3083ms
+       × says the row could not be loaded on a server error and Retry loads it again 5117ms
+       × shows a loading line while History is still loading 3109ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  |shared| src/pages/WorkspacePage.split-c.test.tsx > WorkspacePage — History tabs > falls back to "History of <endpoint>" on the tab while its row is not in the list
+ FAIL  |shared| src/pages/WorkspacePage.split-c.test.tsx > WorkspacePage — History tabs > with a tab already open > says the row is no longer available when History no longer holds it
+ FAIL  |shared| src/pages/WorkspacePage.split-c.test.tsx > WorkspacePage — History tabs > with a tab already open > says the row could not be loaded on a server error and Retry loads it again
+ FAIL  |shared| src/pages/WorkspacePage.split-c.test.tsx > WorkspacePage — History tabs > with a tab already open > shows a loading line while History is still loading
+ Test Files  1 failed | 3 passed (4)
+      Tests  4 failed | 157 passed (161)
+   Duration  63.80s (transform 5.56s, setup 570ms, import 5.60s, tests 112.66s, environment 2.22s)

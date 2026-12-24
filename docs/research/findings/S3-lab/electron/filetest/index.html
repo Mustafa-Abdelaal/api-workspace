@@ -1,0 +1,11 @@
+<!doctype html><script>
+const R = (o) => fetch('http://127.0.0.1:18100/report', { method: 'POST', body: JSON.stringify({ src: 'file-page', ...o }) })
+;(async () => {
+  await R({ origin: location.origin, href: location.href })
+  for (const u of ['file:///etc/hostname', 'file:///etc/passwd']) {
+    try { const t = await fetch(u).then(r => r.text()); await R({ test: 'fetch-file', url: u, ok: true, bytes: t.length, head: t.slice(0, 20) }) } catch (e) { await R({ test: 'fetch-file', url: u, ok: false, err: String(e) }) }
+    await new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', u); x.onload = () => { R({ test: 'xhr-file', url: u, ok: true, bytes: x.responseText.length }).then(res) }; x.onerror = () => { R({ test: 'xhr-file', url: u, ok: false }).then(res) }; try { x.send() } catch (e) { R({ test: 'xhr-file', url: u, ok: false, err: String(e) }).then(res) } })
+  }
+  await R({ test: 'file-done' })
+})()
+</script>

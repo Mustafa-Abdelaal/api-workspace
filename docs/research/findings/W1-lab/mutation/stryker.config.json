@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker/master/packages/api/schema/stryker-core.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": { "configFile": "vitest.w1-mutation.config.ts", "related": true },
+  "mutate": ["src/lib/serializeBody.ts", "src/lib/interpolation.ts", "src/lib/scenarioAssertions.ts"],
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "reporters": ["clear-text", "json", "progress"],
+  "jsonReporter": { "fileName": "reports/stryker-report.json" },
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "tempDirName": "/tmp/stryker-tmp",
+  "timeoutMS": 15000
+}

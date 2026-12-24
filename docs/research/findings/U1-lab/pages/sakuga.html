@@ -1,0 +1,51 @@
+<!doctype html><meta charset=utf-8><div id=root></div>
+<style>
+@keyframes screen-shake{0%,100%{transform:translate(0,0)}12%{transform:translate(calc(var(--shake-amp)*-1),calc(var(--shake-amp)*.4))}30%{transform:translate(var(--shake-amp),calc(var(--shake-amp)*-.4))}48%{transform:translate(calc(var(--shake-amp)*-.7),calc(var(--shake-amp)*.3))}66%{transform:translate(calc(var(--shake-amp)*.5),calc(var(--shake-amp)*-.2))}84%{transform:translate(calc(var(--shake-amp)*-.25),0)}}
+@keyframes impact-flash{0%{opacity:.8}100%{opacity:.55}}
+.sakuga-impact::before{content:"";position:fixed;inset:0;z-index:2147483000;pointer-events:none;background:#fff;animation:impact-flash .08s linear both}
+.sakuga-chroma::after{content:"";position:fixed;inset:0;z-index:2147483000;pointer-events:none;box-shadow:inset 6px 0 0 rgba(255,0,90,.75),inset -6px 0 0 rgba(0,229,255,.75);animation:chroma-edge .24s linear both}
+@keyframes chroma-edge{0%{transform:translateX(3px);opacity:1}25%{transform:translateX(-3px)}50%{transform:translateX(3px)}75%{transform:translateX(-2px);opacity:.7}100%{transform:translateX(0);opacity:0}}
+.pointer-events-none{pointer-events:none}.fixed{position:fixed}.inset-0{inset:0}.h-full{height:100%}.w-full{width:100%}
+</style>
+<script type=module>
+import { buildWorkspace } from './workspace.js'
+const q = new URLSearchParams(location.search)
+// Tailwind's arbitrary classes the engine toggles, written out by hand (the lab has no Tailwind).
+const css = []
+for (const a of [4, 6, 12, 16]) css.push(`.${CSS.escape(`[--shake-amp:${a}px]`)}{--shake-amp:${a}px}`)
+css.push(`.${CSS.escape('animate-[screen-shake_0.4s_linear_both]')}{animation:screen-shake .4s linear both}`)
+css.push(`.${CSS.escape('z-[100]')}{z-index:100}`)
+if (q.get('shake') !== 'off') document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css.join('\n') }))
+// Fixes under test: a non-inherited --shake-amp (style recalc of the root only), and a lasting layer for the app root.
+const fix = q.get('shakefix') ?? ''
+if (fix.includes('prop')) css.push('@property --shake-amp{syntax:"<length>";inherits:false;initial-value:0px}')
+if (fix.includes('literal')) for (const a of [4, 6, 12, 16]) {
+  // One keyframes rule per amplitude with plain lengths, picked by the amplitude class.
+  const f = (k) => `${(a * k).toFixed(2)}px`
+  css.push(`@keyframes screen-shake-${a}{0%,100%{transform:translate(0,0)}12%{transform:translate(${f(-1)},${f(.4)})}30%{transform:translate(${f(1)},${f(-.4)})}48%{transform:translate(${f(-.7)},${f(.3)})}66%{transform:translate(${f(.5)},${f(-.2)})}84%{transform:translate(${f(-.25)},0)}}`)
+  css.push(`.${CSS.escape(`[--shake-amp:${a}px]`)}.${CSS.escape('animate-[screen-shake_0.4s_linear_both]')}{animation-name:screen-shake-${a}}`)
+}
+if (fix.includes('layer')) css.push('#root>div{will-change:transform}')
+if (q.get('dark')) document.documentElement.classList.add('dark')
+const app = buildWorkspace()
+const engine = await import({ after: '/sakuga-after/engine.ts', scale1: '/sakuga-scale1/engine.ts', waapi: '/sakuga-waapi/engine.ts' }[q.get('engine')] ?? '/sakuga/engine.ts')
+const gov = q.get('governor') ? (await import('./governor.js')).createGovernor({ start: q.get('level') ?? 'anime' }) : null
+window.__gov = gov
+const levelOf = () => gov ? gov.level() : (q.get('level') ?? 'subtle')
+const send = app.querySelector('.top .btn:nth-child(10)').getBoundingClientRect()
+const resp = app.querySelector('.resp').getBoundingClientRect()
+const ed = app.querySelector('.edit').getBoundingClientRect()
+const size = { width: send.width, height: send.height }
+const pattern = q.get('pattern') ?? 'send'
+window.__fx = { start: performance.now(), shakes: 0 }
+new MutationObserver((l) => { for (const r of l) if (r.target.className.includes('screen-shake')) window.__fx.shakes++ }).observe(app, { attributes: true, attributeFilter: ['class'] })
+// "send": a send and its response every 1.2 s, the heaviest common moment.
+// "type": typing at 8 keys a second in the editor (type-key per key).
+if (pattern === 'send') setInterval(() => {
+  engine.start('send-ok', send.x + send.width / 2, send.y + send.height / 2, { level: levelOf(), size })
+  setTimeout(() => engine.start('response-slam', resp.x + resp.width / 2, resp.y + 60, { level: levelOf(), size: { width: resp.width, height: 120 } }), 250)
+}, 1200)
+if (pattern === 'fail') setInterval(() => engine.start('send-fail', send.x + send.width / 2, send.y + send.height / 2, { level: levelOf(), size }), 1200)
+if (pattern === 'type') { let i = 0; setInterval(() => engine.start('type-key', ed.x + 60 + (i++ % 30) * 8, ed.y + 40, { level: levelOf(), size: { width: 8, height: 16 } }), 125) }
+setInterval(() => { window.__fx.maxParticles = Math.max(window.__fx.maxParticles ?? 0, engine.activeParticleCount()) }, 50)
+</script>

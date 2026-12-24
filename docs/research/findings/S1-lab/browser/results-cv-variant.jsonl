@@ -1,0 +1,13 @@
+{"test":"cv-row-variant","variant":"row cis auto 24px","n":2500,"insertAndLayoutMs":13.2}
+{"test":"cv-row-variant","variant":"row cis auto 24px","n":5000,"insertAndLayoutMs":22}
+{"test":"cv-row-variant","variant":"row cis auto 24px","n":10000,"insertAndLayoutMs":47.4}
+{"test":"cv-row-variant","variant":"row cis auto 24px","n":20000,"insertAndLayoutMs":170.5}
+{"test":"cv-row-variant","variant":"row cis 24px","n":2500,"insertAndLayoutMs":10.3}
+{"test":"cv-row-variant","variant":"row cis 24px","n":5000,"insertAndLayoutMs":23.5}
+{"test":"cv-row-variant","variant":"row cis 24px","n":10000,"insertAndLayoutMs":45.9}
+{"test":"cv-row-variant","variant":"row cis 24px","n":20000,"insertAndLayoutMs":119.5}
+{"test":"cv-row-variant","variant":"none","n":2500,"insertAndLayoutMs":57.1}
+{"test":"cv-row-variant","variant":"none","n":5000,"insertAndLayoutMs":105.8}
+{"test":"cv-row-variant","variant":"none","n":10000,"insertAndLayoutMs":362.5}
+{"test":"cv-row-variant","variant":"none","n":20000,"insertAndLayoutMs":898.5}
+{"test":"cv-row-a11y","rows":2000,"treeitemsWithName":90,"firstRowNamed":false}

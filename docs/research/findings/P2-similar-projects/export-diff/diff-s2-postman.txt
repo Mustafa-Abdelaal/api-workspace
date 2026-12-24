@@ -1,0 +1,96 @@
+diff --git a/postman/collection.json b/postman/collection.json
+index 78ad4fd..9f2ffca 100644
+--- a/postman/collection.json
++++ b/postman/collection.json
+@@ -145,45 +144,0 @@
+-        {
+-          "name": "PATCH orders 3",
+-          "request": {
+-            "method": "PATCH",
+-            "header": [
+-              {
+-                "key": "Accept",
+-                "value": "application/json"
+-              }
+-            ],
+-            "url": {
+-              "raw": "{{baseUrl}}/api/orders/3",
+-              "host": [
+-                "{{baseUrl}}"
+-              ],
+-              "path": [
+-                "api",
+-                "orders",
+-                "3"
+-              ]
+-            },
+-            "body": {
+-              "mode": "raw",
+-              "raw": "{\n  \"branch_0\": \"value 0\",\n  \"user_1\": 607,\n  \"branch_2\": \"value 2\",\n  \"invoice_3\": 269,\n  \"order_4\": \"value 4\",\n  \"coupon_5\": 976,\n  \"patient_6\": \"value 6\",\n  \"user_7\": 221\n}",
+-              "options": {
+-                "raw": {
+-                  "language": "json"
+-                }
+-              }
+-            }
+-          },
+-          "response": [
+-            {
+-              "name": "OK",
+-              "code": 200,
+-              "header": [
+-                {
+-                  "key": "Content-Type",
+-                  "value": "application/json"
+-                }
+-              ],
+-              "body": "{\n  \"data\": {\n    \"tenant_field_0\": \"text 0\",\n    \"order_field_1\": 7,\n    \"order_field_2\": 14,\n    \"invoice_field_3\": \"text 3\",\n    \"wallet_field_4\": 28,\n    \"drug_field_5\": 35,\n    \"refund_field_6\": \"text 6\",\n    \"tenant_field_7\": 49\n  }\n}"
+-            }
+-          ]
+-        },
+@@ -2517,0 +2473,45 @@
++        },
++        {
++          "name": "PATCH orders 3",
++          "request": {
++            "method": "PATCH",
++            "header": [
++              {
++                "key": "Accept",
++                "value": "application/json"
++              }
++            ],
++            "url": {
++              "raw": "{{baseUrl}}/api/orders/3",
++              "host": [
++                "{{baseUrl}}"
++              ],
++              "path": [
++                "api",
++                "orders",
++                "3"
++              ]
++            },
++            "body": {
++              "mode": "raw",
++              "raw": "{\n  \"branch_0\": \"value 0\",\n  \"user_1\": 607,\n  \"branch_2\": \"value 2\",\n  \"invoice_3\": 269,\n  \"order_4\": \"value 4\",\n  \"coupon_5\": 976,\n  \"patient_6\": \"value 6\",\n  \"user_7\": 221\n}",
++              "options": {
++                "raw": {
++                  "language": "json"
++                }
++              }
++            }
++          },
++          "response": [
++            {
++              "name": "OK",
++              "code": 200,
++              "header": [
++                {
++                  "key": "Content-Type",
++                  "value": "application/json"
++                }
++              ],
++              "body": "{\n  \"data\": {\n    \"tenant_field_0\": \"text 0\",\n    \"order_field_1\": 7,\n    \"order_field_2\": 14,\n    \"invoice_field_3\": \"text 3\",\n    \"wallet_field_4\": 28,\n    \"drug_field_5\": 35,\n    \"refund_field_6\": \"text 6\",\n    \"tenant_field_7\": 49\n  }\n}"
++            }
++          ]

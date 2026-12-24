@@ -1,0 +1,38 @@
+--- api-workspace/frontend/vite.config.ts	2026-12-17 12:51:35.575400318 +0000
++++ s1-rc/frontend/vite.config.ts	2026-12-17 14:40:46.394911614 +0000
+@@ -1,10 +1,13 @@
+ import { defineConfig } from 'vite'
+-import react from '@vitejs/plugin-react'
++import react, { reactCompilerPreset } from '@vitejs/plugin-react'
++import babel from '@rolldown/plugin-babel'
++import fs from 'fs'
++const s1log = (fn: string, e: { kind: string; reason?: string; detail?: { reason?: string } }) => fs.appendFileSync('/home/claude/s1-rc/compiler-events.jsonl', JSON.stringify({ fn, kind: e.kind, reason: e.reason ?? e.detail?.reason }) + '\n')
+ import tailwindcss from '@tailwindcss/vite'
+ import path from 'path'
+ 
+ export default defineConfig(({ mode }) => ({
+-  plugins: [react(), tailwindcss()],
++  plugins: [react(), babel({ presets: [reactCompilerPreset({ logger: { logEvent: s1log } } as never)] }), tailwindcss()],
+   base: mode === 'electron' ? './' : '/',
+   resolve: {
+     alias: {
+--- api-workspace/frontend/vitest.config.ts	2026-12-17 12:51:35.575400318 +0000
++++ s1-rc/frontend/vitest.config.ts	2026-12-17 14:42:15.959266662 +0000
+@@ -1,6 +1,7 @@
+ import { defineConfig } from 'vitest/config'
+ import { searchForWorkspaceRoot } from 'vite'
+-import react from '@vitejs/plugin-react'
++import react, { reactCompilerPreset } from '@vitejs/plugin-react'
++import babel from '@rolldown/plugin-babel'
+ import path from 'path'
+ import fs from 'fs'
+ 
+@@ -20,7 +21,7 @@
+   .map((file) => path.relative(__dirname, file).split(path.sep).join('/'))
+ 
+ export default defineConfig({
+-  plugins: [react()],
++  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+   test: {
+     environment: 'jsdom',
+     globals: true,

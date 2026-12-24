@@ -1,0 +1,52 @@
+babel-plugin-react-compiler 1.0.0 via reactCompilerPreset, whole app; events from one vite build (the log holds three identical builds)
+{'CompileSuccess': 619, 'CompileError': 42}
+files with a compiled function: 335
+
+Skipped (CompileError):
+- src/pages/WorkspacePage.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/components/AccountMenu.tsx | (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause
+- src/features/endpoints/components/EndpointFormModal.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/variables/queries/useEnvironments.ts | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/features/projects/components/ProjectCreateModal.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/scenarios/components/ScenarioSuitePanel.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/scenarios/components/ScenarioSuitePanel.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/hooks/useImportLegacyGlobalVariables.ts | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/features/variables/components/GlobalVariablesPanel.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/components/auth/WandererBackdrop.tsx | (BuildHIR::lowerExpression) Handle UpdateExpression to variables captured within lambdas.
+- src/features/resources/components/ResourceFormModal.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/components/workspace/ImportPreviewDialog.tsx | [PruneHoistedContexts] Rewrite hoisted function references
+- src/features/request/components/CurlImportDialog.tsx | (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+- src/hooks/useServerHealth.ts | (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+- src/components/workspace/TabPaneBody.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/variables/components/EnvVariables.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/variables/components/EnvironmentRow.tsx | (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause
+- src/components/workspace/PostmanImportTree.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/components/workspace/EnrichLeftOutStep.tsx | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/components/workspace/OpenApiImportDialog.tsx | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/hooks/useLoginSwitch.ts | (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+- src/features/endpoints/components/GlobalSearchResults.tsx | (BuildHIR::lowerExpression) Handle UpdateExpression to variables captured within lambdas.
+- src/features/folders/components/FolderTreePanel.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/components/response/ResponseBodyView.tsx | Hooks may not be referenced as normal values, they must be called. See https://react.dev/reference/rules/react-calls-components-and-hooks#ne
+- src/hooks/useRefreshAuthToken.ts | (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause
+- src/hooks/useOAuth2Token.ts | (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause
+- src/features/scenarios/components/ScenarioRunView.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/scenarios/components/ScenarioSuiteEditView.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/scenarios/components/ScenarioSuiteEditView.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/projects/components/tabs/MembersTab.tsx | (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause
+- src/features/request/components/CurlEditMode.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/hooks/useExecuteRequest.ts | Existing memoization could not be preserved
+- src/features/examples/components/ExampleFormModal.tsx | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/features/request/components/SaveAsExampleModal.tsx | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/features/request/components/JsonTreeNode.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/hooks/useRunScenarioSuite.ts | Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement
+- src/hooks/useStableContent.ts | This value cannot be modified
+- src/hooks/useStableContent.ts | This value cannot be modified
+- src/features/request/components/BodyEditor.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/request/components/ParamsEditor.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/request/components/ParamsEditor.tsx | React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+- src/features/endpoints/components/EndpointMoveDialog.tsx | Unexpected StoreContext in codegenInstructionValue
+
+Vitest 4.1.12 with the compiler: tests 7570 passed 7540 failed 30
+2 src/components/workspace/TabBar.gestures.test.tsx
+27 src/components/workspace/TabBar.test.tsx
+1 src/features/folders/components/FolderRow.test.tsx

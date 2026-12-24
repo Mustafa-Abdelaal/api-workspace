@@ -1,0 +1,22 @@
+Vitest 4.1.12, forks, default workers, 4 cores; per-file wall time (endTime - startTime)
+files 426 tests 7570 sum of file times 672 s, median 0.16 s
+  118.5 s   161 tests  src/pages/WorkspacePage.test.tsx
+   61.0 s    42 tests  src/pages/WorkspacePage.historySettings.test.tsx
+   34.9 s   114 tests  src/features/request/components/RequestPanel.test.tsx
+   24.7 s   115 tests  src/features/scenarios/components/ScenarioSuiteEditView.test.tsx
+   23.6 s    23 tests  src/components/AnimeEffectsTunePanel.test.tsx
+   19.4 s   116 tests  src/features/variables/components/GlobalVariablesPanel.test.tsx
+   15.3 s    71 tests  src/components/workspace/ImportPreviewDialog.test.tsx
+   12.1 s    76 tests  src/components/workspace/TopBar.test.tsx
+    9.7 s    61 tests  src/components/workspace/CommandPalette.test.tsx
+    9.4 s    27 tests  src/features/request/components/CurlImportDialog.test.tsx
+    8.8 s   100 tests  src/features/scenarios/components/ScenarioStepCard.test.tsx
+    8.7 s    32 tests  src/features/projects/components/tabs/AuthTab.test.tsx
+    8.6 s    21 tests  src/features/request/components/__tests__/ResponseFullScreen.test.tsx
+    8.2 s    41 tests  src/features/projects/components/ProjectNavItem.test.tsx
+    8.2 s    67 tests  src/features/scenarios/components/ScenarioRunView.test.tsx
+    8.0 s    19 tests  src/pages/RegisterPage.test.tsx
+    7.5 s    38 tests  src/features/endpoints/components/EndpointFormModal.test.tsx
+    7.5 s    54 tests  src/features/folders/components/FolderTreePanel.test.tsx
+    7.1 s    28 tests  src/pages/LoginPage.test.tsx
+    6.3 s    84 tests  src/features/endpoints/components/EndpointRow.test.tsx

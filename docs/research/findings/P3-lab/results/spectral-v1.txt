@@ -1,0 +1,18 @@
+
+spec/v1.yaml
+  2:6   warning  info-contact           Info object must have "contact" object.                        info
+  2:6   warning  info-description       Info "description" must be present and non-empty string.       info
+  6:9   warning  operation-description  Operation "description" must be present and non-empty string.  paths./api/v1/invoices/{invoice}.get
+  6:9   warning  operation-operationId  Operation must have "operationId".                             paths./api/v1/invoices/{invoice}.get
+  7:14  warning  operation-tag-defined  Operation tags must be defined in global tags.                 paths./api/v1/invoices/{invoice}.get.tags[0]
+ 21:10  warning  operation-description  Operation "description" must be present and non-empty string.  paths./api/v1/invoices.post
+ 21:10  warning  operation-operationId  Operation must have "operationId".                             paths./api/v1/invoices.post
+ 22:14  warning  operation-tag-defined  Operation tags must be defined in global tags.                 paths./api/v1/invoices.post.tags[0]
+  39:9  warning  operation-description  Operation "description" must be present and non-empty string.  paths./api/v1/customers.get
+  39:9  warning  operation-operationId  Operation must have "operationId".                             paths./api/v1/customers.get
+ 40:14  warning  operation-tag-defined  Operation tags must be defined in global tags.                 paths./api/v1/customers.get.tags[0]
+  62:9  warning  operation-description  Operation "description" must be present and non-empty string.  paths./api/v1/payments/{payment}.get
+  62:9  warning  operation-operationId  Operation must have "operationId".                             paths./api/v1/payments/{payment}.get
+ 63:14  warning  operation-tag-defined  Operation tags must be defined in global tags.                 paths./api/v1/payments/{payment}.get.tags[0]
+
+✖ 14 problems (0 errors, 14 warnings, 0 infos, 0 hints)

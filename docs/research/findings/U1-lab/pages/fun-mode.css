@@ -1,0 +1,208 @@
+/* Extracted from frontend/src/lib/funMode.ts (FUN_MODE_CSS) by the lab. */
+
+@keyframes fun-mode-flow {
+  to { transform: translateX(-50%); }
+}
+@keyframes fun-mode-modal-burst {
+  0%   { opacity: 0;   transform: scale(.82); }
+  55%  { opacity: .6;  transform: scale(1.06); }
+  100% { opacity: .5;  transform: scale(1); }
+}
+@keyframes fun-mode-loading {
+  50% { opacity: .2; }
+}
+
+.fun-mode {
+  --fun-gradient: linear-gradient(115deg, #ff2ec4, #7c4dff, #00e5ff, #39ff88, #ffe600, #ff8a00, #ff2ec4);
+  scrollbar-color: #7c4dff transparent;
+  scrollbar-width: thin;
+}
+
+/* Ambient background lighting — fixed, behind everything, never intercepts clicks */
+.fun-mode body::before {
+  content: '';
+  position: fixed;
+  inset: -10%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(38rem 28rem at 8% 10%, rgba(255,46,196,.14), transparent 60%),
+    radial-gradient(34rem 26rem at 92% 15%, rgba(0,229,255,.12), transparent 60%),
+    radial-gradient(40rem 30rem at 20% 95%, rgba(124,77,255,.12), transparent 60%),
+    radial-gradient(36rem 28rem at 85% 90%, rgba(57,255,136,.1), transparent 60%);
+}
+
+/* The one thing that keeps moving: a rainbow strip along the top, slid by transform. Everything
+   else in this theme holds still, because a moving gradient or glow on every control is redrawn
+   on every frame (DESIGN.md "Motion budget"). */
+.fun-mode body::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147482000;
+  width: 200%;
+  height: 4px;
+  pointer-events: none;
+  background: var(--fun-gradient);
+  background-size: 50% 100%;
+  animation: fun-mode-flow 6s linear infinite;
+}
+
+/*
+ * Neon gradient border ring.
+ * Group A (buttons/fields/generic panels) are normally position:static, so we give them
+ * position:relative ourselves to anchor the pseudo ring.
+ * Group B (popover/dialog/menu content — [data-slot$="-content"]) is EXCLUDED from this
+ * block on purpose: those elements are already position:fixed/absolute via their own
+ * component logic, and forcing position:relative on them breaks that positioning entirely.
+ */
+.fun-mode [data-slot="button"],
+.fun-mode [data-slot="input"],
+.fun-mode [data-slot="textarea"],
+.fun-mode [data-slot="select-trigger"],
+.fun-mode .border:not([data-slot$="-content"]) {
+  position: relative;
+  transition: transform .15s ease;
+}
+
+/*
+ * Ring pseudo-elements: pseudo-only, so they're safe to add to Group B too — they never
+ * touch the real node's own position/animation/transition.
+ */
+.fun-mode [data-slot="button"]::before,
+.fun-mode [data-slot="input"]::before,
+.fun-mode [data-slot="textarea"]::before,
+.fun-mode [data-slot="select-trigger"]::before,
+.fun-mode [data-slot="dialog-content"]::before,
+.fun-mode [data-slot="popover-content"]::before,
+.fun-mode [data-slot="dropdown-menu-content"]::before,
+.fun-mode [data-slot="context-menu-content"]::before,
+.fun-mode [data-slot="select-content"]::before,
+.fun-mode .border:not([data-slot$="-content"])::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--fun-gradient);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  opacity: .85;
+  pointer-events: none;
+}
+
+/*
+ * Soft ambient glow behind panels/cards/sidebars — generic bordered+rounded containers only.
+ * Excludes [data-slot$="-content"] like the blocks above: popups keep their own shadow.
+ */
+.fun-mode .border.rounded-md:not([data-slot$="-content"]),
+.fun-mode .border.rounded-lg:not([data-slot$="-content"]),
+.fun-mode .border.rounded-xl:not([data-slot$="-content"]),
+.fun-mode .border.rounded-2xl:not([data-slot$="-content"]) {
+  box-shadow: 0 0 14px 1px rgba(124,77,255,.35);
+}
+
+/* Buttons — glowing hover bloom */
+.fun-mode [data-slot="button"]:hover {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 0 18px 2px rgba(0,229,255,.45), 0 0 34px 10px rgba(124,77,255,.3);
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.fun-mode [data-slot="button"]:active {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 0 10px 1px rgba(255,46,196,.55);
+  transform: translateY(0);
+}
+
+/* Inputs — a neon focus glow instead of a static border */
+.fun-mode [data-slot="input"]:focus-visible,
+.fun-mode [data-slot="textarea"]:focus-visible,
+.fun-mode [data-slot="select-trigger"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #00e5ff, 0 0 16px 3px rgba(255,46,196,.55);
+}
+.fun-mode input,
+.fun-mode textarea,
+.fun-mode [contenteditable] {
+  caret-color: #ff2ec4;
+}
+
+/* Generic focus-visible neon outline for everything else — excludes popup content roots for the same reason as above */
+.fun-mode *:focus-visible:not([data-slot$="-content"]) {
+  outline: 2px solid #00e5ff;
+  outline-offset: 2px;
+}
+
+/* Dialogs/popovers/menus — dramatic glow burst behind the entrance, purely a pseudo layer, never touches the real node */
+.fun-mode [data-slot="dialog-content"][data-open]::after,
+.fun-mode [data-slot="popover-content"][data-open]::after,
+.fun-mode [data-slot="dropdown-menu-content"][data-open]::after,
+.fun-mode [data-slot="select-content"][data-open]::after,
+.fun-mode [data-slot="context-menu-content"][data-open]::after {
+  content: '';
+  position: absolute;
+  inset: -18px;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(closest-side, rgba(124,77,255,.9), rgba(0,229,255,.55) 70%, transparent);
+  animation: fun-mode-modal-burst .5s cubic-bezier(.2,1.4,.4,1) both;
+  pointer-events: none;
+}
+
+/* Toasts — neon-edged. Sonner drives its own enter/exit via inline transform/opacity, not class animations, so decorating is safe. */
+.fun-mode [data-sonner-toast] {
+  overflow: visible;
+}
+.fun-mode [data-sonner-toast]::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--fun-gradient);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  pointer-events: none;
+}
+.fun-mode [data-sonner-toast]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 18px 4px rgba(124,77,255,.5);
+  pointer-events: none;
+}
+
+/* Loaders — a rainbow pulse instead of a plain one */
+.fun-mode [role="status"][aria-label="Loading"] {
+  background: linear-gradient(90deg, #ff2ec4, #7c4dff, #00e5ff, #39ff88, #ffe600, #ff8a00, #ff2ec4);
+  animation: fun-mode-loading 1.4s ease-in-out infinite;
+  opacity: .5;
+}
+
+/* Scrollbars */
+.fun-mode ::-webkit-scrollbar { width: 12px; height: 12px; }
+.fun-mode ::-webkit-scrollbar-track { background: transparent; }
+.fun-mode ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ff2ec4, #7c4dff, #00e5ff, #39ff88, #ffe600, #ff8a00);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+/* Selection */
+.fun-mode ::selection {
+  background-color: #ff2ec4;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fun-mode *, .fun-mode *::before, .fun-mode *::after {
+    animation: none !important;
+  }
+}

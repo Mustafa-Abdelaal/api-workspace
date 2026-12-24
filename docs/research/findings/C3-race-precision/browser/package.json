@@ -1,0 +1,7 @@
+{
+  "name": "c3-browser-probe",
+  "private": true,
+  "description": "Runs rig/page.html senders inside an Electron 45 renderer (Chromium 156)",
+  "main": "main.js",
+  "dependencies": { "electron": "45.8.0" }
+}

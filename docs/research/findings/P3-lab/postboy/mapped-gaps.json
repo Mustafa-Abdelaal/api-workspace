@@ -1,0 +1,196 @@
+{
+    "endpoints": [
+        {
+            "key": "GET \/api\/probe",
+            "request": [],
+            "resource": "schema:Probe",
+            "inline": null,
+            "shape": "single",
+            "wrapped": false,
+            "extra": [],
+            "status": 200,
+            "query": []
+        }
+    ],
+    "resources": [
+        {
+            "key": "schema:Probe",
+            "fields": [
+                {
+                    "name": "scramble_labels",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": [
+                        "a",
+                        "b"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "nullable_enum_31",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": true,
+                    "enum_values": [
+                        "a",
+                        "b"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "nullable_enum_no_null",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": true,
+                    "enum_values": [
+                        "a",
+                        "b"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "legacy_nullable",
+                    "type": "string",
+                    "required": true,
+                    "nullable": true,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "ref_nullable_30",
+                    "type": "object",
+                    "required": true,
+                    "nullable": true,
+                    "enum_values": null,
+                    "resource_key": "schema:Child",
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "mixed",
+                    "type": "integer",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "or: string",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "map",
+                    "type": "object",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "read_only",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "examples_31",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": "hello"
+                },
+                {
+                    "name": "int_enum",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": [
+                        "1",
+                        "2"
+                    ],
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": [
+                        "One",
+                        "Two"
+                    ],
+                    "example": null
+                },
+                {
+                    "name": "polymorph",
+                    "type": "object",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": "schema:Child",
+                    "description": "or: Other",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "date",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "format: date-time",
+                    "enum_labels": null,
+                    "example": null
+                }
+            ]
+        },
+        {
+            "key": "schema:Child",
+            "fields": [
+                {
+                    "name": "kind",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": "const: child",
+                    "enum_labels": null,
+                    "example": null
+                },
+                {
+                    "name": "a",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enum_values": null,
+                    "resource_key": null,
+                    "description": null,
+                    "enum_labels": null,
+                    "example": null
+                }
+            ]
+        }
+    ]
+}
