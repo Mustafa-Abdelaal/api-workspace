@@ -6,6 +6,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser } from '@/test/handlers'
+import { WHATS_NEW, WHATS_NEW_SEEN_KEY } from '@/lib/whatsNew'
 import { AccountMenu } from './AccountMenu'
 import { playEffect, stopEffects } from '@/lib/sakuga'
 
@@ -28,6 +29,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 describe('AccountMenu', () => {
   beforeEach(() => {
     resetUIStore()
+    localStorage.removeItem(WHATS_NEW_SEEN_KEY)
     vi.mocked(playEffect).mockClear()
     useAuthStore.setState({ token: 'test-token', user: mockUser })
   })
@@ -55,6 +57,46 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Coming from Postman' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
+  })
+
+  it('dots the avatar and the What\'s new item while the list has not been opened', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+    expect(screen.getByTestId('whats-new-dot')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveAccessibleDescription('unread')
+
+    await openMenu(user)
+    // The dot is decorative; the item's name carries the same fact for screen readers.
+    expect(screen.getByRole('menuitem', { name: /What's new.*unread/ })).toBeInTheDocument()
+    expect(screen.getByTestId('whats-new-item-dot')).toBeInTheDocument()
+  })
+
+  it('shows no dot once the newest entry has been seen in this browser', async () => {
+    localStorage.setItem(WHATS_NEW_SEEN_KEY, WHATS_NEW[0].id)
+    const user = userEvent.setup()
+    renderMenu()
+    expect(screen.queryByTestId('whats-new-dot')).not.toBeInTheDocument()
+
+    await openMenu(user)
+    // With nothing unseen the item has no sr-only "(unread)", so its name is exactly the label.
+    expect(screen.getByRole('menuitem', { name: "What's new" })).toBeInTheDocument()
+    expect(screen.queryByTestId('whats-new-item-dot')).not.toBeInTheDocument()
+  })
+
+  it('opening What\'s new shows the list, records the newest id and clears the dots', async () => {
+    const user = userEvent.setup()
+    renderMenu()
+    await openMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: /What's new/ }))
+
+    expect(await screen.findByRole('dialog', { name: "What's new" })).toBeInTheDocument()
+    expect(localStorage.getItem(WHATS_NEW_SEEN_KEY)).toBe(WHATS_NEW[0].id)
+    expect(screen.queryByTestId('whats-new-dot')).not.toBeInTheDocument()
+
+    // The item's dot is gone for this session, not only while the menu is unmounted.
+    await user.click(screen.getByRole('button', { name: /close/i }))
+    await openMenu(user)
+    expect(screen.queryByTestId('whats-new-item-dot')).not.toBeInTheDocument()
   })
 
   it('marks the Profile item as the current page only on /profile', async () => {

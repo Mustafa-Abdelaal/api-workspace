@@ -24,7 +24,7 @@ describe('TopBar account menu — Coming from Postman', () => {
     useAuthStore.setState({ token: 'test-token', user: mockUser })
   })
 
-  it('lists Coming from Postman under Keyboard shortcuts', async () => {
+  it('lists Coming from Postman in the help items after Keyboard shortcuts and What\'s new', async () => {
     const user = userEvent.setup()
     renderTopBar()
     const menu = await openAccountMenu(user)
@@ -32,10 +32,12 @@ describe('TopBar account menu — Coming from Postman', () => {
     const item = screen.getByRole('menuitem', { name: 'Coming from Postman' })
     expect(item).toBeInTheDocument()
 
-    // Right after Keyboard shortcuts: the two help items are neighbours in the menu's item order.
+    // The help items sit together in the menu's item order: Keyboard shortcuts, What's new, then this one.
     const itemRoles = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'))
     const shortcutsItem = screen.getByRole('menuitem', { name: 'Keyboard shortcuts' })
-    expect(itemRoles.indexOf(item)).toBe(itemRoles.indexOf(shortcutsItem) + 1)
+    const whatsNewItem = screen.getByRole('menuitem', { name: /What's new/ })
+    expect(itemRoles.indexOf(whatsNewItem)).toBe(itemRoles.indexOf(shortcutsItem) + 1)
+    expect(itemRoles.indexOf(item)).toBe(itemRoles.indexOf(whatsNewItem) + 1)
   })
 
   it('opens the word map dialog from the account menu', async () => {
