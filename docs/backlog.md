@@ -21,13 +21,16 @@ Drawn from the 18 research reports in [research/findings](research/findings). No
 
 Shipped 2026-12-24: the direct-send HTTP cache false pass and misleading run-screen badge (`926bb884`); rate limits on login, register and IAM exchange, the redirect header leak and two missing blocked cloud addresses in the relay (`607531c0`); the desktop window, permission and certificate hole (`18abf28e`).
 
-In progress 2026-12-24 (not open items): false contract alarms on number enums and either-shape fields; silent Postman import losses (turned-off variables, `{{$guid}}` style); big whole numbers shown wrong in the response tree.
+Shipped 2026-12-24: false contract alarms on number and true/false enums, silent Postman import losses (turned-off variables, `{{$guid}}` style) and big whole numbers shown wrong in the response tree (`566a97ff`).
 
 Follow-ups from those fixes, *Proposed*:
 
 - `DESKTOP-VIEW-RELOAD-BLANK` (P3, S): in the packaged app, **View > Reload** after the app has changed its address (for example to `/workspace`) probably gives a blank window; not tested.
 - `VERIFY-ELECTRON` (P2, S): `scripts/verify.sh` does not check `electron/`. **Needs the owner's OK:** it changes a verification gate.
 - `SEC-REDIRECT-NEUTRAL-HEADER` (P3, S): a secret in a custom header under a neutral name (`X-Client: {{secret}}`, typed by hand or a project default) still follows a redirect to another site through the proxy.
+- `CONTRACT-EITHER-SHAPE` (P2, M): still open. A `oneOf`/`anyOf` or "integer or string" response still raises a false alarm on the second shape. It needs a migration (additive nullable JSON column on `fields`).
+- `IMPORT-ENRICH-LOSSES` (P3, S): the enrich import says nothing about turned-off variables or Postman dynamic variables.
+- `BIG-NUMBERS-REMAINING` (P3, S): keep big numbers exact in Save as Example and the remaining views.
 
 Updates to the existing concurrency items are under [real concurrency](#proposed-2026-12-14-real-concurrency-needs-an-adr-first).
 
@@ -374,7 +377,7 @@ Not promoted.
 ## ⚑ DECIDED 2026-12-22: animations still freeze
 
 ### ⚑ UX-animation-freeze-theme The sign-in theme switch and RGB crazy mode freeze the page (P1, M)
-**Status:** promoted 2026-12-22 on the owner's complaint.
+**Status:** ✅ shipped 2026-12-24 (`d63904d9`). The owner hasn't yet confirmed it in Brave or Chrome. Promoted 2026-12-22 on the owner's complaint.
 **Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
 **Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
 **Problem:** the theme circle on the sign-in disc (view transition plus `clip-path`) froze the page for up to 1.34 s. Crazy mode in the RGB theme recolours every element every 150 ms and drops the page to about 1 frame per second for 6 s.
@@ -383,7 +386,7 @@ Not promoted.
 **Done when:** the commit lists before and after longest frame and 95th-percentile frame gap for each thing changed, measured in Chromium, each clearly better.
 
 ### ⚑ UX-animation-freeze-effects Anime effects stutter at the moment they play (P1, M)
-**Status:** promoted 2026-12-22 on the owner's complaint.
+**Status:** ✅ shipped 2026-12-24 (`d63904d9`). The owner hasn't yet confirmed it in Brave or Chrome. Promoted 2026-12-22 on the owner's complaint.
 **Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
 **Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
 **Problem:** screen shake forces a reflow and restyles the whole app, giving frames of 55 to 117 ms.
@@ -392,7 +395,7 @@ Not promoted.
 **Done when:** the commit lists before and after longest frame and 95th-percentile frame gap for each thing changed, measured in Chromium, each clearly better.
 
 ### ⚑ UX-animation-freeze-idle Always-on scenery and row reveals cost too much (P1, M)
-**Status:** promoted 2026-12-22 on the owner's complaint.
+**Status:** ✅ shipped 2026-12-24 (`d63904d9`). The owner hasn't yet confirmed it in Brave or Chrome. Promoted 2026-12-22 on the owner's complaint.
 **Owner's words (2026-12-22):** *"It's not just firefox, it's also slow and freezing on chrome and brave"*
 **Evidence:** `git show origin/main:docs/research/findings/U1-animation-performance.md` (the research file is not on local `main` yet; its lab and patches sit beside it under `U1-lab/`).
 **Problem:** the dark sign-in stage draws a hidden field under its canvas (about 40% of the stage's CPU); row action reveals animate `width`, missing every other frame at 4x.
@@ -460,6 +463,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Traps:** saved rows get random ids on load, so step rows need stable ids; step bodies carry no mode, so add a field (additive); duplicate step and update-from-endpoint must handle it; each thread re-reads the file.
 
 #### ⚑ UX-shipped-features-discoverability: What's new (P3, S–M)
+**Status:** ✅ shipped 2026-12-24 (`94c06137`).
 **Decided (owner):** a **What's new** item in the avatar menu with a dot when there is something unseen; a dated list, each line with **Show me**. No pop-up.
 **Decided from precedent:** a hand-written list in the frontend, newest first, "seen" kept per browser.
 

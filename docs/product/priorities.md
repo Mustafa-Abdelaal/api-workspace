@@ -28,7 +28,7 @@ All promoted. Full text and Briefs: `docs/backlog.md`, *⚑ DECIDED 2026-12-07*.
 | 7 | UX-workflow-file-upload | P2 | M–L | Approved idea; finishes file support. |
 | 8 | DYNAMIC-VARIABLES | P2 | M | A Postman habit that is missing. |
 | 9 | REQUEST-WAIT-TIME | P2 | M | Slow exports time out. |
-| 10 | UX-shipped-features-discoverability | P3 | S–M | The owner could not find shipped features. |
+| 10 | UX-shipped-features-discoverability | P3 | S–M | ✅ Shipped 2026-12-24 (`94c06137`). |
 | 11 | Small ones: UX-restore-workflow-view, UX-sidebar-double-click-keeps-tab, OFFICIAL-WORKFLOW-DEMO-CLEANUP, SYNC-READINESS-FILTER-TREE | P3 | S each | Owner ticked all four. ✅ UX-restore-workflow-view shipped 2026-12-17 (`454eb39c`). ✅ OFFICIAL-WORKFLOW-DEMO-CLEANUP (`08a05808`) and SYNC-READINESS-FILTER-TREE (`fc05e2b3`) shipped 2026-12-09. |
 | 12 | The 16 ready review follow-ups (listed in the backlog) | P3 | S–M each | Ready, no decision needed. |
 
