@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react'
-import { AlertTriangle, Bug, Check, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, RotateCcw, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, Bug, Check, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, Hourglass, KeyRound, RotateCcw, XCircle } from 'lucide-react'
 import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
@@ -16,15 +16,6 @@ import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary
 import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import type { RefreshAuthTokenResult } from '@/hooks/useRefreshAuthToken'
 import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult, StepAssertionConfig } from '@/types/scenario'
-
-/** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
-function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
-  if (threads.length < 2) return null
-  const timestamps = threads.map((t) => t.firedAtMs)
-  if (timestamps.some((t) => t === null)) return null
-  const values = timestamps as number[]
-  return Math.max(...values) - Math.min(...values)
-}
 
 function threadStatusClass(thread: ScenarioThreadResult, tone?: ThreadTone | null, rulesPending?: boolean): string {
   if (thread.status === 'pending') return 'bg-muted-foreground'
@@ -231,6 +222,8 @@ interface ScenarioStepRunViewProps {
   environmentName?: string | null
 }
 
+const MAYBE_QUEUED_HINT = 'Later threads took longer, so some may have waited for others. A pass may not rule out a race.'
+
 const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
 
 export const ScenarioStepRunView = memo(function ScenarioStepRunView({
@@ -256,8 +249,7 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
   const canCollapse = !!collapsible && !rulesPending && verdict === 'passed'
   const collapsed = canCollapse && !openedByUser
   const bodyId = useId()
-  const spread = fireSpreadMs(step.threads)
-  const likelySerialized = detectLikelySerializedExecution(step.threads)
+  const maybeQueued = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
   const tones = threadTones(step)
   const [openThreadIndex, setOpenThreadIndex] = useState<number | null>(null)
@@ -328,13 +320,21 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
             </TooltipContent>
           </Tooltip>
         )}
-        {spread !== null && (
-          <span
-            className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"
-            title={`All ${step.threads.length} threads fired within ${spread.toFixed(2)}ms of each other`}
-          >
-            <Zap size={10} className="shrink-0" />
-            {spread.toFixed(2)}ms spread
+        {/* In the heading, so a passed step still shows it when collapsed: the pass may not have been a race. */}
+        {maybeQueued && (
+          <span className="inline-flex" role="status">
+            <Tooltip>
+              <TooltipTrigger
+                className="inline-flex items-center gap-0.5 rounded-sm border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-1 font-sans text-[10px] text-amber-700 dark:text-amber-400 cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={'May be queued: ' + MAYBE_QUEUED_HINT}
+              >
+                <Hourglass size={10} className="shrink-0" aria-hidden="true" />
+                May be queued
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="end" className="max-w-sm">
+                {MAYBE_QUEUED_HINT}
+              </TooltipContent>
+            </Tooltip>
           </span>
         )}
         {rerunFrom && (
@@ -408,15 +408,6 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
       )}
       {step.threads.length > 1 && (
         <ConcurrencyTimeline threads={step.threads} tones={tones} rulesPending={rulesPending} />
-      )}
-      {likelySerialized && (
-        <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400" role="status">
-          <AlertTriangle size={11} className="shrink-0 mt-0.5" />
-          <span>
-            Responses may be serialized — this dev server appears to be running in single-worker mode; concurrency
-            results may understate real overlap.
-          </span>
-        </div>
       )}
       {failedRules.length > 0 && (
         <div className="flex flex-col gap-0.5 pl-0.5">

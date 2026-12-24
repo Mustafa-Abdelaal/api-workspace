@@ -15,9 +15,9 @@ function statusColorClass(status: number | null): string {
 }
 
 /** Renders an absolute epoch ms (already anchored to the run's own `started_at` at
- * capture time, see `ScenarioThreadResult.firedAtEpochMs`) as a wall-clock string —
- * answers "did these two threads genuinely overlap in wall-clock time" by inspection,
- * per P2-12. Must not be combined with `performance.timeOrigin` here: that value is
+ * capture time, see `ScenarioThreadResult.firedAtEpochMs`) as a wall-clock string
+ * (P2-12). It is when the app handed the request over, before any wait for the network, so
+ * overlapping times do not prove the requests overlapped at the API. Must not be combined with `performance.timeOrigin` here: that value is
  * re-evaluated fresh on every page load, so pairing it with a `firedAtMs` frozen from
  * a different (earlier) session silently produces a plausible but wrong time. */
 function formatWallClock(epochMs: number): string {
@@ -26,7 +26,7 @@ function formatWallClock(epochMs: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
 }
 
-/** Dense millisecond-accurate timeline: one bar per thread, positioned relative to the earliest `firedAtMs` in the step. */
+/** Dense timeline: one bar per thread, positioned relative to the earliest `firedAtMs` (the hand-off, see above) in the step. */
 export function ConcurrencyTimeline({ threads, tones, rulesPending }: ConcurrencyTimelineProps) {
   const fired = threads.filter((t) => t.firedAtMs !== null)
   // One Tab stop for the whole timeline: the arrow keys move between thread bars (roving tabindex),
@@ -90,7 +90,7 @@ export function ConcurrencyTimeline({ threads, tones, rulesPending }: Concurrenc
         ? 'failed a rule'
         : 'batch rule failed'
     : null
-const detail = `Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}${toneOutcome ? ` · ${toneOutcome}` : ''}`
+const detail = `Thread ${thread.threadIndex + 1}: ${durationMs}ms, status ${thread.responseStatus ?? '—'} · started ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}${toneOutcome ? ` · ${toneOutcome}` : ''}`
                 return (
                   <div
                     data-testid={`concurrency-bar-${thread.threadIndex}`}
@@ -106,7 +106,7 @@ const detail = `Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFix
               })()}
             </div>
             <span className="w-28 shrink-0 text-right text-[10px] font-mono text-muted-foreground">
-              {relativeStartMs !== null ? `+${relativeStartMs.toFixed(1)}ms · ${durationMs}ms` : '—'}
+              {relativeStartMs !== null ? `${durationMs}ms` : '—'}
             </span>
           </div>
         )

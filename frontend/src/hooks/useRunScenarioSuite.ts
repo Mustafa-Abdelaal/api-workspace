@@ -482,8 +482,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       const threadResponses: Array<{ status: number; body: string } | undefined> = []
       await Promise.all(
         threadIndexes.map(async (threadIndex) => {
-          // Captured synchronously before the first `await` — every thread's timestamp
-          // lands in this same JS tick, which is the actual proof of simultaneous firing.
+          // Captured synchronously before the first `await`: when the app handed this thread's
+          // request over, not when it reached the network, so it proves nothing about overlap.
           const firedAtMs = performance.now()
           const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
           recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)

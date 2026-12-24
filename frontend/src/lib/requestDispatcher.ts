@@ -330,7 +330,14 @@ async function dispatchDirect(
 ): Promise<DispatchResult> {
   const start = performance.now()
 
-  const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal }
+  // `no-store` because Chromium's HTTP cache lets one request per URL reach the network at a time: a
+  // Workflow step's identical GETs would run one by one, and a race test would pass without a race.
+  // It has a price: the browser also skips its CORS preflight cache, so a GET that needs a preflight
+  // pays for one on every send, and the target receives `Cache-Control: no-cache` and `Pragma: no-cache`.
+  // Other methods are never held back by the cache, so they keep the default.
+  // The user's own conditional headers (If-None-Match, …) are still sent, and a 304 comes back as it is.
+  const cache: RequestCache = request.method === 'GET' || request.method === 'HEAD' ? 'no-store' : 'default'
+  const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal, cache }
   if (request.binary) {
     init.body = getPickedFile(request.binary.fileId)
   } else if (request.multipart) {

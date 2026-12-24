@@ -66,8 +66,24 @@ describe('ConcurrencyTimeline', () => {
     )
     const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
     expect(bars).toHaveLength(2)
-    expect(bars[0].getAttribute('title')).toContain('fired +0.00ms')
-    expect(bars[1].getAttribute('title')).toContain('fired +2.50ms')
+    // The step spans 20.5ms (2.5 + 18), so the second bar starts 2.5 / 20.5 of the way in.
+    expect(parseFloat((bars[0] as HTMLElement).style.left)).toBe(0)
+    expect(parseFloat((bars[1] as HTMLElement).style.left)).toBeCloseTo(12.195, 2)
+  })
+
+  it('shows only the duration: the start offset is the app\'s own hand-off, not when the request reached the network', () => {
+    render(
+      <ConcurrencyTimeline
+        threads={[
+          thread({ threadIndex: 0, firedAtMs: 100.0, durationMs: 20, responseStatus: 201 }),
+          thread({ threadIndex: 1, firedAtMs: 102.5, durationMs: 18, responseStatus: 201 }),
+        ]}
+      />,
+    )
+    expect(screen.getByText('18ms')).toBeInTheDocument()
+    expect(screen.queryByText(/\+/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('concurrency-bar-1').getAttribute('title')).toMatch(/^Thread 2: 18ms, status 201 · started /)
+    expect(screen.getByTestId('concurrency-bar-1').getAttribute('title')).not.toMatch(/fired|\+/)
   })
 
   it('colors a bar of a step without rules like its dot: 2xx green, any other answer red', () => {
@@ -123,7 +139,7 @@ describe('ConcurrencyTimeline', () => {
     )
     const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
     expect(bars).toHaveLength(1)
-    expect(bars[0].getAttribute('title')).toContain('fired +0.00ms')
+    expect(parseFloat((bars[0] as HTMLElement).style.left)).toBe(0)
   })
 
   it('makes each bar keyboard-focusable with an aria-label carrying the same detail as the title', () => {
@@ -142,7 +158,7 @@ describe('ConcurrencyTimeline', () => {
       vi.restoreAllMocks()
     })
 
-    it('includes absolute fired-at and responded-at wall-clock times in the tooltip', () => {
+    it('includes absolute started and responded-at wall-clock times in the tooltip', () => {
       vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(1700000000000)
       const { container } = render(
         <ConcurrencyTimeline
@@ -150,10 +166,10 @@ describe('ConcurrencyTimeline', () => {
         />,
       )
       const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
-      expect(title).toMatch(/fired at \d{2}:\d{2}:\d{2}\.\d{3}, responded at \d{2}:\d{2}:\d{2}\.\d{3}/)
+      expect(title).toMatch(/started \d{2}:\d{2}:\d{2}\.\d{3}, responded at \d{2}:\d{2}:\d{2}\.\d{3}/)
     })
 
-    it('derives responded-at from fired-at plus durationMs, distinct when duration is non-zero', () => {
+    it('derives responded-at from the start time plus durationMs, distinct when duration is non-zero', () => {
       vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(0)
       const { container } = render(
         <ConcurrencyTimeline
@@ -161,7 +177,7 @@ describe('ConcurrencyTimeline', () => {
         />,
       )
       const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
-      const match = title.match(/fired at (\d{2}:\d{2}:\d{2}\.\d{3}), responded at (\d{2}:\d{2}:\d{2}\.\d{3})/)
+      const match = title.match(/started (\d{2}:\d{2}:\d{2}\.\d{3}), responded at (\d{2}:\d{2}:\d{2}\.\d{3})/)
       expect(match).not.toBeNull()
       expect(match![1]).not.toBe(match![2])
     })
@@ -190,7 +206,7 @@ describe('ConcurrencyTimeline', () => {
       const expected = new Date(knownEpochMs)
       const pad = (n: number, len = 2) => String(n).padStart(len, '0')
       const expectedStr = `${pad(expected.getHours())}:${pad(expected.getMinutes())}:${pad(expected.getSeconds())}.${pad(expected.getMilliseconds(), 3)}`
-      expect(title).toContain(`fired at ${expectedStr}`)
+      expect(title).toContain(`started ${expectedStr}`)
     })
 
     it('falls back to the legacy timeOrigin computation when firedAtEpochMs is absent (runs persisted before this field existed)', () => {
@@ -204,7 +220,7 @@ describe('ConcurrencyTimeline', () => {
       const expected = new Date(1700000000000 + 100)
       const pad = (n: number, len = 2) => String(n).padStart(len, '0')
       const expectedStr = `${pad(expected.getHours())}:${pad(expected.getMinutes())}:${pad(expected.getSeconds())}.${pad(expected.getMilliseconds(), 3)}`
-      expect(title).toContain(`fired at ${expectedStr}`)
+      expect(title).toContain(`started ${expectedStr}`)
     })
   })
 })

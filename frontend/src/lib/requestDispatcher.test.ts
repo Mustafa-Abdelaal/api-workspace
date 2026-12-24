@@ -57,6 +57,51 @@ describe('dispatch — electron (direct fetch)', () => {
     expect(result.response.statusText).toBe(GET_BODY_REFUSED_MESSAGE)
   })
 
+  it('skips the HTTP cache, which would send identical GETs one at a time', async () => {
+    server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    await Promise.all([1, 2].map(() => dispatch({ method: 'GET', url: URL, headers: {}, body: null })))
+
+    expect(fetchSpy.mock.calls.map(([url, init]) => [url, init?.cache])).toEqual([
+      [URL, 'no-store'],
+      [URL, 'no-store'],
+    ])
+  })
+
+  it.each([
+    ['HEAD', 'no-store'],
+    ['POST', 'default'],
+    ['PUT', 'default'],
+    ['PATCH', 'default'],
+    ['DELETE', 'default'],
+  ] as const)('sends %s with cache mode %s: no-store costs a CORS preflight per send, so only cached methods get it', async (method, mode) => {
+    server.use(http.all(URL, () => new HttpResponse(null, { status: 204 })))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    await dispatch({ method, url: URL, headers: {}, body: null })
+    const cacheMode = fetchSpy.mock.calls[0][1]?.cache
+    fetchSpy.mockRestore()
+
+    expect(cacheMode).toBe(mode)
+  })
+
+  it("sends the user's own conditional and cache headers, and returns a 304 as it is", async () => {
+    const own = { 'If-None-Match': '"v1"', 'If-Modified-Since': 'Wed, 01 Jan 2025 00:00:00 GMT', 'Cache-Control': 'max-age=60' }
+    let sent: (string | null)[] = []
+    server.use(
+      http.get(URL, ({ request }) => {
+        sent = Object.keys(own).map((name) => request.headers.get(name))
+        return new HttpResponse(null, { status: 304 })
+      }),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: own, body: null })
+
+    expect(sent).toEqual(Object.values(own))
+    expect(result.response.status).toBe(304)
+  })
+
   it('returns status, body, and headers for a 200 response', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
 
@@ -663,9 +708,13 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
     server.use(http.get(LOCAL_URL, () => HttpResponse.json({ ok: true })))
     const proxySpy = vi.fn()
     server.use(http.post(`${PROXY_API}/proxy/dispatch`, proxySpy))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
 
     const result = await dispatch({ method: 'GET', url: LOCAL_URL, headers: {}, body: null })
+    const cacheMode = fetchSpy.mock.calls[0][1]?.cache
+    fetchSpy.mockRestore()
 
+    expect(cacheMode).toBe('no-store')
     expect(result.response.status).toBe(200)
     expect(proxySpy).not.toHaveBeenCalled()
   })

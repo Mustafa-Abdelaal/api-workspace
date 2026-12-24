@@ -8,6 +8,15 @@ import type { ScenarioThreadResult } from '@/types/scenario'
  */
 const MIN_SAMPLE_SIZE = 5
 
+/**
+ * How much longer the slowest thread must take than the fastest, so a drift of a few milliseconds in
+ * thread order does not raise the warning. A request that waited for a similar one takes about twice
+ * as long, hence a value below 2. The U4 lab runs (docs/research/findings/U4-lab) fit it, but they
+ * used a loopback server with a fixed delay: a remote server's times vary more, so parallel requests
+ * can pass 1.5× there, and a short wait can stay under it.
+ */
+const MIN_SLOWDOWN = 1.5
+
 /** Pearson correlation coefficient. Returns 0 when either series has zero variance. */
 function pearsonCorrelation(xs: number[], ys: number[]): number {
   const n = xs.length
@@ -30,16 +39,13 @@ function pearsonCorrelation(xs: number[], ys: number[]): number {
 }
 
 /**
- * Heuristic for the `php artisan serve` single-worker-fallback signature documented in
- * `CLAUDE.md` §9: when a dev server forces requests to be handled one at a time, a
- * concurrency run's `durationMs` grows roughly linearly with `threadIndex` (each thread
- * effectively waits for every thread dispatched before it), even though every thread's
- * `firedAtMs` proves the client dispatched them all within the same tick. A genuinely
- * concurrent backend shows no such trend — durations cluster regardless of dispatch order.
+ * Heuristic for requests that waited for each other: `durationMs` then grows with `threadIndex`,
+ * because each thread's time includes the wait for the ones before it. The wait can be anywhere (the
+ * browser's connections per host, a single-worker dev server, a lock in the API), so callers must
+ * not name a cause. Overlapping requests can show it too, when the server slows down under load.
  *
- * Not proof of serialization (a real backend could coincidentally slow down over a run
- * for unrelated reasons) — a disclosure signal, not a gate; callers must not block or
- * fail a run based on this.
+ * Not proof either way: a run sent through the relay reports the server's own durations, which leave
+ * out the browser's queue. A disclosure signal, not a gate; callers must not block or fail a run on it.
  */
 export function detectLikelySerializedExecution(threads: ScenarioThreadResult[]): boolean {
   const settled = threads.filter((t) => t.durationMs !== null)
@@ -47,5 +53,5 @@ export function detectLikelySerializedExecution(threads: ScenarioThreadResult[])
 
   const xs = settled.map((t) => t.threadIndex)
   const ys = settled.map((t) => t.durationMs as number)
-  return pearsonCorrelation(xs, ys) > 0.6
+  return Math.max(...ys) >= MIN_SLOWDOWN * Math.min(...ys) && pearsonCorrelation(xs, ys) > 0.6
 }
