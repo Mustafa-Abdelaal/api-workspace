@@ -58,6 +58,10 @@ const ENV_PRODUCTION_COLOUR = '#ef4444'
 /** A switch back to the previous environment this soon after a switch counts as the server undoing the pick. */
 const ENV_ROLLBACK_MS = 3000
 
+/** The picker's two-beat attention ring, on ::after so only transform and opacity animate. */
+const ENV_PICKER_PULSE =
+  'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border-2 after:border-ring after:animate-[env-picker-pulse_0.9s_ease-out_2_both]'
+
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
   // The account menu's button: the anchor of the theme, power-up and sign-out effects and of the menu's own.
@@ -381,7 +385,7 @@ export function TopBar() {
         >
           <SelectTrigger
             ref={envTriggerRef}
-            className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40', pulseEnvPicker && 'animate-[env-picker-pulse_0.9s_ease-out_2]')}
+            className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40', pulseEnvPicker && ENV_PICKER_PULSE)}
             aria-label="Active environment"
             data-attention={pulseEnvPicker ? 'true' : undefined}
             onAnimationEnd={() => setPulseEnvPicker(false)}

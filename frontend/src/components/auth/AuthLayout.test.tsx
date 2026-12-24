@@ -24,8 +24,9 @@ describe('AuthLayout', () => {
   afterEach(() => {
     resetUIStore()
     vi.unstubAllGlobals()
-    delete (document as { startViewTransition?: unknown }).startViewTransition
-    document.documentElement.classList.remove('login-theme-circle')
+    delete (document.body as { animate?: unknown }).animate
+    delete (Element.prototype as { animate?: unknown }).animate
+    document.querySelectorAll('[data-testid="theme-circle"]').forEach((circle) => circle.remove())
   })
 
   it('renders the wrapped children (the login/register form) unchanged', () => {
@@ -289,7 +290,19 @@ describe('AuthLayout', () => {
   })
 
   describe('theme switch: a circle out of the disc (ADR-023 §3.2)', () => {
-    it('swaps at once where View Transitions are unavailable', async () => {
+    /** jsdom has no Web Animations: each `animate` call is held until the test finishes it. */
+    function stubAnimate() {
+      const finishes: (() => void)[] = []
+      const animate = vi.fn(() => ({
+        finished: new Promise<void>((resolve) => {
+          finishes.push(resolve)
+        }),
+      }))
+      Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true, writable: true })
+      return { animate, finish: () => act(async () => finishes.shift()?.()) }
+    }
+
+    it('swaps at once where Web Animations are unavailable', async () => {
       const user = userEvent.setup()
       useUIStore.setState({ theme: 'light' })
       render(<AuthLayout><div>form content</div></AuthLayout>)
@@ -297,36 +310,60 @@ describe('AuthLayout', () => {
       expect(useUIStore.getState().theme).toBe('dark')
     })
 
-    it('switches inside a view transition and marks <html> only for that transition', async () => {
-      let finish: () => void = () => {}
-      const startViewTransition = vi.fn((update: () => void) => {
-        update()
-        return {
-          ready: Promise.reject(new Error('skipped')),
-          finished: new Promise<void>((resolve) => {
-            finish = resolve
-          }),
-        }
-      })
-      Object.defineProperty(document, 'startViewTransition', { value: startViewTransition, configurable: true, writable: true })
+    it('grows a circle by transform, swaps under it, fades it away, and ignores a second click', async () => {
+      const { animate, finish } = stubAnimate()
       useUIStore.setState({ theme: 'dark' })
       render(<AuthLayout><div>form content</div></AuthLayout>)
-      fireEvent.click(screen.getByRole('button', { name: 'Toggle theme' }))
-      expect(startViewTransition).toHaveBeenCalledTimes(1)
+      const toggle = screen.getByRole('button', { name: 'Toggle theme' })
+      fireEvent.click(toggle)
+      fireEvent.click(toggle)
+      expect(animate).toHaveBeenCalledTimes(1)
+      expect(animate).toHaveBeenLastCalledWith([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], expect.anything())
+      expect(useUIStore.getState().theme).toBe('dark')
+      expect(screen.getByTestId('theme-circle')).toBeInTheDocument()
+
+      await finish()
       expect(useUIStore.getState().theme).toBe('light')
-      expect(document.documentElement).toHaveClass('login-theme-circle')
-      await act(async () => finish())
-      expect(document.documentElement).not.toHaveClass('login-theme-circle')
+      expect(animate).toHaveBeenLastCalledWith([{ opacity: 1 }, { opacity: 0 }], expect.anything())
+
+      // Still ignored during the fade, so a second circle never starts under the first.
+      fireEvent.click(toggle)
+      expect(animate).toHaveBeenCalledTimes(2)
+
+      await finish()
+      expect(screen.queryByTestId('theme-circle')).not.toBeInTheDocument()
+
+      // The next circle holds the lock while it grows.
+      fireEvent.click(toggle)
+      fireEvent.click(toggle)
+      expect(animate).toHaveBeenCalledTimes(3)
+      expect(screen.getAllByTestId('theme-circle')).toHaveLength(1)
+      await finish()
+      expect(useUIStore.getState().theme).toBe('dark')
+      await finish()
     })
 
-    it('with reduced motion swaps at once, without a view transition', () => {
+    it('paints the light circle with the night sky at night, not a daytime cream', async () => {
+      const { finish } = stubAnimate()
+      useUIStore.setState({ theme: 'dark' })
+      render(<AuthLayout><div>form content</div></AuthLayout>)
+      act(() => window.postboyClock?.set(0))
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle theme' }))
+      const { backgroundImage } = screen.getByTestId('theme-circle').style
+      expect(backgroundImage).toContain('rgb(20, 28, 66)')
+      expect(backgroundImage).toContain('rgb(8, 11, 30)')
+      await finish()
+      await finish()
+      act(() => window.postboyClock?.clear())
+    })
+
+    it('with reduced motion swaps at once, without a circle', () => {
       vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-      const startViewTransition = vi.fn()
-      Object.defineProperty(document, 'startViewTransition', { value: startViewTransition, configurable: true, writable: true })
+      const { animate } = stubAnimate()
       useUIStore.setState({ theme: 'dark' })
       render(<AuthLayout><div>form content</div></AuthLayout>)
       fireEvent.click(screen.getByRole('button', { name: 'Toggle theme' }))
-      expect(startViewTransition).not.toHaveBeenCalled()
+      expect(animate).not.toHaveBeenCalled()
       expect(useUIStore.getState().theme).toBe('light')
     })
   })

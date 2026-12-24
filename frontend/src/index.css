@@ -275,20 +275,8 @@
    utilities in DuelistBackdrop/WandererBackdrop/BrandDisc/AuthLayout. Each consumer already
    guards its own `animate-*` class behind `usePrefersReducedMotion()`, so no blanket
    `@media (prefers-reduced-motion: reduce)` override is needed here. */
-@keyframes nebula-drift-a {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(70px, 40px) scale(1.15); }
-}
-@keyframes nebula-drift-b {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(-60px, -50px) scale(1.1); }
-}
 @keyframes spin-slow {
   to { transform: rotate(360deg); }
-}
-@keyframes bolt-twinkle {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 0.9; }
 }
 /* The two sweeps move by transform, never by `left`: an animated `left` re-lays the element out
    on every frame, which Firefox does on the main thread. holo-sweep animates the separate
@@ -327,18 +315,10 @@
   40%, 60% { transform: translateX(4px); }
 }
 /* SAKUGA-FX-2 (docs/plans/SAKUGA-FX-2.md 4.2) — the anime effects' whole-window and element
-   animations, toggled as Tailwind classes by lib/sakuga/engine.ts. `screen-shake` reads its
-   amplitude from `--shake-amp`; `.sakuga-impact` is one white flash held 80 ms; `.sakuga-chroma`
+   animations, toggled as Tailwind classes by lib/sakuga/engine.ts. the screen shake is a Web
+   Animation in engine.ts; `.sakuga-impact` is one white flash held 80 ms; `.sakuga-chroma`
    is a red and cyan overlay on the window's side edges, 6 px wide. The pops use transform and
    opacity only. */
-@keyframes screen-shake {
-  0%, 100% { transform: translate(0, 0); }
-  12% { transform: translate(calc(var(--shake-amp) * -1), calc(var(--shake-amp) * 0.4)); }
-  30% { transform: translate(var(--shake-amp), calc(var(--shake-amp) * -0.4)); }
-  48% { transform: translate(calc(var(--shake-amp) * -0.7), calc(var(--shake-amp) * 0.3)); }
-  66% { transform: translate(calc(var(--shake-amp) * 0.5), calc(var(--shake-amp) * -0.2)); }
-  84% { transform: translate(calc(var(--shake-amp) * -0.25), 0); }
-}
 /* The impact frame and the chromatic split are overlays on the app root (see `.sakuga-impact` and
    `.sakuga-chroma` below), never a `filter` on the app itself: that redraws every pixel. */
 @keyframes impact-flash {
@@ -548,17 +528,8 @@
   to { transform: rotate(7deg); }
 }
 
+/* A ring on the picker's ::after that grows out and fades: transform and opacity only. */
 @keyframes env-picker-pulse {
-  from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--ring) 70%, transparent); }
-  to { box-shadow: 0 0 0 6px transparent; }
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.08, 1.5); }
 }
-
-/* The login disc's theme switch (ADR-023 §3.2): AuthLayout grows the new scene as a circle out
-   of the disc on `::view-transition-new(root)`. The class is on <html> only for that one
-   transition, so the browser's default cross-fade stays for any other view transition. */
-.login-theme-circle::view-transition-old(root),
-.login-theme-circle::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-

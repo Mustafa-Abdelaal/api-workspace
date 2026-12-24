@@ -22,7 +22,13 @@ describe('DuelistBackdrop', () => {
     expect(getByTestId('duelist-backdrop')).toBeInTheDocument()
   })
 
-  it('renders the deep starfield with the specified star count', () => {
+  it('leaves the hidden deep field out while the warp canvas runs', () => {
+    const { queryByTestId } = render(<DuelistBackdrop />)
+    expect(queryByTestId('duelist-starfield')).toBeNull()
+  })
+
+  it('renders the deep starfield with the specified star count for the reduced-motion still', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const { getByTestId } = render(<DuelistBackdrop />)
     const starfield = getByTestId('duelist-starfield')
     expect(starfield.children).toHaveLength(190)

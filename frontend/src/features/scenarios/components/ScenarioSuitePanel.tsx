@@ -18,6 +18,8 @@ import {
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { useUIStore } from '@/lib/store'
+import { ROW_TRAY_CLASS } from '@/lib/rowTray'
+import { cn } from '@/lib/utils'
 import { SCENARIO_SUITE_TEMPLATES, isUntouchedNewSuite, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
 import { playUndo } from '@/lib/sakuga/playUndo'
@@ -278,7 +280,7 @@ function ScenarioSuiteRow({ suite, onOpen, onEdit, onDelete }: ScenarioSuiteRowP
       </button>
       {/* Same tray as EndpointRow: zero width at rest instead of opacity-0, so the hidden
           actions neither squeeze the name nor take clicks while invisible (UI-01). */}
-      <span className="flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 w-0 transition-[width] duration-150 group-hover:w-20 group-focus-within:w-20">
+      <span className={cn(ROW_TRAY_CLASS, 'flex group-hover:w-20 group-focus-within:w-20')}>
         <button
           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={onEdit}

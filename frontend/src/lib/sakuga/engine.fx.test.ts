@@ -246,15 +246,19 @@ describe('sakuga engine: Bold-and-up shapes, budget and time', () => {
       return app
     }
 
-    it('shakes the app shell with the nearest amplitude, then lets go', () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    it('shakes the app shell by a transform animation with the nearest amplitude', () => {
       const app = shell()
+      const cancel = vi.fn()
+      const animate = vi.fn()
+      Object.assign(app, { animate, getAnimations: () => [{ id: 'sakuga-screen-shake', cancel }] })
 
       shakeScreen(13)
 
-      expect(app.className).toContain('screen-shake')
-      expect(app.className).toContain('--shake-amp:12px')
-      vi.advanceTimersByTime(500)
+      expect(cancel).toHaveBeenCalled()
+      expect(animate).toHaveBeenCalledWith(
+        expect.arrayContaining([{ offset: 0.12, transform: 'translate(-12px, 4.800000000000001px)' }]),
+        expect.objectContaining({ id: 'sakuga-screen-shake' }),
+      )
       expect(app.className).toBe('')
     })
 

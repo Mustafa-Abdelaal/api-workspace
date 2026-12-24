@@ -225,11 +225,55 @@ const FUN_MODE_CSS = `
 }
 `
 
+const CRAZY_OVERLAY_ID = 'crazy-mode-overlay'
+const CRAZY_CSS = `
+@keyframes fun-mode-crazy {
+  to { transform: translateX(-50%); }
+}
+#${CRAZY_OVERLAY_ID} {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  overflow: hidden;
+  pointer-events: none;
+}
+#${CRAZY_OVERLAY_ID}::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  opacity: .35;
+  background: linear-gradient(90deg, #ff2ec4, #7c4dff, #00e5ff, #39ff88, #ffe600, #ff8a00, #ff2ec4);
+  background-size: 50% 100%;
+  animation: fun-mode-crazy .9s linear infinite;
+}
+#${CRAZY_OVERLAY_ID}::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 200%;
+  opacity: .25;
+  background: linear-gradient(180deg, transparent, #ff2ec4, transparent, #00e5ff, transparent);
+  background-size: 100% 50%;
+  animation: fun-mode-crazy-rise 1.6s linear infinite;
+}
+@keyframes fun-mode-crazy-rise {
+  to { transform: translateY(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #${CRAZY_OVERLAY_ID}::before, #${CRAZY_OVERLAY_ID}::after { animation: none; }
+}
+`
+
 function ensureFunModeStylesheet(): void {
   if (document.getElementById(STYLE_ID)) return
   const style = document.createElement('style')
   style.id = STYLE_ID
-  style.textContent = FUN_MODE_CSS
+  style.textContent = FUN_MODE_CSS + CRAZY_CSS
   document.head.appendChild(style)
 }
 
@@ -251,65 +295,36 @@ export function triggerFunMode(): void {
 }
 
 /**
- * The original "fun mode" prototype: a rapid random-color strobe driven entirely by JS.
- * A proper toggle — triggering it again cancels the running timers and restores styles
- * immediately, rather than leaving a stray interval/timeout to clean up on its own later.
+ * The original "fun mode" prototype: a few seconds of rainbow over the whole window. One
+ * click-through overlay whose two strips of colour slide sideways and upwards by transform, slowly
+ * enough to stay under three flashes a second (it used to recolour every element on the
+ * page several times a second, which froze the app). Triggering it again removes it at once.
  */
-let crazyModeActive = false
-let crazyModeIntervalId: number | null = null
 let crazyModeTimeoutId: number | null = null
-let crazyModeTargets: HTMLElement[] = []
-let crazyModeOriginalBg = new Map<HTMLElement, string>()
-let crazyModeOriginalTransition = new Map<HTMLElement, string>()
 
 function stopCrazyMode(message: string): void {
-  if (crazyModeIntervalId !== null) window.clearInterval(crazyModeIntervalId)
   if (crazyModeTimeoutId !== null) window.clearTimeout(crazyModeTimeoutId)
-  crazyModeIntervalId = null
   crazyModeTimeoutId = null
-
-  crazyModeTargets.forEach((el) => {
-    el.style.backgroundColor = crazyModeOriginalBg.get(el) ?? ''
-    el.style.transition = crazyModeOriginalTransition.get(el) ?? ''
-  })
-  crazyModeTargets = []
-  crazyModeOriginalBg = new Map()
-  crazyModeOriginalTransition = new Map()
-  crazyModeActive = false
-
+  document.getElementById(CRAZY_OVERLAY_ID)?.remove()
   toast(message)
 }
 
 export function triggerCrazyMode(): void {
-  if (crazyModeActive) {
+  if (crazyModeTimeoutId !== null) {
     stopCrazyMode('Crazy mode wore off. Back to business. 🥲')
     return
   }
-  crazyModeActive = true
 
   toast.success('🌈 CRAZY MODE ENGAGED', {
     description: 'Somebody call an interior decorator.',
     duration: 3000,
   })
 
-  crazyModeTargets = Array.from(document.querySelectorAll<HTMLElement>('[class]'))
-  crazyModeOriginalBg = new Map()
-  crazyModeOriginalTransition = new Map()
-
-  crazyModeTargets.forEach((el) => {
-    crazyModeOriginalBg.set(el, el.style.backgroundColor)
-    crazyModeOriginalTransition.set(el, el.style.transition)
-    el.style.transition = 'background-color 150ms ease'
-  })
-
-  let tick = 0
-  crazyModeIntervalId = window.setInterval(() => {
-    tick++
-    crazyModeTargets.forEach((el, i) => {
-      const hue = (tick * 27 + i * 11) % 360
-      el.style.backgroundColor = `hsla(${hue}, 95%, 60%, 0.35)`
-    })
-  }, 150)
+  ensureFunModeStylesheet()
+  const overlay = document.createElement('div')
+  overlay.id = CRAZY_OVERLAY_ID
+  overlay.setAttribute('aria-hidden', 'true')
+  document.body.appendChild(overlay)
 
   crazyModeTimeoutId = window.setTimeout(() => {
     stopCrazyMode('Crazy mode wore off. Back to business. 🥲')

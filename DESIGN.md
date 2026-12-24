@@ -185,7 +185,7 @@ The constant visuals are unticked in Tune it until the user ticks them: typing, 
 - **Reduced motion** stops every visual: particles, class animations, screen shake, impact frame, chromatic split, title cards and freeze frames.
 - **Flashes (WCAG 2.3.1):** at most **3 flash events in any rolling 1000 ms**, counted across all effects. A flash event is a flash over 25 % of the window, an impact frame, a chromatic split or a title card. One over budget is skipped and the rest of the effect plays. The impact frame is one 80 ms white flash, at most once per 1200 ms; a full-window flash is translucent and lasts at most 150 ms; the chromatic split offsets stay within 6 px.
 - **Protected areas:** over an open dialog or the response body (`data-sakuga-protected`), particles draw at half strength at most. A title card never opens while a dialog is open, sits in a band near the top of the window, does not dim the page, and comes at most once per 1.5 s. The freeze frame's letterbox bars cover only the top and bottom 10 %.
-- **Never in the way:** callers never await an effect, so none delays a state change. The canvas is `pointer-events-none` and `aria-hidden`; no effect moves focus or blocks input. Motion on real elements is a Tailwind animation class with keyframes in `index.css`, never an inline style.
+- **Never in the way:** callers never await an effect, so none delays a state change. The canvas is `pointer-events-none` and `aria-hidden`; no effect moves focus or blocks input. Motion on real elements is a Tailwind animation class with keyframes in `index.css`, never an inline style; the two exceptions are Web Animations whose values are only known at run time, the screen shake (`shakeScreen`) and the sign-in theme circle (`lib/themeCircle.ts`), which also restyle nothing else on the page.
 - **No reward for volume:** the only counters are the step combo (inside one Workflow run) and the green streak (fully passing runs, kept in memory). Neither appears on Send or counts Sends, and breaking one never shakes the screen.
 
 #### Motion budget (the do-not-animate list)
@@ -198,7 +198,7 @@ Every animation in the app, the Sakuga effects, the sign-in stage and the RGB ga
 - **No `shadowBlur` on a canvas.** A glow is the same path stroked once wide and faint (`glowStroke` in `lib/sakuga/engine.ts`).
 - **Loops inside an SVG step** (`steps(n)`) because the browser redraws them instead of compositing them. The same keyframes may stay smooth on a plain element.
 - **Full-stage canvases are cheap on purpose:** one `requestAnimationFrame` loop per scene (`lib/sceneLoop.ts`), paused while the tab is hidden, drawn at 1x or less and not on every frame. Resize a canvas only when its size changed.
-- **Few things animate forever.** Each animated element is a layer composited every frame, so a field of stars twinkles one star in eight, and the RGB theme moves one rainbow strip while its rings and glows hold still.
+- **Few things animate forever.** Each animated element is a layer composited every frame, so nothing is drawn under an opaque canvas (the Duelist star field is only there for the reduced-motion still), and the RGB theme moves one rainbow strip while its rings and glows hold still.
 
 ## Shapes
 

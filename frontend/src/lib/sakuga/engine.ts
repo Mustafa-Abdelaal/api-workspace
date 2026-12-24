@@ -72,6 +72,7 @@ function ensureCanvas(): HTMLCanvasElement {
 }
 
 function requestFrame(): void {
+  canvas?.classList.remove('hidden')
   if (frameId === undefined) frameId = requestAnimationFrame(tick)
 }
 
@@ -83,10 +84,18 @@ function tick(now: number): void {
   for (const particle of particles) {
     particle.age += particle.shape === 'title' || particle.shape === 'letterbox' ? dt : dt * timeScale
   }
-  particles = particles.filter((particle) => particle.age < particle.life)
+  // Compacted in place: a new array every frame is garbage the collector pauses for.
+  let live = 0
+  for (const particle of particles) if (particle.age < particle.life) particles[live++] = particle
+  particles.length = live
   draw()
   if (particles.length > 0) requestFrame()
-  else lastFrame = undefined
+  else {
+    lastFrame = undefined
+    guardsAt = -Infinity
+    // An empty window-sized canvas is still a layer to composite.
+    canvas?.classList.add('hidden')
+  }
 }
 
 /** Analytic position: a held (on-twos) particle steps instead of sliding. */
@@ -392,11 +401,24 @@ const PROTECTED_SELECTOR = '[role="dialog"], [data-sakuga-protected]'
 /** Inside a protected area a particle draws at this alpha at most: it never hides it (the dust rule, for every shape). */
 const PROTECTED_ALPHA = 0.5
 const NEVER_THINNED = new Set(['flash', 'title', 'letterbox'])
+/** How long the protected rectangles are reused: measuring them every frame forces layout. */
+const GUARDS_TTL_MS = 250
+let guards: DOMRect[] = []
+let guardsAt = -Infinity
+
+function protectedRects(): DOMRect[] {
+  const now = performance.now()
+  if (now - guardsAt >= GUARDS_TTL_MS) {
+    guardsAt = now
+    guards = Array.from(document.querySelectorAll(PROTECTED_SELECTOR), (el) => el.getBoundingClientRect())
+  }
+  return guards
+}
 
 function draw(): void {
   if (!context) return
   const ctx = context
-  const guards = Array.from(document.querySelectorAll(PROTECTED_SELECTOR), (el) => el.getBoundingClientRect())
+  const rects = protectedRects()
   ctx.save()
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
   for (const particle of particles) {
@@ -410,7 +432,7 @@ function draw(): void {
     let alpha = alphaOf(particle, t)
     if (
       !NEVER_THINNED.has(shape) &&
-      guards.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
     ) {
       alpha = Math.min(alpha, PROTECTED_ALPHA)
     }
@@ -611,6 +633,8 @@ export function start(kind: EffectKind, x: number, y: number, params: StartParam
  */
 export function emit(list: Particle[]): void {
   ensureCanvas()
+  // A new effect re-measures: a dialog or response body may have appeared since the last one.
+  guardsAt = -Infinity
   const dialogOpen = document.querySelector('[role="dialog"]') !== null
   for (const particle of list) {
     if (particles.length >= MAX_PARTICLES) break
@@ -656,17 +680,10 @@ export function shake(el: Element): void {
 }
 
 /**
- * Whole-window and element animations are Tailwind classes whose keyframes live in index.css
- * (beside `card-shake`): the class is added, and removed when its time is up. Never `el.style`,
- * never `el.animate()` with inline styles. The amplitude classes are written out in full so
- * Tailwind finds them.
+ * Element animations are Tailwind classes whose keyframes live in index.css (beside
+ * `card-shake`): the class is added, and removed when its time is up. The screen shake is the
+ * exception (see `shakeScreen`).
  */
-const SCREEN_SHAKES: Record<number, string> = {
-  4: '[--shake-amp:4px] animate-[screen-shake_0.4s_linear_both]',
-  6: '[--shake-amp:6px] animate-[screen-shake_0.4s_linear_both]',
-  12: '[--shake-amp:12px] animate-[screen-shake_0.4s_linear_both]',
-  16: '[--shake-amp:16px] animate-[screen-shake_0.4s_linear_both]',
-}
 // Both are fixed overlays drawn by index.css on the app root: no filter over the whole app.
 const IMPACT_FLASH = 'sakuga-impact'
 const CHROMA_SPLIT = 'sakuga-chroma'
@@ -711,14 +728,35 @@ function appRoot(): Element | null {
   return document.querySelector('#root > div')
 }
 
-/** Shakes the app shell; `amp` (px) snaps to the nearest level amplitude (4, 6, 12 or 16). */
+const SCREEN_SHAKE_AMPS = [4, 6, 12, 16]
+const SCREEN_SHAKE_ID = 'sakuga-screen-shake'
+/** Offset in percent of the run, then x and y as a share of the amplitude. */
+const SCREEN_SHAKE_STEPS = [
+  [0, 0, 0],
+  [12, -1, 0.4],
+  [30, 1, -0.4],
+  [48, -0.7, 0.3],
+  [66, 0.5, -0.2],
+  [84, -0.25, 0],
+  [100, 0, 0],
+]
+
+/**
+ * Shakes the app shell; `amp` (px) snaps to the nearest level amplitude (4, 6, 12 or 16). One Web
+ * Animation with plain lengths: toggling classes on the app root restyled every element in the app
+ * and forced a reflow to restart. Without the API (old browsers, jsdom) nothing shakes.
+ */
 export function shakeScreen(amp: number): void {
   const root = appRoot()
-  if (!root) return
-  const nearest = Object.keys(SCREEN_SHAKES)
-    .map(Number)
-    .reduce((best, candidate) => (Math.abs(candidate - amp) < Math.abs(best - amp) ? candidate : best))
-  pulse(root, SCREEN_SHAKES[nearest], 420)
+  if (!root || typeof root.animate !== 'function') return
+  const nearest = SCREEN_SHAKE_AMPS.reduce((best, candidate) =>
+    Math.abs(candidate - amp) < Math.abs(best - amp) ? candidate : best,
+  )
+  for (const running of root.getAnimations()) if (running.id === SCREEN_SHAKE_ID) running.cancel()
+  root.animate(
+    SCREEN_SHAKE_STEPS.map(([at, x, y]) => ({ offset: at / 100, transform: `translate(${nearest * x}px, ${nearest * y}px)` })),
+    { duration: SHAKE_MS, easing: 'linear', id: SCREEN_SHAKE_ID },
+  )
 }
 
 /** One white flash held 80 ms, at most once per 1200 ms and inside the flash budget. */
@@ -752,6 +790,7 @@ export function teardown(): void {
   timeScale = 1
   flashTimes = []
   lastImpact = -Infinity
+  guardsAt = -Infinity
   freezing = false
   resetBoost()
   lastFrame = undefined

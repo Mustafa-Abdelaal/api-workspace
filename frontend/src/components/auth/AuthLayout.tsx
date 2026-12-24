@@ -4,8 +4,9 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useWandererHour } from '@/hooks/useWandererHour'
-import { formatHourStamp } from '@/lib/wandererClock'
-import { coverWithLoginLight, fadeLoginLight, farthestCorner } from '@/lib/loginLight'
+import { formatHourStamp, skyColorsAtHour } from '@/lib/wandererClock'
+import { coverWithLoginLight, fadeLoginLight } from '@/lib/loginLight'
+import { playThemeCircle } from '@/lib/themeCircle'
 import { setEyeStage, toggleEye } from '@/lib/sharingan'
 import { useSharingan } from '@/hooks/useSharingan'
 import { useTypedWord } from '@/hooks/useTypedWord'
@@ -33,8 +34,6 @@ interface AuthLayoutProps {
   failedAttempts?: number
 }
 
-const THEME_CIRCLE_MS = 700
-const THEME_CIRCLE_CLASS = 'login-theme-circle'
 /** The eye's one pulse when Sign in is pressed; the dive waits for it to finish (`eye-pulse`, 0.9s). */
 const EYE_PULSE_MS = 900
 
@@ -47,9 +46,9 @@ const EYE_PULSE_MS = 900
  * artifact's actual CSS (`.brand-mark` z-index:8 vs `.form-card` z-index:6), which the ADR
  * guardrails name as canonical over the doc's prose when the two ever disagree.
  *
- * Only one backdrop is mounted at a time. The theme click grows the new scene as a circle out
- * of the disc with the browser's View Transitions (the old frame is a still image meanwhile),
- * and swaps instantly where View Transitions or motion aren't available (ADR-023 §3.2).
+ * Only one backdrop is mounted at a time. The theme click grows a circle of the new world's sky
+ * out of the disc, swaps the theme under it and fades it away (`lib/themeCircle.ts`), and swaps
+ * instantly with reduced motion (ADR-023 §3.2).
  *
  * The stage reacts to signing in (ADR-023 §3.7): the card rises once on load, shakes on a
  * failed attempt, and `enter()` plays the success light that opens onto the workspace.
@@ -132,25 +131,16 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
 
   function switchTheme() {
     const disc = discRef.current
-    if (prefersReducedMotion || !disc || typeof document.startViewTransition !== 'function') {
+    if (prefersReducedMotion || !disc) {
       toggleTheme()
       return
     }
-    const box = disc.getBoundingClientRect()
-    const x = box.left + box.width / 2
-    const y = box.top + box.height / 2
-    const root = document.documentElement
-    root.classList.add(THEME_CIRCLE_CLASS)
-    const transition = document.startViewTransition(() => flushSync(toggleTheme))
-    transition.ready
-      .then(() =>
-        root.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${farthestCorner(x, y)}px at ${x}px ${y}px)`] },
-          { duration: THEME_CIRCLE_MS, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' },
-        ),
-      )
-      .catch(() => undefined) // skipped transition: the theme has already switched
-    void transition.finished.finally(() => root.classList.remove(THEME_CIRCLE_CLASS))
+    playThemeCircle({
+      disc: disc.getBoundingClientRect(),
+      to: isDuelist ? 'light' : 'dark',
+      sky: skyColorsAtHour(hour),
+      swap: () => flushSync(toggleTheme),
+    })
   }
 
   function handleCardAnimationEnd(e: AnimationEvent<HTMLDivElement>) {

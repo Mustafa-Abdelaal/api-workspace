@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
+import { ROW_TRAY_CLASS } from '@/lib/rowTray'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
@@ -510,7 +511,8 @@ export function EndpointRow({
           report); the compact `MoreHorizontal` trigger below takes over at that width. */}
       <span
         className={cn(
-          'hidden @min-[290px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
+          ROW_TRAY_CLASS,
+          'hidden @min-[290px]:flex rounded-sm bg-accent',
           canEdit
             ? managed ? 'group-hover:w-[106px] group-focus-within:w-[106px]' : 'group-hover:w-[132px] group-focus-within:w-[132px]'
             : 'group-hover:w-7 group-focus-within:w-7',

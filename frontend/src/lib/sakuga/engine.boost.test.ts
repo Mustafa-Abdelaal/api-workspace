@@ -45,6 +45,42 @@ describe('engine.start with a level', () => {
     expect(activeParticleCount()).toBe(plain)
   })
 
+  it('hides the canvas once nothing is left to draw, and shows it for the next effect', () => {
+    start('send-ok', 100, 100, { level: 'subtle' })
+    const canvas = document.querySelector('canvas')!
+    let at = 0
+    for (let i = 0; i < 200 && frames.length > 0; i++) {
+      at += 100
+      frames.splice(0).forEach((frame) => frame(at))
+    }
+    expect(activeParticleCount()).toBe(0)
+    expect(canvas).toHaveClass('hidden')
+
+    start('send-ok', 100, 100, { level: 'subtle' })
+    expect(canvas).not.toHaveClass('hidden')
+  })
+
+  it('thins particles over an element that appeared mid-effect, from the next effect on', () => {
+    const alphas: number[] = []
+    const ctx = makeContext() as Record<string, unknown>
+    Object.defineProperty(ctx, 'globalAlpha', { get: () => 1, set: (value: number) => alphas.push(value) })
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const puff = () => particle('stroke', 100, 100, '#fff', 0, { life: 1000, size: 4 })
+    emit([puff()])
+    frames.splice(0).forEach((frame) => frame(16))
+
+    const guard = document.createElement('div')
+    guard.setAttribute('data-sakuga-protected', '')
+    guard.getBoundingClientRect = () => ({ left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 }) as DOMRect
+    document.body.appendChild(guard)
+    emit([puff()])
+    alphas.length = 0
+    frames.splice(0).forEach((frame) => frame(32))
+
+    expect(alphas.length).toBeGreaterThan(0)
+    expect(Math.max(...alphas)).toBeLessThanOrEqual(0.5)
+  })
+
   it('adds more at Bold than at Subtle: the ring and frame come on top of the burst', () => {
     start('send-ok', 100, 100, { level: 'subtle' })
     const subtle = activeParticleCount()
@@ -55,9 +91,12 @@ describe('engine.start with a level', () => {
   })
 
   it('shakes the shell on a failure at Bold and draws a frame without throwing', () => {
+    const animate = vi.fn()
+    Object.assign(document.getElementById('shell')!, { animate, getAnimations: () => [] })
+
     start('send-fail', 100, 100, { level: 'bold', size: { w: 80, h: 30 } })
 
-    expect(document.getElementById('shell')?.className).toContain('screen-shake')
+    expect(animate).toHaveBeenCalledTimes(1)
     expect(() => frames.forEach((frame) => frame(16))).not.toThrow()
   })
 

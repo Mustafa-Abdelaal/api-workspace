@@ -118,7 +118,7 @@ A single circular element, ~118px, fixed top-center. It is simultaneously:
 - **The app's icon/brand mark**, and
 - **The dark/light theme toggle** — clicking it fires the *existing* `useUIStore` theme-toggle action (the same one `TopBar.tsx`'s Sun/Moon button already calls). Do not add new state for this.
 
-**The theme switch is a circle out of the disc** (LOGIN-STAGE-MOTION slice c, 2026-11-15; the owner *"really LOVE[s] the circle from disk"*). The click runs the same store action inside the browser's View Transitions (`document.startViewTransition`): the new scene grows as a circle from the disc's centre to the farthest corner of the screen in 0.7s (`cubic-bezier(.65,0,.35,1)`), animated on `::view-transition-new(root)` with the default cross-fade switched off by a class (`login-theme-circle`) that sits on `<html>` only for that one transition. The card, the wordmark and the scene move together; the old frame is a still image meanwhile, and only one backdrop is ever mounted. Without View Transitions, or with reduced motion, the theme swaps instantly. This replaces the earlier plan to mount both scenes and cross-fade them.
+**The theme switch is a circle out of the disc** (LOGIN-STAGE-MOTION slice c, 2026-11-15; the owner *"really LOVE[s] the circle from disk"*). Changed 2026-12-24 (UX-animation-freeze-theme; the View Transitions version froze the page): a solid circle in the new world's sky colour grows by `transform: scale` from the disc's centre to the farthest corner in 0.5s (`cubic-bezier(.65,0,.35,1)`), the theme is swapped under it, and it fades out in 0.2s (`lib/themeCircle.ts`). Only one backdrop is ever mounted. With reduced motion, or without the Web Animations API, the theme swaps instantly. This replaces the earlier plan to mount both scenes and cross-fade them.
 
 **Duelist (dark) state — fixed, never moves:**
 ```css
@@ -197,6 +197,8 @@ Appears above the card, Duelist state only:
 Wanderer shows the same wordmark, same copy — **no shine sweep, no slash.** The drama is Duelist's personality, not the wordmark's.
 
 ### 3.5 Background motion — Duelist ("space")
+
+*Changed 2026-12-24 (UX-animation-freeze-idle): the deepest layers below (hex grid, nebulae, summoning rings, starfield) are now drawn only for the reduced-motion still, without drift, spin or twinkle. The running warp canvas painted over them within a second while they cost about 40% of the stage's CPU.*
 
 Layered back-to-front (order was tuned, keep it):
 

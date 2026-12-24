@@ -6,6 +6,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
+import { ROW_TRAY_CLASS } from '@/lib/rowTray'
 import { useUIStore } from '@/lib/store'
 import { endpointsInSidebarOrder, folderCheckTabId } from '@/lib/folderCheck'
 import { useFolderCheckStore } from '@/stores/folderCheckStore'
@@ -408,15 +409,15 @@ export function FolderRow({
                 right-click, with zero on-row cue that a context menu exists — a
                 discoverability inconsistency with EndpointRow's identical hover-reveal
                 cluster just below it in the same tree (2026-08-24 launch-readiness
-                audit). A real flex sibling with an animated width, not an absolute
-                overlay — matches EndpointRow's own fix for the same click-stealing bug.
+                audit). A real flex sibling that takes its width on hover, not an
+                absolute overlay — matches EndpointRow's own fix for the same click-stealing bug.
                 Hidden below a 257px container width (EndpointRow's wider cluster switches
                 at 290px) — a narrow row can't fit this cluster's 106px without squeezing
                 the name past legibility (2026-08-31 UX report); the compact
                 `MoreHorizontal` trigger below takes over at that width. */}
             {canEdit && (
               <span
-                className="hidden @min-[257px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150 group-hover:w-[106px] group-focus-within:w-[106px]"
+                className={cn(ROW_TRAY_CLASS, 'hidden @min-[257px]:flex rounded-sm bg-accent group-hover:w-[106px] group-focus-within:w-[106px]')}
               >
                 <button
                   className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"

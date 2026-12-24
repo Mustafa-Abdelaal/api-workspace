@@ -6,12 +6,11 @@ import { createParallax, resetParallax, startSceneLoop } from '@/lib/sceneLoop'
 import { DuelistRequestLog, DuelistScenery } from '@/components/auth/DuelistScenery'
 
 const STAR_COUNT = 190
-/** One star in this many twinkles; each animated star is a layer the browser composites every frame. */
-const TWINKLE_EVERY = 8
+/** The tunnel's stars are stroked in this many distance bands, one path each, not one at a time. */
+const TUNNEL_BANDS = 8
 const TUNNEL_STAR_COUNT = 260
 const CORNERS = ['tl', 'tr', 'bl', 'br'] as const
-// How far the scenery travels across the screen width (px). Only the scenery moves: the field
-// (grid, rings, stars) sits under the warp canvas, whose trail fill hides it after a few frames.
+// How far the scenery travels across the screen width (px). Only the scenery moves.
 const SCENERY_DEPTH = 16
 
 interface TunnelStar {
@@ -26,8 +25,6 @@ const STARS = Array.from({ length: STAR_COUNT }, () => ({
   size: 1 + Math.random() * 1.8,
   left: Math.random() * 100,
   top: Math.random() * 100,
-  duration: 0.9 + Math.random() * 1.6,
-  delay: Math.random() * 3,
 }))
 
 interface Comet {
@@ -54,9 +51,9 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
 }
 
 /**
- * Duelist (dark theme) login backdrop — "space" (ADR-023 §3.5). Hex-grid + nebula + summoning
- * rings + starfield are CSS/SVG; the warp tunnel and comets are a canvas + rAF loop, cleaned
- * up on unmount so nothing leaks across route changes. Constellation-line overlays and
+ * Duelist (dark theme) login backdrop — "space" (ADR-023 §3.5). The warp tunnel and comets are a
+ * canvas + rAF loop (hex grid, nebulae, summoning rings and starfield are drawn only for the
+ * reduced-motion still frame), cleaned up on unmount so nothing leaks across route changes. Constellation-line overlays and
  * ripple/shockwave pulses were explicitly tried and rejected (ADR-023 §5) — do not re-add them.
  * `warp` races the tunnel while the sign-in light swells over the screen (ADR-023 §3.7).
  *
@@ -138,6 +135,7 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
 
       // Eases toward 9× while the sign-in light swells, back to 1× otherwise.
       speedFactor += ((warpRef.current ? 9 : 1) - speedFactor) * (1 - 0.92 ** steps)
+      const bands = Array.from({ length: TUNNEL_BANDS }, () => new Path2D())
       for (const star of tunnelStars) {
         let prevDist = star.dist
         star.dist += star.speed * speedFactor * steps
@@ -151,14 +149,16 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
         const y1 = centerY + Math.sin(star.angle) * prevDist
         const x2 = centerX + Math.cos(star.angle) * star.dist
         const y2 = centerY + Math.sin(star.angle) * star.dist
-        const t = star.dist / maxDist
+        const band = bands[Math.min(TUNNEL_BANDS - 1, Math.floor((star.dist / maxDist) * TUNNEL_BANDS))]
+        band.moveTo(x1, y1)
+        band.lineTo(x2, y2)
+      }
+      bands.forEach((path, i) => {
+        const t = (i + 0.5) / TUNNEL_BANDS
         ctx.strokeStyle = `rgba(140,225,255,${0.15 + t * 0.75})`
         ctx.lineWidth = 0.5 + t * 2.4
-        ctx.beginPath()
-        ctx.moveTo(x1, y1)
-        ctx.lineTo(x2, y2)
-        ctx.stroke()
-      }
+        ctx.stroke(path)
+      })
 
       for (let i = comets.length - 1; i >= 0; i--) {
         const comet = comets[i]
@@ -210,79 +210,60 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       data-testid="duelist-backdrop"
       className="absolute inset-0 z-[1] [background:radial-gradient(circle_at_50%_34%,var(--d-bg1)_0%,var(--d-bg0)_70%)]"
     >
-      {/* Deepest layer: hex-grid texture — "field" texture instead of an empty gradient
-          (ADR-023 §3.5, fixed the explicit "it's really bare!!" complaint). */}
-      <div
-        className="absolute inset-0 z-0 opacity-[0.14] [background-image:repeating-linear-gradient(60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(-60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(0deg,rgba(99,230,255,.35)_0_1px,transparent_1px_46px)]"
-      />
-
-      {/* Nebula blobs — slow independent drift per blob. The gradient alone makes them soft: no
-          blur or blend mode on a layer that moves (DESIGN.md "Motion budget"). */}
-      <div
-        className={cn(
-          'absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.24),transparent_70%)]',
-          !prefersReducedMotion && 'animate-[nebula-drift-a_70s_ease-in-out_infinite_alternate]',
-        )}
-      />
-      <div
-        className={cn(
-          'absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full [background:radial-gradient(circle,rgba(150,110,255,.2),transparent_70%)]',
-          !prefersReducedMotion && 'animate-[nebula-drift-b_85s_ease-in-out_infinite_alternate]',
-        )}
-      />
-      <div
-        className={cn(
-          'absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.14),transparent_70%)]',
-          !prefersReducedMotion && 'animate-[nebula-drift-a_95s_ease-in-out_infinite_alternate-reverse]',
-        )}
-      />
-
-      {/* Summoning rings — Master Duel HUD dressing. */}
-      <svg
-        viewBox="0 0 200 200"
-        aria-hidden
-        className={cn(
-          'absolute -bottom-[70px] -right-[70px] z-[1] h-[400px] w-[400px] opacity-[0.24]',
-          !prefersReducedMotion && 'animate-[spin-slow_100s_linear_infinite]',
-        )}
-      >
-        <circle cx="100" cy="100" r="90" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="2 10" />
-        <circle cx="100" cy="100" r="70" fill="none" stroke="#63E6FF" strokeWidth="1" />
-        <polygon points="100,20 165,60 165,140 100,180 35,140 35,60" fill="none" stroke="#63E6FF" strokeWidth="1" />
-      </svg>
-      <svg
-        viewBox="0 0 200 200"
-        aria-hidden
-        className={cn(
-          'absolute -left-[80px] -top-[60px] z-[1] h-[260px] w-[260px] opacity-[0.16]',
-          !prefersReducedMotion && 'animate-[spin-slow_140s_linear_infinite_reverse]',
-        )}
-      >
-        <circle cx="100" cy="100" r="85" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="3 8" />
-        <circle cx="100" cy="100" r="55" fill="none" stroke="#63E6FF" strokeWidth="1" />
-      </svg>
-
-      {/* Deep starfield — deliberately dense/fast twinkle per explicit request (ADR-023 §3.5). */}
-      <div aria-hidden data-testid="duelist-starfield" className="absolute inset-0 z-[1]">
-        {STARS.map((star, i) => (
+      {/* The deep field (hex grid, nebulae, summoning rings, starfield) shows only around the
+          reduced-motion still frame. The running warp canvas paints over all of it within a
+          second, and drawing it underneath was about 40% of the stage's CPU. */}
+      {prefersReducedMotion && (
+        <>
+          {/* Deepest layer: hex-grid texture — "field" texture instead of an empty gradient
+              (ADR-023 §3.5, fixed the explicit "it's really bare!!" complaint). */}
           <div
-            key={i}
-            className="absolute rounded-full bg-[#63E6FF]"
-            style={{
-              width: star.size,
-              height: star.size,
-              left: `${star.left}%`,
-              top: `${star.top}%`,
-              opacity: prefersReducedMotion || i % TWINKLE_EVERY ? 0.6 : undefined,
-              animation:
-                prefersReducedMotion || i % TWINKLE_EVERY
-                  ? undefined
-                  : `bolt-twinkle ${star.duration}s steps(5) infinite`,
-              animationDelay: prefersReducedMotion || i % TWINKLE_EVERY ? undefined : `${star.delay}s`,
-            }}
+            className="absolute inset-0 z-0 opacity-[0.14] [background-image:repeating-linear-gradient(60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(-60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(0deg,rgba(99,230,255,.35)_0_1px,transparent_1px_46px)]"
           />
-        ))}
-      </div>
+
+          {/* Nebula blobs — slow independent drift per blob. The gradient alone makes them soft: no
+              blur or blend mode on a layer that moves (DESIGN.md "Motion budget"). */}
+          <div
+            className="absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.24),transparent_70%)]"
+          />
+          <div
+            className="absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full [background:radial-gradient(circle,rgba(150,110,255,.2),transparent_70%)]"
+          />
+          <div
+            className="absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full [background:radial-gradient(circle,rgba(99,230,255,.14),transparent_70%)]"
+          />
+
+          {/* Summoning rings — Master Duel HUD dressing. */}
+          <svg
+            viewBox="0 0 200 200"
+            aria-hidden
+            className="absolute -bottom-[70px] -right-[70px] z-[1] h-[400px] w-[400px] opacity-[0.24]"
+          >
+            <circle cx="100" cy="100" r="90" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="2 10" />
+            <circle cx="100" cy="100" r="70" fill="none" stroke="#63E6FF" strokeWidth="1" />
+            <polygon points="100,20 165,60 165,140 100,180 35,140 35,60" fill="none" stroke="#63E6FF" strokeWidth="1" />
+          </svg>
+          <svg
+            viewBox="0 0 200 200"
+            aria-hidden
+            className="absolute -left-[80px] -top-[60px] z-[1] h-[260px] w-[260px] opacity-[0.16]"
+          >
+            <circle cx="100" cy="100" r="85" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="3 8" />
+            <circle cx="100" cy="100" r="55" fill="none" stroke="#63E6FF" strokeWidth="1" />
+          </svg>
+
+          {/* Deep starfield — deliberately dense (ADR-023 §3.5). */}
+          <div aria-hidden data-testid="duelist-starfield" className="absolute inset-0 z-[1]">
+            {STARS.map((star, i) => (
+              <div
+                key={i}
+                className="absolute rounded-full bg-[#63E6FF] opacity-60"
+                style={{ width: star.size, height: star.size, left: `${star.left}%`, top: `${star.top}%` }}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Warp tunnel + comets — canvas, own rAF loop. */}
       <canvas ref={canvasRef} className="absolute inset-0 z-[2] h-full w-full" />
