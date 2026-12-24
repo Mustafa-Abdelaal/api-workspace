@@ -34,6 +34,19 @@ function makeEndpoint(overrides: Partial<Endpoint> = {}): Endpoint {
 }
 
 describe('endpointDraftDiff', () => {
+  it('reports a changed or cleared wait, and nothing while the tab has not set one', () => {
+    const endpoint = makeEndpoint({ wait_seconds: 60 })
+    const draft = { method: endpoint.method, url: endpoint.path, headers: [], body: '' }
+    const changed = (waitSeconds?: number | null) =>
+      diffEndpointFormState(buildCurrentFormState(endpoint, { draft: { ...draft, waitSeconds } }), savedFormStateFromEndpoint(endpoint))
+        .filter((c) => c.field === 'waitSeconds')
+
+    expect(changed()).toEqual([])
+    expect(changed(60)).toEqual([])
+    expect(changed(90)).toEqual([{ field: 'waitSeconds', label: 'Wait up to', before: '60 seconds', after: '90 seconds' }])
+    expect(changed(null)).toEqual([{ field: 'waitSeconds', label: 'Wait up to', before: '60 seconds', after: '(default)' }])
+  })
+
   // The exact false-positive this module was built to fix: a tab that has just been
   // opened (draft freshly seeded, nothing edited) must never show as dirty, even when
   // the endpoint's auth_config is `null` and the draft's own auth config has already

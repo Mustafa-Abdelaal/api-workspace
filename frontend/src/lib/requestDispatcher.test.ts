@@ -883,6 +883,43 @@ describe('dispatch — stop and timeout', () => {
     vi.restoreAllMocks()
   })
 
+  it('gives up a direct send after the request’s own wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+    )
+
+    const pending = dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { waitSeconds: 5 })
+    await vi.advanceTimersByTimeAsync(5000)
+    const result = await pending
+
+    expect(result.response.statusText).toBe('Timed out after 5s — the server did not answer')
+    vi.restoreAllMocks()
+  })
+
+  it('tells the proxy how long to wait, only when the request sets it', async () => {
+    const stub = window.electronAPI
+    delete window.electronAPI
+    const sent: Array<Record<string, unknown>> = []
+    server.use(
+      http.post('*/proxy/dispatch', async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    const publicGet = { method: 'GET' as const, url: 'https://api.example.com/report', headers: {}, body: null }
+
+    await dispatch(publicGet, { waitSeconds: 200 })
+    await dispatch(publicGet, { waitSeconds: null })
+
+    expect(sent[0].timeout_seconds).toBe(200)
+    expect(sent[1]).not.toHaveProperty('timeout_seconds')
+    window.electronAPI = stub
+  })
+
   it('a normal response is untouched by the guard', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
     const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { signal: new AbortController().signal })

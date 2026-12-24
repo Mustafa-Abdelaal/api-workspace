@@ -5,6 +5,7 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/api'
 import { fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { listEndpoints } from '@/features/endpoints/api'
+import { savedWaitSeconds } from '@/lib/waitTime'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { buildEnvironmentScope, buildOverrideMap, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
 import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
@@ -477,6 +478,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       // Kept on the run so the Run view and History mask what comes back the same way.
       recordSentCredentials(suite.id, sentCredentialValues(request, credentialKeys))
 
+      // Read before the threads fire, so they still start in one tick.
+      const waitSeconds = await savedWaitSeconds(queryClient, suite.project_id, step.endpoint_id)
+
       threadIndexes.forEach((threadIndex) => setThreadStatus(suite.id, step.id, threadIndex, 'running'))
 
       const threadResponses: Array<{ status: number; body: string } | undefined> = []
@@ -487,7 +491,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
           const firedAtMs = performance.now()
           const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
           recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)
-          const result = await dispatch(request, { signal, credentialHeaders: credentialKeys.headers })
+          const result = await dispatch(request, { signal, waitSeconds, credentialHeaders: credentialKeys.headers })
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
             suite.id,
@@ -565,6 +569,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       upsertEnvVariable,
       upsertProjectVariable,
       loadSchemaContracts,
+      queryClient,
+      suite.project_id,
     ],
   )
 

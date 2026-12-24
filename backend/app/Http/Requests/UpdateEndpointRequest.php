@@ -63,6 +63,8 @@ class UpdateEndpointRequest extends FormRequest
             'chain_rules.*.json_path' => ['required', 'string', 'max:1024'],
             'chain_rules.*.variable_key' => ['required', 'string', 'max:255'],
             'chain_rules.*.scope' => ['required', 'string', Rule::in(['env', 'project', 'global'])],
+            /** @example 60 */
+            'wait_seconds' => EndpointDTO::waitSecondsRules(),
             /** @example 01JDWQYQ0NTQ8QCFJZPKJQ016H */
             'resource_id' => ['sometimes', 'nullable', 'string'],
             /** @example single */

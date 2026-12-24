@@ -8,7 +8,7 @@ import { useUIStore, resetUIStore, clearSessionOnLogout } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
@@ -186,6 +186,31 @@ describe('useRunScenarioSuite', () => {
     })
 
     expect(sent).toEqual([['X-Access-Code']])
+  })
+
+  it("tells the proxy to wait as long as the step's endpoint says, and a custom step keeps the default", async () => {
+    delete (window as { electronAPI?: unknown }).electronAPI
+    const waits: Record<string, unknown> = {}
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [{ ...mockEndpoints[0], wait_seconds: 90 }] })),
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        const body = (await request.json()) as { url: string; timeout_seconds?: number }
+        waits[body.url] = body.timeout_seconds
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    const waitSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], endpoint_id: mockEndpoints[0].id }, suite.steps[1]],
+    }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(waitSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(waits).toEqual({ [STEP_ONE_URL]: 90, [STEP_TWO_URL]: undefined })
   })
 
   it("fails a path-only step with the missing-host message, and sends nothing, when the project has no base URL", async () => {

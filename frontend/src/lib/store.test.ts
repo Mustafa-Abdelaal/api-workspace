@@ -470,6 +470,17 @@ describe('useUIStore.replaceDraft', () => {
     expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
     expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
+
+  it('keeps the wait set on the Settings tab, for a plain and a Form-data body', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setDraftWaitSeconds('tab-1', 90)
+
+    useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/new', headers: [], body: '{}' })
+    expect(useUIStore.getState().requestDrafts['tab-1']).toMatchObject({ url: '/new', waitSeconds: 90 })
+
+    useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/form', headers: [], body: '[]', multipart: [] })
+    expect(useUIStore.getState().requestDrafts['tab-1']).toMatchObject({ url: '/form', waitSeconds: 90 })
+  })
 })
 
 describe('useUIStore.syncDraftFromServer', () => {

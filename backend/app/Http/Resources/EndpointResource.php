@@ -78,6 +78,9 @@ class EndpointResource extends JsonResource
             'body' => $this->body,
             /** @example form */
             'body_mode' => $this->body_mode,
+            // Seconds Send waits for the reply; null keeps the default.
+            /** @example 60 */
+            'wait_seconds' => $endpoint->getAttribute('wait_seconds'),
             // ADR 034: saved post-request extraction rules, null when none were ever saved.
             // MySQL's JSON type re-sorts object keys, so each rule is rebuilt in contract order.
             /** @example [] */

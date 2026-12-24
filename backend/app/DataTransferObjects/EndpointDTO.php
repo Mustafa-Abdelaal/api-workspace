@@ -9,6 +9,9 @@ use Illuminate\Validation\Rule;
 
 final class EndpointDTO extends BaseDTO
 {
+    /** The longest an endpoint, or one proxied send, may wait for its reply. */
+    public const MAX_WAIT_SECONDS = 300;
+
     public function __construct(
         public readonly ?string $method = null,
         public readonly ?string $path = null,
@@ -31,6 +34,7 @@ final class EndpointDTO extends BaseDTO
         public readonly ?string $body = null,
         public readonly ?string $bodyMode = null,
         public readonly ?array $chainRules = null,
+        public readonly ?int $waitSeconds = null,
         public readonly ?string $resourceId = null,
         public readonly ?string $responseShape = null,
         public readonly ?bool $responseWrapped = null,
@@ -61,6 +65,7 @@ final class EndpointDTO extends BaseDTO
             body: $data['body'] ?? null,
             bodyMode: $data['body_mode'] ?? null,
             chainRules: $data['chain_rules'] ?? null,
+            waitSeconds: isset($data['wait_seconds']) ? (int) $data['wait_seconds'] : null,
             resourceId: $data['resource_id'] ?? null,
             responseShape: $data['response_shape'] ?? null,
             responseWrapped: isset($data['response_wrapped']) ? (bool) $data['response_wrapped'] : null,
@@ -91,6 +96,7 @@ final class EndpointDTO extends BaseDTO
             'body' => $this->body,
             'body_mode' => $this->bodyMode,
             'chain_rules' => $this->chainRules,
+            'wait_seconds' => $this->waitSeconds,
             'resource_id' => $this->resourceId,
             'response_shape' => $this->responseShape,
             'response_wrapped' => $this->responseWrapped,
@@ -119,6 +125,12 @@ final class EndpointDTO extends BaseDTO
         ];
     }
 
+    /** Null keeps the default wait. */
+    public static function waitSecondsRules(): array
+    {
+        return ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.self::MAX_WAIT_SECONDS];
+    }
+
     public static function rules(): array
     {
         return [
@@ -139,6 +151,7 @@ final class EndpointDTO extends BaseDTO
             'chain_rules.*.json_path' => ['required', 'string', 'max:1024'],
             'chain_rules.*.variable_key' => ['required', 'string', 'max:255'],
             'chain_rules.*.scope' => ['required', 'string', Rule::in(['env', 'project', 'global'])],
+            'wait_seconds' => self::waitSecondsRules(),
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'response_shape' => ['sometimes', 'string', Rule::enum(ResponseShape::class)],
             'response_wrapped' => ['sometimes', 'boolean'],

@@ -56,6 +56,8 @@ class StoreEndpointRequest extends FormRequest
             'body' => ['nullable', 'string'],
             /** @example form */
             'body_mode' => ['nullable', 'string', Rule::in(['form', 'urlencoded', 'raw', 'multipart', 'binary'])],
+            /** @example 60 */
+            'wait_seconds' => EndpointDTO::waitSecondsRules(),
             /** @example 01JD67RBEQGH27JFJ7W5YSWNPN */
             'resource_id' => ['nullable', 'string'],
             /** @example single */

@@ -125,10 +125,14 @@ const OPAQUE_FETCH_FAILURES = [
   'NetworkError when attempting to fetch resource.',
 ]
 
-/** How long one request may take before it is given up on. Generous on purpose: race and
- * lock-contention runs are slow by nature, but a request that never answers must not leave
- * Send disabled until the tab is reloaded. */
+/** How long one request may take before it is given up on, unless it sets its own wait. Generous on
+ * purpose: race and lock-contention runs are slow by nature, but a request that never answers must
+ * not leave Send disabled until the tab is reloaded. */
 export const DISPATCH_TIMEOUT_MS = 120_000
+
+/** Through the proxy the server enforces the request's wait; this much longer, the client only
+ * guards against the server itself not answering (an upload also spends part of it). */
+const PROXY_GRACE_MS = 30_000
 
 /** The status text a request the user stopped comes back with (status 0, like any failure). */
 export const DISPATCH_CANCELLED_MESSAGE = 'Request cancelled'
@@ -144,6 +148,8 @@ export interface DispatchOptions {
   /** Names of the headers the request's auth writes (`authInjectionKeys`): an API key can sit under any
    * name, so the proxy is told which ones to keep from another site on a redirect. */
   credentialHeaders?: string[]
+  /** The request's own "Wait up to N seconds"; unset keeps each path's default. */
+  waitSeconds?: number | null
 }
 
 interface AbortGuard {
@@ -155,20 +161,20 @@ interface AbortGuard {
 
 /** Joins the caller's cancel signal with the timeout into one signal for `fetch`. Written
  * out rather than `AbortSignal.any`/`timeout` so every supported runtime behaves the same. */
-function createAbortGuard(external?: AbortSignal): AbortGuard {
+function createAbortGuard(timeoutMs: number, external?: AbortSignal): AbortGuard {
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, DISPATCH_TIMEOUT_MS)
+  }, timeoutMs)
   const onExternalAbort = () => controller.abort()
   if (external?.aborted) controller.abort()
   else external?.addEventListener('abort', onExternalAbort, { once: true })
   return {
     signal: controller.signal,
     describe: () => {
-      if (timedOut) return `Timed out after ${DISPATCH_TIMEOUT_MS / 1000}s — the server did not answer`
+      if (timedOut) return `Timed out after ${timeoutMs / 1000}s — the server did not answer`
       if (external?.aborted) return DISPATCH_CANCELLED_MESSAGE
       return null
     },
@@ -240,11 +246,15 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
       response: { status: 0, statusText: GET_BODY_DIRECT_MESSAGE, headers: {}, body: '', durationMs: 0 },
     }
   }
-  const guard = createAbortGuard(options.signal)
+  const waitMs = options.waitSeconds ? options.waitSeconds * 1000 : null
+  const timeoutMs = viaProxy
+    ? Math.max(DISPATCH_TIMEOUT_MS, (waitMs ?? 0) + PROXY_GRACE_MS)
+    : waitMs ?? DISPATCH_TIMEOUT_MS
+  const guard = createAbortGuard(timeoutMs, options.signal)
   try {
     return !viaProxy
       ? await dispatchDirect(normalized, request.url, guard, viaDesktop)
-      : await dispatchViaProxy(normalized, request.url, guard, (options.credentialHeaders ?? []).filter(Boolean))
+      : await dispatchViaProxy(normalized, request.url, guard, (options.credentialHeaders ?? []).filter(Boolean), options.waitSeconds)
   } finally {
     guard.dispose()
   }
@@ -398,8 +408,9 @@ async function dispatchDirect(
 
 /** A Form-data or Binary request as the proxy's multipart upload: its parts in order (or its one
  * `binary` file), the headers as one JSON text. */
-function proxyUploadForm(request: ExecutionRequest, credentialHeaders: string[]): FormData {
+function proxyUploadForm(request: ExecutionRequest, credentialHeaders: string[], waitSeconds?: number | null): FormData {
   const form = new FormData()
+  if (waitSeconds) form.append('timeout_seconds', String(waitSeconds))
   form.append('method', request.method)
   form.append('url', request.url)
   form.append('headers', JSON.stringify(request.headers))
@@ -423,6 +434,7 @@ async function dispatchViaProxy(
   originalUrl: string,
   guard: AbortGuard,
   credentialHeaders: string[],
+  waitSeconds?: number | null,
 ): Promise<DispatchResult> {
   const start = performance.now()
 
@@ -430,8 +442,12 @@ async function dispatchViaProxy(
     const response = await apiFetch<ExecutionResponse>('/proxy/dispatch', {
       method: 'POST',
       body: request.multipart || request.binary
-        ? proxyUploadForm(request, credentialHeaders)
-        : JSON.stringify(credentialHeaders.length > 0 ? { ...request, credential_headers: credentialHeaders } : request),
+        ? proxyUploadForm(request, credentialHeaders, waitSeconds)
+        : JSON.stringify({
+            ...request,
+            ...(credentialHeaders.length > 0 ? { credential_headers: credentialHeaders } : {}),
+            ...(waitSeconds ? { timeout_seconds: waitSeconds } : {}),
+          }),
       signal: guard.signal,
     })
 

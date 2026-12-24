@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Proxy;
 
+use App\DataTransferObjects\EndpointDTO;
 use App\DataTransferObjects\ProxyRequestDTO;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -45,6 +46,12 @@ class ProxyRequestRequest extends FormRequest
             'credential_headers.*' => ['nullable', 'string'],
             /** @example quantity=2&sku=ABC-123 */
             'body' => ['nullable', 'string', 'prohibits:parts,binary'],
+            /**
+             * Seconds to wait for the whole reply, redirects included, up to 300; 30 when left out.
+             *
+             * @example 60
+             */
+            'timeout_seconds' => ['nullable', 'integer', 'min:1', 'max:'.EndpointDTO::MAX_WAIT_SECONDS],
             /**
              * One file sent as the whole body (a Binary send, as a multipart/form-data upload), up to 10 MB; its Content-Type goes in `headers`.
              *

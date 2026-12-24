@@ -250,6 +250,8 @@ server {
             fastcgi_index index.php;
             fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
             include fastcgi_params;
+            # A request may ask the server to wait up to 300 s for its reply (nginx's default is 60 s).
+            fastcgi_read_timeout 330;
         }
     }
 
@@ -267,6 +269,62 @@ sudo ln -s /etc/nginx/sites-available/api-workspace.conf /etc/nginx/sites-enable
 sudo nginx -t
 sudo systemctl reload nginx
 ```
+
+#### Give proxied sends their own PHP workers
+
+In a browser, a Send to a public API goes through `POST /api/proxy/dispatch`,
+and one PHP worker waits there until the target answers: 30 seconds by
+default, up to 300 when the request's **Wait up to** says so. A stock PHP-FPM
+pool has 5 workers (`grep pm.max_children /etc/php/8.2/fpm/pool.d/www.conf`),
+so five slow sends would leave nobody to answer sign-in, saving or sync. A
+second pool keeps those waits away from the rest of the API.
+
+Create `/etc/php/8.2/fpm/pool.d/api-workspace-proxy.conf`, with the same
+`user` and `group` as `www.conf`:
+
+```ini
+[api-workspace-proxy]
+user = www-data
+group = www-data
+listen = /run/php/php8.2-fpm-proxy.sock
+listen.owner = www-data
+listen.group = www-data
+; Workers start when a send needs one and stop after 30 idle seconds.
+pm = ondemand
+pm.max_children = 20
+pm.process_idle_timeout = 30s
+```
+
+`pm.max_children` is how many proxied sends can run at the same time; one more
+waits for a free worker. A Workflow step with 20 threads uses 20. Each busy
+worker takes roughly 50 MB of memory, so raise or lower it to fit the server.
+
+Then add this inside the `server { … }` block above, next to `location /api`
+(after certbot has run, the block with `listen 443 ssl`). The `=` makes nginx
+pick it over `location /api` for this one address:
+
+```nginx
+    # Proxied sends: their own PHP-FPM pool, so a slow target can't hold up the rest of the API.
+    location = /api/proxy/dispatch {
+        root /var/www/api-workspace/backend/public;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_pass unix:/run/php/php8.2-fpm-proxy.sock;
+        fastcgi_read_timeout 330;
+    }
+```
+
+Load the pool first, so its socket exists before nginx uses it:
+
+```bash
+sudo php-fpm8.2 -t && sudo systemctl reload php8.2-fpm
+ls -l /run/php/php8.2-fpm-proxy.sock
+sudo nginx -t && sudo systemctl reload nginx
+curl -i -X POST -H 'Accept: application/json' https://your-domain.example/api/proxy/dispatch   # 401 Unauthenticated; 502 = nginx can't reach the pool
+```
+
+The deploy's `systemctl reload php8.2-fpm` reloads both pools.
 
 Add SSL once DNS is pointed at the server:
 

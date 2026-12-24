@@ -94,6 +94,37 @@ describe('useExecuteRequest', () => {
     expect(result.current.status).toBe('idle')
   })
 
+  // ── Wait up to ─────────────────────────────────────────────────────────────
+
+  it.each([
+    ['the tab’s own wait over the saved one', 90, 90],
+    ['the saved endpoint’s wait when the tab has none', undefined, 45],
+    ['no wait once the tab cleared it', null, undefined],
+  ])('sends %s', async (_, draftWait, expected) => {
+    // Without the desktop bridge a public address goes through the Postboy server, which is told the wait.
+    const bridge = window.electronAPI
+    delete window.electronAPI
+    const sent: Array<Record<string, unknown>> = []
+    server.use(
+      http.post('*/proxy/dispatch', async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    seedDraft()
+    if (draftWait !== undefined) useUIStore.getState().setDraftWaitSeconds(TAB_ID, draftWait)
+
+    try {
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID, { waitSeconds: 45 }))
+      await act(async () => { await result.current.execute() })
+    } finally {
+      window.electronAPI = bridge
+    }
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0].timeout_seconds).toBe(expected)
+  })
+
   // ── executionStore lifecycle ───────────────────────────────────────────────
 
   it('sets executionStore status to loading while the request is in flight', async () => {

@@ -258,6 +258,7 @@ export function RequestPanel({
     authConfig: sendAuthConfig,
     endpointName: endpoint?.name,
     endpointId: endpoint?.id ?? null,
+    waitSeconds: endpoint?.wait_seconds,
     projectBaseUrl: resolvedBaseUrl,
     baseUrlDisabled,
     projectId: tab.projectId,

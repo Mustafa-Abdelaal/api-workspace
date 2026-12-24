@@ -33,6 +33,8 @@ export interface RequestDraft {
   headers: RequestHeader[]
   body: string
   multipart?: MultipartRow[]
+  /** The Settings tab's "Wait up to N seconds": absent follows the saved endpoint, null is the default. */
+  waitSeconds?: number | null
 }
 
 // ── Form Body Row ─────────────────────────────────────────────────────────────

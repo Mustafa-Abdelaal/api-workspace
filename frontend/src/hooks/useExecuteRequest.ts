@@ -24,6 +24,7 @@ import { compareExecutionKey, useExecutionStore } from '@/stores/executionStore'
 import { addressFollowsEnvironment, buildTokenKeyTest, targetEnvironmentScopes } from '@/lib/targetEnvironment'
 import { authAreasQueryKey, useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
+import { effectiveWaitSeconds } from '@/lib/waitTime'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useJournalStore } from '@/stores/journalStore'
 import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequestHistory'
@@ -110,6 +111,8 @@ interface UseExecuteRequestOptions {
   authConfig?: AuthConfig | null
   endpointName?: string | null
   endpointId?: string | null
+  /** The saved endpoint's wait; the tab's own Settings value wins over it. */
+  waitSeconds?: number | null
   projectBaseUrl?: string
   /** When true (the URL bar's Base URL toggle switched off), the request is built with
    * no Base URL applied and no auth injected — see `buildExecutionRequest`'s
@@ -187,6 +190,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const authOff = isReplay ? replayAuth === 'none' || (useCurrent && baseUrlOff) : baseUrlDisabled
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
+  const waitSeconds = effectiveWaitSeconds(draft?.waitSeconds, options.waitSeconds)
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_FORM_ROWS)
@@ -707,7 +711,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       variables: sent.headerBodyVariableValues,
     })
     setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(built))
-    let result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
+    let result = await dispatch(request, { signal: controller.signal, waitSeconds, credentialHeaders: credentialKeys.headers })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
     // once and retry the exact same request once before surfacing it, instead of
@@ -725,7 +729,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
           setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
-          result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
+          result = await dispatch(request, { signal: controller.signal, waitSeconds, credentialHeaders: credentialKeys.headers })
         }
       }
     } else if (result.response.status === 401 && loginForSend) {
@@ -739,7 +743,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
           setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
-          result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
+          result = await dispatch(request, { signal: controller.signal, waitSeconds, credentialHeaders: credentialKeys.headers })
         }
       }
     }
@@ -908,6 +912,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     governingEnvironment,
     endpointName,
     endpointId,
+    waitSeconds,
     chainRules,
     setLoading,
     setSuccess,

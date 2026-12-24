@@ -77,6 +77,7 @@ describe('SaveScratchpadDialog', () => {
           url: 'http://localhost:5199/books?page=2',
           headers: [{ id: 'h1', key: 'Accept', value: 'application/json', enabled: true }],
           body: '',
+          waitSeconds: 90,
         },
       },
     })
@@ -106,6 +107,7 @@ describe('SaveScratchpadDialog', () => {
       auth_type: 'inherit',
       auth_config: null,
       folder_id: null,
+      wait_seconds: 90,
       query_params: [{ key: 'page', value: '2', enabled: true }],
       headers: [{ key: 'Accept', value: 'application/json', enabled: true }],
       body: null,

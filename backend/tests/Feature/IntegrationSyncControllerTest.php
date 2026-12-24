@@ -144,6 +144,22 @@ class IntegrationSyncControllerTest extends TestCase
     // 2xx
     // -------------------------------------------------------------------------
 
+    // REQUEST-WAIT-TIME: the wait belongs to the team, so a push that rewrites the row leaves it alone.
+    public function test_a_second_push_keeps_the_wait_time_set_on_an_endpoint(): void
+    {
+        $paths = $this->paths();
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+        $endpoint = Endpoint::where('project_id', $this->project->id)->where('method', 'POST')->sole();
+        $endpoint->update(['wait_seconds' => 90]);
+
+        $paths['/{tenant}/api/v1/customers']['post']['description'] = 'Creates one customer.';
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $endpoint->refresh();
+        $this->assertSame('Creates one customer.', $endpoint->description);
+        $this->assertSame(90, $endpoint->getAttribute('wait_seconds'));
+    }
+
     public function test_a_push_imports_endpoints_folders_resources_and_request_dtos(): void
     {
         $response = $this->push(['source' => ['sha' => 'abc123', 'generator' => 'dedoc/scramble'], 'spec' => $this->spec()]);

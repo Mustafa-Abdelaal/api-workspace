@@ -20,6 +20,7 @@ final class ProxyRequestDTO extends BaseDTO
      * @param  list<array{name: string, value: ?string, file: ?UploadedFile}>|null  $parts  Form-data fields in order, for a multipart send; `null` for a plain body.
      * @param  ?UploadedFile  $binary  One file sent as the whole body (a Binary send); `null` for any other body.
      * @param  list<string>  $credentialHeaders  Names of the headers that carry a credential, kept from another origin on a redirect.
+     * @param  ?int  $timeoutSeconds  How long to wait for the reply; `null` keeps the proxy's default.
      */
     public function __construct(
         public readonly string $method,
@@ -29,6 +30,7 @@ final class ProxyRequestDTO extends BaseDTO
         public readonly ?array $parts = null,
         public readonly ?UploadedFile $binary = null,
         public readonly array $credentialHeaders = [],
+        public readonly ?int $timeoutSeconds = null,
     ) {}
 
     public static function fromArray(array $data): static
@@ -49,6 +51,8 @@ final class ProxyRequestDTO extends BaseDTO
             parts: $parts,
             binary: $data['binary'] ?? null,
             credentialHeaders: array_values(array_filter($data['credential_headers'] ?? [], is_string(...))),
+            // A multipart send carries it as text.
+            timeoutSeconds: isset($data['timeout_seconds']) ? (int) $data['timeout_seconds'] : null,
         );
     }
 
@@ -59,6 +63,7 @@ final class ProxyRequestDTO extends BaseDTO
             'url' => $this->url,
             'headers' => $this->headers,
             'body' => $this->body,
+            'timeout_seconds' => $this->timeoutSeconds,
         ];
     }
 
@@ -70,6 +75,7 @@ final class ProxyRequestDTO extends BaseDTO
             'headers' => ['array'],
             'credential_headers' => ['nullable', 'array'],
             'credential_headers.*' => ['nullable', 'string'],
+            'timeout_seconds' => ['nullable', 'integer', 'min:1', 'max:'.EndpointDTO::MAX_WAIT_SECONDS],
             'body' => ['nullable', 'string', 'prohibits:parts,binary'],
             'binary' => ['nullable', 'file', 'max:'.self::MAX_FILE_KB, 'prohibits:parts'],
             'parts' => ['nullable', 'array', 'max:'.self::MAX_PARTS],

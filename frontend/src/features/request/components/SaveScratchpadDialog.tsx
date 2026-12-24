@@ -254,6 +254,7 @@ function SaveScratchpadFields({
       query_params: queryParams.length > 0 ? queryParams : null,
       headers: headers.length > 0 ? headers : null,
       path_params: pickPathParams(target.path, state.pathParamDrafts[tabId]),
+      ...(draft?.waitSeconds ? { wait_seconds: draft.waitSeconds } : {}),
       ...scratchpadBody(method, state.bodyModes[tabId], draft?.body ?? '', state.formRows[tabId], state.urlencodedRows[tabId], state.multipartRows[tabId]),
     }
     createEndpoint.mutate(payload, {

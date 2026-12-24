@@ -987,6 +987,7 @@ interface RequestState {
 
   setDraftMethod: (tabId: string, method: HttpMethod) => void
   setDraftUrl: (tabId: string, url: string) => void
+  setDraftWaitSeconds: (tabId: string, waitSeconds: number | null) => void
 
   /**
    * Full-fidelity shadow copy of ParamsEditor's rows (including disabled ones,
@@ -1152,7 +1153,7 @@ interface RequestState {
   closeResourceFieldManager: () => void
 }
 
-export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
+export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts' | 'settings'
 
 /** The sub-tab a request tab opens on (2026-10-05 UX audit UX-request-default-subtab):
  *  Body for a method that carries one, Params otherwise — as Postman and Insomnia do. */
@@ -2025,6 +2026,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
+  setDraftWaitSeconds: (tabId, waitSeconds) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({ requestDrafts: { ...requestDrafts, [tabId]: { ...existing, waitSeconds } } })
+  },
+
   setDraftUrl: (tabId, url) => {
     const { requestDrafts } = get()
     const existing = requestDrafts[tabId]
@@ -2288,8 +2296,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  replaceDraft: (tabId, { multipart, ...draft }) => {
-    const { bodyModes, formRows, urlencodedRows, multipartRows } = get()
+  replaceDraft: (tabId, { multipart, ...replacement }) => {
+    const { requestDrafts, bodyModes, formRows, urlencodedRows, multipartRows } = get()
+    // A cURL command says nothing about the Settings tab's wait, so the tab keeps the one it has.
+    const draft = { waitSeconds: requestDrafts[tabId]?.waitSeconds, ...replacement }
 
     if (multipart) {
       set((s) => ({

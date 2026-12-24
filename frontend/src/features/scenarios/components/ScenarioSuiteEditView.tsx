@@ -28,6 +28,7 @@ import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCa
 import { duplicateStepAfter } from '@/lib/duplicateStepAfter'
 import { endpointStepLabel } from '@/lib/endpointStepLabel'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { savedWaitSeconds } from '@/lib/waitTime'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -756,8 +757,9 @@ export function ScenarioSuiteEditView({
     const { url, headers: headersOut, body: bodyOut } = request
 
     const epoch = scenarioSessionEpoch()
+    const waitSeconds = await savedWaitSeconds(queryClient, projectId, step.endpointId)
     const credentialHeaders = authInjectionKeys(step.authType, step.authConfig, inherited.authType, inherited.authConfig).headers
-    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut }, { credentialHeaders })
+    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut }, { waitSeconds, credentialHeaders })
 
     // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
     // `extract` rules must persist through the exact same upsert mutations the real Run

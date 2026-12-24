@@ -23,7 +23,8 @@ http {
             fastcgi_index index.php;
             fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
             include fastcgi_params;
-            fastcgi_read_timeout 300;
+            # Above the longest wait a proxied send may ask for (300 s), so its own answer arrives.
+            fastcgi_read_timeout 330;
         }
 
         location ~ /\.(?!well-known).* {

@@ -87,7 +87,7 @@ export function useFolderCheck(tabId: string, projectId: string, folderId: strin
       } else {
         const { authType, authConfig } = context.inherited
         const credentialHeaders = authInjectionKeys(endpoint.auth_type, endpoint.auth_config, authType, authConfig).headers
-        const { response } = await dispatch(built.request, { signal: controller.signal, credentialHeaders })
+        const { response } = await dispatch(built.request, { signal: controller.signal, waitSeconds: endpoint.wait_seconds, credentialHeaders })
         if (controller.signal.aborted) return
         // A contract that can't be loaded leaves the reply unchecked, never passed.
         const contract = await loadResponseContract(queryClient, endpoint).catch(() => null)

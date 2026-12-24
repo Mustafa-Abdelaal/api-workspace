@@ -64,7 +64,7 @@ describe('Scratchpad — full-screen response', () => {
     expect(screen.getByText('No response yet')).toBeInTheDocument()
   })
 
-  it('shows Params, Headers, Body and Auth once, in the side menu, and no Extractions', async () => {
+  it('shows Params, Headers, Body, Auth and Settings once, in the side menu, and no Extractions', async () => {
     const user = userEvent.setup()
     await renderPanel()
     expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
@@ -75,7 +75,7 @@ describe('Scratchpad — full-screen response', () => {
     const strips = screen.getAllByRole('tablist', { name: 'Request sections' })
     expect(strips).toHaveLength(1)
     expect(menu).toContainElement(strips[0])
-    expect(within(strips[0]).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['Params', 'Headers', 'Body', 'Auth'])
+    expect(within(strips[0]).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['Params', 'Headers', 'Body', 'Auth', 'Settings'])
     // The Run view's rows are not duplicated by a second visible editor.
     expect(screen.getAllByDisplayValue('page')).toHaveLength(1)
   })

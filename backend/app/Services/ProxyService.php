@@ -23,6 +23,7 @@ class ProxyService
 {
     private const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+    /** The wait for a send that asks for none (`timeout_seconds`). */
     private const TIMEOUT_SECONDS = 30;
 
     private const CHUNK_SIZE = 8192;
@@ -55,6 +56,8 @@ class ProxyService
         $body = $dto->parts ?? $dto->binary ?? $dto->body;
 
         $redirectMs = 0;
+        // One limit for the whole send, redirects included.
+        $waitSeconds = $dto->timeoutSeconds ?? self::TIMEOUT_SECONDS;
 
         for ($hop = 0; ; $hop++) {
             $hopStart = microtime(true);
@@ -70,7 +73,7 @@ class ProxyService
                 return $this->networkFailureResult("Could not resolve host: {$host}", $start);
             }
 
-            $result = $this->send($method, $url, $headers, $body, $host, $port, $connectIp, $start);
+            $result = $this->send($method, $url, $headers, $body, $host, $port, $connectIp, $start, $waitSeconds);
             if (isset($result['failure'])) {
                 return $result['failure'];
             }
@@ -130,7 +133,7 @@ class ProxyService
      * @param  array<string, string>  $headers
      * @return array{response?: ResponseInterface, body?: string, truncated?: bool, incomplete?: bool, stats?: array<string, mixed>, failure?: array<string, mixed>}
      */
-    private function send(string $method, string $url, array $headers, string|array|UploadedFile|null $body, string $host, int $port, string $connectIp, float $start): array
+    private function send(string $method, string $url, array $headers, string|array|UploadedFile|null $body, string $host, int $port, string $connectIp, float $start, int $waitSeconds): array
     {
         $sink = new CappedStream(Utils::streamFor(Utils::tryFopen('php://temp', 'w+b')), self::MAX_RESPONSE_BYTES);
         $headersResponse = null;
@@ -183,7 +186,8 @@ class ProxyService
         try {
             $response = Http::withHeaders($headers)
                 ->setHandler(new CurlHandler)
-                ->timeout(self::TIMEOUT_SECONDS)
+                // Never 0, which cURL reads as no limit at all.
+                ->timeout(max(0.001, $waitSeconds - (microtime(true) - $start)))
                 ->withOptions($options)
                 ->send($method, $url)
                 ->toPsrResponse();
@@ -203,7 +207,12 @@ class ProxyService
                 ];
             }
 
-            return ['failure' => $this->networkFailureResult($e->getMessage(), $start)];
+            // Past the limit, the client's own words for it; any earlier failure keeps cURL's.
+            $message = microtime(true) - $start >= $waitSeconds - 0.05
+                ? "Timed out after {$waitSeconds}s — the server did not answer"
+                : $e->getMessage();
+
+            return ['failure' => $this->networkFailureResult($message, $start)];
         }
 
         // Defense in depth: the connection must have gone to the address that was guarded.
@@ -349,7 +358,7 @@ class ProxyService
             $body = substr($body, 0, self::MAX_RESPONSE_BYTES)
                 ."\n\n[Response body truncated — exceeded the proxy's 10MB limit. The target actually returned {$status} {$statusText}.]";
         } elseif ($incomplete) {
-            $body .= "\n\n[Response body incomplete — the transfer failed after the target returned {$status} {$statusText} (e.g. the 30s timeout).]";
+            $body .= "\n\n[Response body incomplete — the transfer failed after the target returned {$status} {$statusText} (e.g. the timeout).]";
         }
 
         $result = [

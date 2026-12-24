@@ -129,6 +129,22 @@ describe('FolderCheckTab', () => {
     expect(named).toEqual([['X-Access-Code']])
   })
 
+  it("tells the proxy to wait as long as each endpoint's Settings tab says", async () => {
+    delete (window as { electronAPI?: unknown }).electronAPI
+    serve([endpoint('slow', '/slow', { order: 1, wait_seconds: 90 }), endpoint('plain', '/plain', { order: 2 })])
+    const waits: unknown[] = []
+    server.use(
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        waits.push(((await request.json()) as { timeout_seconds?: number }).timeout_seconds)
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    open()
+    await finished()
+
+    expect(waits).toEqual([90, undefined])
+  })
+
   it('lists problems on top, folds what passed and what had no contract, and opens a row', async () => {
     serve(
       [

@@ -740,6 +740,28 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     await waitFor(() => expect(sent.credential_headers).toEqual(['X-Access-Code']))
   })
 
+  it("tells the proxy to wait as long as the step's endpoint says on dry run", async () => {
+    delete (window as { electronAPI?: unknown }).electronAPI
+    let sent: { timeout_seconds?: number } | undefined
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [{ ...mockEndpoints[0], wait_seconds: 90 }] })),
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        sent = (await request.json()) as typeof sent
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    const suite: ScenarioSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], endpoint_id: mockEndpoints[0].id, method: 'GET', url: 'https://api.example.com/x' }],
+    }
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />)
+    openStep(1)
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(sent).toBeDefined())
+    expect(sent!.timeout_seconds).toBe(90)
+  })
+
   it('a GET step with a body can’t be sent directly to a private address on dry run, and says why', async () => {
     const sent = vi.fn()
     server.use(

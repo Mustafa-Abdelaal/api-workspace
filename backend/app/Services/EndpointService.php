@@ -152,6 +152,7 @@ class EndpointService extends BaseService
             'body' => $source->body,
             'body_mode' => $source->body_mode,
             'chain_rules' => $source->chain_rules,
+            'wait_seconds' => $source->getAttribute('wait_seconds'),
             'order' => $order,
         ]);
         // The keys the endpoint adds to its Resource are part of its response contract (ADR 030 §2).

@@ -77,6 +77,8 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
           ...(JSON.stringify(formState.chainRules) !== JSON.stringify(normalizeChainRules(endpoint.chain_rules))
             ? { chain_rules: formState.chainRules }
             : {}),
+          // Only when this tab changed it, for the same reason.
+          ...(formState.waitSeconds !== (endpoint.wait_seconds ?? null) ? { wait_seconds: formState.waitSeconds } : {}),
         },
       },
       {

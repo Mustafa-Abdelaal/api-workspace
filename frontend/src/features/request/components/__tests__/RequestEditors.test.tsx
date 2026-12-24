@@ -32,7 +32,8 @@ describe('RequestEditors', () => {
     renderWithProviders(<RequestEditors tab={endpointTab} endpoint={endpoint} />)
 
     const tablist = screen.getByRole('tablist', { name: 'Request sections' })
-    expect(tablist.querySelectorAll('[role="tab"]')).toHaveLength(5)
+    expect(tablist.querySelectorAll('[role="tab"]')).toHaveLength(6)
+    expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'false')
   })

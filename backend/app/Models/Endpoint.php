@@ -47,6 +47,7 @@ class Endpoint extends BaseULIDModel
         'body',
         'body_mode',
         'chain_rules',
+        'wait_seconds',
         'order',
         'source_key',
         'source_hash',
@@ -85,6 +86,7 @@ class Endpoint extends BaseULIDModel
             'path_params' => 'array',
             'path_param_docs' => 'array',
             'chain_rules' => 'array',
+            'wait_seconds' => 'integer',
             'order' => 'integer',
             'source_removed_at' => 'datetime',
         ];

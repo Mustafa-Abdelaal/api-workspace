@@ -15,9 +15,11 @@ import { ownTokenAuth } from '@/lib/historySettings'
 import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
 import { ChangedDot } from '@/components/journal/ChangeMarks'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { effectiveWaitSeconds } from '@/lib/waitTime'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
+import { RequestSettingsEditor } from './RequestSettingsEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { AuthPanel } from './AuthPanel'
 import { HistoryAuthPanel } from './HistoryAuthPanel'
@@ -57,6 +59,8 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
   const authDraft = useUIStore((s) => s.authDrafts[tab.id])
   const sendsCurrent = useUIStore((s) => isHistoryTab && (s.historySendModes[tab.id] ?? 'recorded') === 'current')
   const [draftParamCount, setDraftParamCount] = useState(0)
+  const draftWait = useUIStore((s) => s.requestDrafts[tab.id]?.waitSeconds)
+  const waitSeconds = effectiveWaitSeconds(draftWait, endpoint.wait_seconds)
   // A History tab's credential choice and what differs from its recording (both null/idle in every other tab).
   const historyAuth = useHistoryAuth(tab, isHistoryTab ? endpoint : undefined)
   const marks = useChangeMarks()
@@ -194,6 +198,25 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         >
           Extractions
         </button>
+        <button
+          role="tab"
+          aria-selected={shownSubTab === 'settings'}
+          data-sub-tab="settings"
+          className={cn(
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
+            shownSubTab === 'settings'
+              ? 'bg-muted text-foreground'
+              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+          )}
+          onClick={(e) => selectSubTab('settings', e)}
+        >
+          Settings{' '}
+          {waitSeconds !== null && (
+            <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">
+              {waitSeconds}s
+            </span>
+          )}
+        </button>
       </div>
 
       {/* ── Sub-tab content ─────────────────────────────────────────────── */}
@@ -203,6 +226,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
       {shownSubTab === 'auth' && isHistoryTab && <HistoryAuthPanel tab={tab} endpoint={endpoint} auth={historyAuth} />}
       {shownSubTab === 'auth' && !isHistoryTab && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
       {shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
+      {shownSubTab === 'settings' && <RequestSettingsEditor tabId={tab.id} savedWaitSeconds={endpoint.wait_seconds} />}
     </>
   )
 }

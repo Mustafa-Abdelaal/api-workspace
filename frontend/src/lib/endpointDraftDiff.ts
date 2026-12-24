@@ -15,6 +15,7 @@ import { serializeBinaryBody, serializeMultipartRows } from '@/lib/multipartBody
 import type { Field } from '@/types/field'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
 import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
+import { effectiveWaitSeconds } from '@/lib/waitTime'
 import { teamFormRows } from '@/lib/contractSampleRows'
 
 /**
@@ -33,6 +34,7 @@ export interface EndpointFormState {
   body: string
   bodyMode: EndpointBodyMode
   chainRules: EndpointChainRule[]
+  waitSeconds: number | null
 }
 
 export interface EndpointDraftPieces {
@@ -121,6 +123,7 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
     body,
     bodyMode: effectiveMode,
     chainRules: chainRules ? chainRulesToPayload(chainRules) : normalizeChainRules(endpoint.chain_rules),
+    waitSeconds: effectiveWaitSeconds(draft?.waitSeconds, endpoint.wait_seconds),
   }
 }
 
@@ -159,6 +162,7 @@ export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?:
     body: opened ? (endpoint.body ? openingBody(endpoint.body_mode, endpoint.body) : seedBody ?? '') : endpoint.body ?? '',
     bodyMode: (opened ? openingBodyMode(endpoint.body_mode, endpoint.body) : endpoint.body_mode) ?? 'form',
     chainRules: normalizeChainRules(endpoint.chain_rules),
+    waitSeconds: endpoint.wait_seconds ?? null,
   }
 }
 
@@ -311,6 +315,11 @@ export function diffEndpointFormState(current: EndpointFormState, saved: Endpoin
       before: describeChainRules(saved.chainRules),
       after: describeChainRules(current.chainRules),
     })
+  }
+
+  if (current.waitSeconds !== saved.waitSeconds) {
+    const describeWait = (seconds: number | null) => (seconds === null ? '(default)' : `${seconds} seconds`)
+    changes.push({ field: 'waitSeconds', label: 'Wait up to', before: describeWait(saved.waitSeconds), after: describeWait(current.waitSeconds) })
   }
 
   return changes

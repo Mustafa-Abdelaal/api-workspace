@@ -87,6 +87,8 @@ export interface Endpoint {
   /** ADR 034: saved post-request extraction rules; `null` when none were ever saved.
    *  Optional only so fixtures predating the column still type-check. */
   chain_rules?: EndpointChainRule[] | null
+  /** Seconds Send waits for the reply; `null` keeps the default. Optional like `chain_rules`. */
+  wait_seconds?: number | null
   /** `null` on endpoints no import touched. */
   source: EndpointSource | null
   /** Exists only in the signed-in user's own local contract (ADR 037 §3); nobody else receives such an endpoint. */
@@ -112,6 +114,7 @@ export interface CreateEndpointPayload {
   path_params?: Record<string, string> | null
   body?: string | null
   body_mode?: EndpointBodyMode | null
+  wait_seconds?: number | null
 }
 
 export interface UpdateEndpointPayload {
@@ -136,4 +139,5 @@ export interface UpdateEndpointPayload {
   body?: string | null
   body_mode?: EndpointBodyMode | null
   chain_rules?: EndpointChainRule[]
+  wait_seconds?: number | null
 }

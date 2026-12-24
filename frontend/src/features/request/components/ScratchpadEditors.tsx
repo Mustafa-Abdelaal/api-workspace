@@ -7,9 +7,10 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { AuthPanel } from './AuthPanel'
+import { RequestSettingsEditor } from './RequestSettingsEditor'
 import type { EndpointAuthType } from '@/types/endpoint'
 
-type SubTab = 'params' | 'headers' | 'body' | 'auth'
+type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'settings'
 
 // The Scratchpad has no project to inherit from and no OAuth2 token storage: a token of your own only.
 const SCRATCHPAD_AUTH_TYPES: EndpointAuthType[] = ['none', 'bearer', 'basic', 'api_key']
@@ -36,11 +37,12 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const authDraft = useUIStore((s) => s.authDrafts[tabId])
   const [draftParamCount, setDraftParamCount] = useState(0)
+  const waitSeconds = useUIStore((s) => s.requestDrafts[tabId]?.waitSeconds)
 
   if (hidden || draftMethod === undefined) return null
 
   const subTab: SubTab =
-    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body' || storedSubTab === 'auth'
+    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body' || storedSubTab === 'auth' || storedSubTab === 'settings'
       ? storedSubTab
       : defaultRequestSubTab(draftMethod) === 'body' ? 'body' : 'params'
   const showBody = BODY_METHODS.has(draftMethod)
@@ -55,7 +57,7 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
         role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Request sections"
       >
-        {(['params', 'headers', 'body', 'auth'] as SubTab[]).map((t) => (
+        {(['params', 'headers', 'body', 'auth', 'settings'] as SubTab[]).map((t) => (
           <button
             key={t}
             role="tab"
@@ -73,6 +75,11 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
               <span className="flex items-center gap-1">
                 Params
                 <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">{draftParamCount}</span>
+              </span>
+            ) : t === 'settings' && waitSeconds ? (
+              <span className="flex items-center gap-1">
+                Settings{' '}
+                <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">{waitSeconds}s</span>
               </span>
             ) : (
               t.charAt(0).toUpperCase() + t.slice(1)
@@ -94,6 +101,7 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
       {shownSubTab === 'auth' && (
         <AuthPanel endpoint={null} projectId="" tabId={tabId} allowedTypes={SCRATCHPAD_AUTH_TYPES} savesToEndpoint={false} />
       )}
+      {shownSubTab === 'settings' && <RequestSettingsEditor tabId={tabId} />}
     </>
   )
 }

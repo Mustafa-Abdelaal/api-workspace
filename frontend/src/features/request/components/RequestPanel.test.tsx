@@ -67,6 +67,27 @@ describe('RequestPanel', () => {
     expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
   })
 
+  it("tells the proxy to wait as long as the saved endpoint says on Send", async () => {
+    // Tests default `window.electronAPI` to a stub, which sends direct; `test/setup.ts` puts it back.
+    delete (window as { electronAPI?: unknown }).electronAPI
+    let sent: { timeout_seconds?: number } | undefined
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...ep1, path: 'https://api.example.com/users', auth_type: 'none', wait_seconds: 90 }] }),
+      ),
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        sent = (await request.json()) as typeof sent
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(sent).toBeDefined())
+    expect(sent!.timeout_seconds).toBe(90)
+  })
+
   // ── Example tabs ───────────────────────────────────────────────────────────
 
   it("seeds an Example tab from the example and never marks it as unsaved endpoint changes", async () => {
