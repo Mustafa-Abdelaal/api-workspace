@@ -42,6 +42,10 @@ function listen(): Promise<string> {
           res.writeHead(303, { Location: '/search' }).end()
         } else if (req.url === '/elsewhere') {
           res.writeHead(307, { Location: `${other}/search` }).end()
+        } else if (req.url === '/there-and-back') {
+          res.writeHead(307, { Location: `${other}/back` }).end()
+        } else if (req.url === '/back') {
+          res.writeHead(307, { Location: `${target}/search` }).end()
         } else if (req.url === '/loop') {
           res.writeHead(302, { Location: '/loop' }).end()
         } else if (req.url === '/gzip') {
@@ -81,8 +85,6 @@ beforeEach(() => {
   window.electronAPI = {
     versions: { node: 'test', chrome: 'test', electron: 'test' },
     isDesktop: true,
-    onCertificateError: vi.fn(),
-    acceptCertificate: vi.fn(),
     oauth2Authorize: vi.fn(),
     sendGetWithBody: async (id, request) => {
       const controller = new AbortController()
@@ -183,12 +185,39 @@ describe('desktop app — GET with a body', () => {
     )
   })
 
-  it('drops credentials when a redirect changes origin', async () => {
-    await get('/elsewhere', { Authorization: 'Bearer t', Cookie: 's=1', 'X-Trace': '7' })
+  it('carries no body and only harmless headers when a redirect changes origin', async () => {
+    const result = await get('/elsewhere', {
+      Accept: 'application/json',
+      Authorization: 'Bearer t',
+      Cookie: 's=1',
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mine',
+      'X-API-Key': 'k',
+      'X-Auth-Token': 't',
+      'X-Trace': '7',
+    })
 
-    expect(seen[1].headers.authorization).toBeUndefined()
-    expect(seen[1].headers.cookie).toBeUndefined()
-    expect(seen[1].headers['x-trace']).toBe('7')
+    expect(result.response.status).toBe(200)
+    expect(seen.map((r) => r.url)).toEqual(['/elsewhere', '/search'])
+    expect(seen[0]).toMatchObject({ body: '{"q":"é"}', headers: { 'x-api-key': 'k', 'x-auth-token': 't' } })
+    expect(seen[1].body).toBe('')
+    const { host, ...carried } = seen[1].headers
+    expect(host).toBe(new URL(other).host)
+    expect(carried).toEqual({
+      accept: 'application/json',
+      'accept-encoding': 'gzip, deflate, br',
+      'user-agent': 'Mine',
+      'content-length': '0',
+      connection: 'close',
+    })
+  })
+
+  it('does not bring the secrets back when a later redirect returns to the first origin', async () => {
+    await get('/there-and-back', { 'X-API-Key': 'k' })
+
+    expect(seen.map((r) => r.url)).toEqual(['/there-and-back', '/back', '/search'])
+    expect(seen[2].body).toBe('')
+    expect(seen[2].headers['x-api-key']).toBeUndefined()
   })
 
   it('gives up on a redirect loop', async () => {

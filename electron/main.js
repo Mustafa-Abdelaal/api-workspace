@@ -1,7 +1,8 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, dialog, session } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron')
 const path = require('path')
+const { pathToFileURL } = require('url')
 const { sendGetWithBody } = require('./httpGet')
 
 // Accepted self-signed cert fingerprints (persisted per session only).
@@ -9,7 +10,8 @@ const acceptedCertFingerprints = new Set()
 
 // ── Certificate error handling ────────────────────────────────────────────────
 // Allows requests to internal/VPN hosts with self-signed TLS certs.
-// The user is prompted once per unique fingerprint per session.
+// The user is prompted once per unique fingerprint per session. Only that prompt adds a
+// fingerprint: the page has no way to.
 app.on('certificate-error', (event, webContents, url, error, certificate, callback) => {
   if (acceptedCertFingerprints.has(certificate.fingerprint)) {
     event.preventDefault()
@@ -44,6 +46,91 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
 
 // ── Window creation ───────────────────────────────────────────────────────────
 
+const DEV_URLS = ['http://localhost:5173', 'http://localhost:5174']
+const APP_FILE = path.join(__dirname, 'frontend/dist/index.html')
+
+// The one window showing the app itself (never a sign-in window). Only it gets the CORS
+// passthrough and the permissions below.
+let mainWindow = null
+
+function isMainWindow(webContentsId) {
+  return mainWindow !== null && !mainWindow.isDestroyed() && mainWindow.webContents.id === webContentsId
+}
+
+// A request the app's own page made. A frame embedded in it shares the window's id, so the
+// request must also come from the top frame.
+function isAppRequest({ webContentsId, frame }) {
+  return isMainWindow(webContentsId) && Boolean(frame) && frame.parent === null
+}
+
+function parseUrl(url) {
+  try {
+    return new URL(url)
+  } catch {
+    return null
+  }
+}
+
+// Chromium and Node percent-encode different characters (`[` and `]`), so paths are compared decoded.
+function decodedPath(url) {
+  try {
+    return decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+}
+
+const APP_PATHNAME = decodeURIComponent(pathToFileURL(APP_FILE).pathname)
+
+// Where the main window may navigate by itself: the app's own page (a reload), nothing else.
+function isAppPage(url) {
+  const target = parseUrl(url)
+  if (!target) return false
+  if (!app.isPackaged) return DEV_URLS.includes(target.origin)
+  return target.protocol === 'file:' && target.host === '' && decodedPath(target) === APP_PATHNAME
+}
+
+// A link (e.g. in an endpoint description, which anyone who syncs a contract can write) opens
+// in the system browser, never in a window of this app. Same schemes as the frontend's
+// inlineMarkdown.ts; any other could start a program or open a local file.
+function openInSystemBrowser(url) {
+  const target = parseUrl(url)
+  if (!target || !['http:', 'https:', 'mailto:'].includes(target.protocol)) return
+  shell.openExternal(target.href).catch(() => {})
+}
+
+// A page that isn't the app must never load in the main window: it would get the preload bridge.
+function lockDownNavigation(win) {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openInSystemBrowser(url)
+    return { action: 'deny' }
+  })
+  const keepOnApp = (details) => {
+    if (!isAppPage(details.url)) details.preventDefault()
+  }
+  win.webContents.on('will-navigate', keepOnApp)
+  win.webContents.on('will-redirect', keepOnApp)
+}
+
+// Electron grants every permission by default. The app needs two things: writing to the
+// clipboard (the copy buttons), and sending to local and private addresses, which Chromium
+// may ask about under any of the three network names.
+const APP_PERMISSIONS = new Set([
+  'clipboard-sanitized-write',
+  'local-network',
+  'local-network-access',
+  'loopback-network',
+])
+
+function lockDownPermissions() {
+  const allowed = (webContents, permission) =>
+    webContents !== null && isMainWindow(webContents.id) && APP_PERMISSIONS.has(permission)
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) =>
+    callback(allowed(webContents, permission))
+  )
+  session.defaultSession.setPermissionCheckHandler(allowed)
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -62,18 +149,24 @@ function createWindow() {
     },
   })
 
+  mainWindow = win
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+  })
+  lockDownNavigation(win)
+
   const isDev = !app.isPackaged
 
   if (isDev) {
     // Dev: load from Vite dev server (`docker compose up -d frontend` first)
-    win.loadURL('http://localhost:5173').catch(() => {
+    win.loadURL(DEV_URLS[0]).catch(() => {
       // Fallback if Vite isn't running yet
-      win.loadURL('http://localhost:5174')
+      win.loadURL(DEV_URLS[1])
     })
     win.webContents.openDevTools({ mode: 'detach' })
   } else {
     // Prod: load bundled frontend (built by `npm run build` in /frontend)
-    win.loadFile(path.join(__dirname, 'frontend/dist/index.html'))
+    win.loadFile(APP_FILE)
   }
 
   // Swallow Cmd+W (macOS) / Ctrl+W (Win/Linux) before the native "Close
@@ -103,10 +196,11 @@ function createWindow() {
 // API the user points Postboy at is unlikely to have localhost:5174 (or
 // Origin: null) in its own CORS allow-list either — desktop tools like Postman
 // don't hit this wall because they aren't running inside a browser sandbox.
-// We intercept responses on all outbound traffic and inject the required CORS
-// headers — only when the target didn't already send its own policy — so the
-// renderer accepts them. This runs only inside the desktop process; the
-// backend and the target API are never modified.
+// We intercept responses to the app page's own requests and inject the required
+// CORS headers — only when the target didn't already send its own policy — so the
+// renderer accepts them. Any other page or frame keeps the browser's CORS rules.
+// This runs only inside the desktop process; the backend and the target API are
+// never modified.
 // Preflight (OPTIONS) requests carry the renderer's actual requested headers/
 // method in Access-Control-Request-Headers / -Method. Chromium checks the
 // preflight response's Access-Control-Allow-Headers/-Methods against those
@@ -121,6 +215,7 @@ function installCorsHeaders() {
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['<all_urls>'] },
     (details, callback) => {
+      if (!isAppRequest(details)) return callback({})
       const requestedHeaders = details.requestHeaders['Access-Control-Request-Headers']
       const requestedMethod = details.requestHeaders['Access-Control-Request-Method']
       if (requestedHeaders || requestedMethod) {
@@ -133,6 +228,7 @@ function installCorsHeaders() {
   session.defaultSession.webRequest.onHeadersReceived(
     { urls: ['<all_urls>'] },
     (details, callback) => {
+      if (!isAppRequest(details)) return callback({})
       const headers = { ...details.responseHeaders }
       const preflight = pendingPreflightRequests.get(details.id)
       pendingPreflightRequests.delete(details.id)
@@ -175,6 +271,7 @@ function installCorsHeaders() {
 
 app.whenReady().then(() => {
   installCorsHeaders()
+  lockDownPermissions()
   lockDownOAuth2Session()
   createWindow()
 
@@ -190,13 +287,6 @@ app.on('window-all-closed', () => {
   // On macOS apps stay in the menu bar after closing all windows
   if (process.platform !== 'darwin') {
     app.quit()
-  }
-})
-
-// IPC: renderer can request cert acceptance for a specific fingerprint
-ipcMain.on('accept-certificate', (_event, fingerprint) => {
-  if (typeof fingerprint === 'string' && fingerprint.length > 0) {
-    acceptedCertFingerprints.add(fingerprint)
   }
 })
 

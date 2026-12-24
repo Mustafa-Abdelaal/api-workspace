@@ -12,8 +12,6 @@ declare global {
         electron: string
       }
       isDesktop: true
-      onCertificateError: (callback: (...args: unknown[]) => void) => void
-      acceptCertificate: (fingerprint: string) => void
       /** Sends a GET with a body from the main process, since `fetch` refuses one. Optional:
        *  a shell without it can't send such a request to a private host. */
       sendGetWithBody?: (

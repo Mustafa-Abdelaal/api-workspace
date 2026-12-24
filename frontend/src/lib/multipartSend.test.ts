@@ -145,8 +145,6 @@ describe('sending Form-data', () => {
     window.electronAPI = {
       versions: { node: '20', chrome: '120', electron: '30' },
       isDesktop: true,
-      onCertificateError: vi.fn(),
-      acceptCertificate: vi.fn(),
       oauth2Authorize: vi.fn(),
     }
     const file = new File(['12345'], 'face.png', { type: 'image/png' })

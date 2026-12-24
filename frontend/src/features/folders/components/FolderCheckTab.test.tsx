@@ -181,8 +181,6 @@ describe('FolderCheckTab', () => {
     window.electronAPI = {
       versions: { node: 'test', chrome: 'test', electron: 'test' },
       isDesktop: true,
-      onCertificateError: () => {},
-      acceptCertificate: () => {},
       oauth2Authorize: async () => ({ cancelled: true }),
       sendGetWithBody: async (_id: number, request: { url: string; headers: Record<string, string>; body: Uint8Array }) => {
         recorded = request

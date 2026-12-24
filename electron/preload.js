@@ -11,9 +11,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     electron: process.versions.electron,
   },
   isDesktop: true,
-  // Allow renderer to request certificate error decisions from main
-  onCertificateError: (callback) => ipcRenderer.on('certificate-error', callback),
-  acceptCertificate: (fingerprint) => ipcRenderer.send('accept-certificate', fingerprint),
   // A GET with a body, which fetch refuses: main sends it. `abortGetWithBody` cancels it.
   sendGetWithBody: (id, request) => ipcRenderer.invoke('http:get-with-body', id, request),
   abortGetWithBody: (id) => ipcRenderer.send('http:abort', id),

@@ -14,8 +14,9 @@ const MAX_REDIRECTS = 5
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 // Written here from the bytes actually sent, or (accept-encoding) limited to what we can decode.
 const OWN_HEADERS = ['content-length', 'transfer-encoding', 'connection', 'accept-encoding']
-// A redirect to another origin must not carry the first one's credentials (as fetch does).
-const ORIGIN_BOUND_HEADERS = ['authorization', 'cookie', 'proxy-authorization', 'host']
+// All a redirect to another origin may carry. Any other header (X-API-Key, X-Auth-Token, a name
+// only that API knows) and the body can hold the first origin's secrets.
+const CROSS_ORIGIN_HEADERS = ['accept', 'accept-encoding', 'user-agent']
 const CONNECT_ERROR =
   /^(ECONN|ENOTFOUND|EHOST|ENET|ETIMEDOUT|EAI_|EPROTO|EPIPE|EADDR|ERR_SSL)/
 const CERTIFICATE_ERROR = /CERT|UNABLE_TO_(VERIFY|GET_ISSUER)/
@@ -33,6 +34,12 @@ function certificates() {
 function withoutHeaders(headers, names) {
   return Object.fromEntries(
     Object.entries(headers).filter(([name]) => !names.includes(name.toLowerCase()))
+  )
+}
+
+function onlyHeaders(headers, names) {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([name]) => names.includes(name.toLowerCase()))
   )
 }
 
@@ -133,7 +140,10 @@ async function sendGetWithBody({ url, headers, body } = {}, signal) {
       if (redirects === MAX_REDIRECTS) {
         return { error: 'failed', message: `More than ${MAX_REDIRECTS} redirects` }
       }
-      if (next.origin !== target.origin) sent = withoutHeaders(sent, ORIGIN_BOUND_HEADERS)
+      if (next.origin !== target.origin) {
+        payload = new Uint8Array()
+        sent = onlyHeaders(sent, CROSS_ORIGIN_HEADERS)
+      }
       // 303 See Other asks for the next page without the body, as most clients do.
       if (response.statusCode === 303) {
         payload = new Uint8Array()

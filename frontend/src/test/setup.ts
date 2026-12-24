@@ -70,8 +70,6 @@ beforeEach(() => {
   window.electronAPI = {
     versions: { node: 'test', chrome: 'test', electron: 'test' },
     isDesktop: true,
-    onCertificateError: () => {},
-    acceptCertificate: () => {},
     oauth2Authorize: async () => ({ cancelled: true as const }),
   }
 })
