@@ -57,6 +57,10 @@ While Login with iSupply is on, a linked account signs in only that way. Its pas
 
 ---
 
+After 10 sign-in tries in a minute for one email, the form says **Too many tries. Wait 1 min.** Wait a minute and try again.
+
+---
+
 ## Your Profile
 
 Click your email in the top-right corner of the workspace header to open your **Profile**. Its header carries the same avatar account menu as the workspace (theme, Anime effects, Keyboard shortcuts and Log out are all in it; the menu's Profile item is marked as the page you are on), so you're not stuck without them just because you've navigated away from the main workspace. From here you can:

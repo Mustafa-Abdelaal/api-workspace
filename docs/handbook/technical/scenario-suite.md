@@ -113,7 +113,9 @@ When multiple threads within one step all extract the same variable key, the mer
 
 ## The Concurrency Timeline: literal wall-clock anchoring
 
-Each thread's fire and response moments are captured using a high-resolution, monotonic client-side timer. What makes the timeline genuinely useful for proving a race (rather than just looking suggestive) is that each thread's fire moment is anchored back to the run's real start moment — a genuine wall-clock timestamp captured once, right when the run began. That anchoring is what lets the hover tooltip show an absolute, literal time ("fired at 14:32:07.418, responded at 14:32:07.502") rather than only a relative offset that only means something inside one browser session. A literal wall-clock timestamp is portable — you can compare it against your target server's own logs, a database's `updated_at` column, or another observability tool entirely, which a purely relative number never lets you do.
+Each thread's fire and response moments are captured using a high-resolution, monotonic client-side timer. The fire moment is when the app handed the request to the browser, not when it reached the network, so it does not prove two requests overlapped. Each thread's fire moment is anchored back to the run's real start moment — a genuine wall-clock timestamp captured once, right when the run began. That anchoring is what lets the hover tooltip show an absolute, literal time ("started 14:32:07.418, responded at 14:32:07.502") rather than only a relative offset that only means something inside one browser session. A literal wall-clock timestamp is portable — you can compare it against your target server's own logs, a database's `updated_at` column, or another observability tool entirely, which a purely relative number never lets you do.
+
+Direct GET and HEAD sends use `cache: 'no-store'` (`dispatchDirect`), because Chromium's HTTP cache lets identical GETs reach the network only one at a time; on other methods it would only cost an extra CORS preflight per send. The **May be queued** chip comes from `lib/detectSerializedExecution.ts`.
 
 ---
 

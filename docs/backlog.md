@@ -19,7 +19,15 @@ The owner promoted these for 24 hours so the night run can build them, and re-ch
 
 Drawn from the 18 research reports in [research/findings](research/findings). Nothing here is promoted.
 
-In progress 2026-12-24 (not open items): the direct-send HTTP cache false pass and misleading run-screen badge; rate limits on login, register and IAM exchange; the redirect header leak and two missing blocked cloud addresses in the relay; the desktop window, permission and certificate hole; false contract alarms on number enums and either-shape fields; silent Postman import losses (turned-off variables, `{{$guid}}` style); big whole numbers shown wrong in the response tree.
+Shipped 2026-12-24: the direct-send HTTP cache false pass and misleading run-screen badge (`926bb884`); rate limits on login, register and IAM exchange, the redirect header leak and two missing blocked cloud addresses in the relay (`607531c0`); the desktop window, permission and certificate hole (`18abf28e`).
+
+In progress 2026-12-24 (not open items): false contract alarms on number enums and either-shape fields; silent Postman import losses (turned-off variables, `{{$guid}}` style); big whole numbers shown wrong in the response tree.
+
+Follow-ups from those fixes, *Proposed*:
+
+- `DESKTOP-VIEW-RELOAD-BLANK` (P3, S): in the packaged app, **View > Reload** after the app has changed its address (for example to `/workspace`) probably gives a blank window; not tested.
+- `VERIFY-ELECTRON` (P2, S): `scripts/verify.sh` does not check `electron/`. **Needs the owner's OK:** it changes a verification gate.
+- `SEC-REDIRECT-NEUTRAL-HEADER` (P3, S): a secret in a custom header under a neutral name (`X-Client: {{secret}}`, typed by hand or a project default) still follows a redirect to another site through the proxy.
 
 Updates to the existing concurrency items are under [real concurrency](#proposed-2026-12-14-real-concurrency-needs-an-adr-first).
 

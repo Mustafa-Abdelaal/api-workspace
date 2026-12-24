@@ -6,6 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/workflows/09-run-result-passed.png`, `10-run-result-serialized-warning.png`, `12-run-genuine-parallelism.png`, `13-run-genuine-parallelism-assertions.png` | `visual-guide-workflows.md` (prose and alt text already corrected) | the "ms spread" note and the amber serialization sentence are gone; a **May be queued** chip sits in the step heading and a timeline row shows only the duration | `926bb884` |
 | `images/folders/07-context-menu.png` and any other shot of an open folder right-click or **⋯** menu | `visual-guide-folders.md` (prose and alt text already corrected) | the menu now also lists **Check folder** (and **New workflow from folder**) between New Subfolder and Move to… | `fa24b632` |
 | any shot of the Response panel's toolbar after a Send, or of a History tab's response | `visual-guide-endpoints-and-contract.md`, `visual-guide-history.md` | a new **Copy bug report** icon button sits beside **Copy response body** | `6d8b9618` |
 | any shot with an open dialog or the narrow-window sidebar drawer | any visual guide | the page behind is dimmed a bit more and no longer blurred (a small difference) | `ee9d43bf` |

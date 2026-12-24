@@ -30,3 +30,7 @@ Approach 2: inject CORS headers inside the Electron process via `installLocalhos
 - If the backend ever starts sending its own `Access-Control-Allow-Origin` for localhost (e.g., via `APP_URL`), the injected header is skipped — no conflict.
 - This technique is specific to Electron's `session.webRequest` API and does not apply to the web browser context.
 - The deliverable description in `docs/phase-5.md` (line 45) references "Electron's native HTTP stack" — the more precise description is `session.webRequest` header injection; the ADR is the authoritative record.
+
+## Update (2026-12-24)
+
+The scope is no longer the `localhost`/`127.0.0.1` URL filter. The function is now `installCorsHeaders()` and covers every host, because the desktop app sends to any API. It is limited by who asks instead: only requests from the top frame of the main window are rewritten. Other windows and embedded frames keep the browser's CORS rules.

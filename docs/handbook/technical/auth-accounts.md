@@ -28,6 +28,12 @@ Either path finishes the same way: any existing session under the same device na
 
 ---
 
+## Attempt limits
+
+Login allows 10 attempts a minute per account and client address, and 120 a minute per address (the only limit on an access-token login). Both parts matter: coworkers share an office address, and a limit on the account alone would let anyone lock a member out. The account is looked up with the login's own query (`AuthService::accountIdForEmail`), because the database ignores case, accents and invisible characters in an email; an email with no account counts by its lowercased text. Every attempt counts, successful ones too. A login email longer than 255 characters is refused with a 422, as on registration. Register and iSupply exchange allow 60 a minute per address. Over a limit the answer is 429 with `Retry-After`. Limits use the connecting address; `X-Forwarded-For` is not trusted.
+
+---
+
 ## Login with iSupply (ADR 040)
 
 A third way in, separate from the endpoint above. It exists only when `IAM_SSO_ENABLED` is on and the IAM base URL, client id and client secret are all set. `GET /api/config` then carries an `iam_sso` block (`enabled`, `authorize_url`, `client_id`, never the secret); otherwise `POST /api/auth/iam/exchange` answers 404.
