@@ -141,6 +141,9 @@ export function isStoppedOrTimedOut(statusText: string | null | undefined): stat
 export interface DispatchOptions {
   /** Abort to cancel the request: it resolves with `status: 0` and `DISPATCH_CANCELLED_MESSAGE`. */
   signal?: AbortSignal
+  /** Names of the headers the request's auth writes (`authInjectionKeys`): an API key can sit under any
+   * name, so the proxy is told which ones to keep from another site on a redirect. */
+  credentialHeaders?: string[]
 }
 
 interface AbortGuard {
@@ -241,7 +244,7 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   try {
     return !viaProxy
       ? await dispatchDirect(normalized, request.url, guard, viaDesktop)
-      : await dispatchViaProxy(normalized, request.url, guard)
+      : await dispatchViaProxy(normalized, request.url, guard, (options.credentialHeaders ?? []).filter(Boolean))
   } finally {
     guard.dispose()
   }
@@ -395,11 +398,12 @@ async function dispatchDirect(
 
 /** A Form-data or Binary request as the proxy's multipart upload: its parts in order (or its one
  * `binary` file), the headers as one JSON text. */
-function proxyUploadForm(request: ExecutionRequest): FormData {
+function proxyUploadForm(request: ExecutionRequest, credentialHeaders: string[]): FormData {
   const form = new FormData()
   form.append('method', request.method)
   form.append('url', request.url)
   form.append('headers', JSON.stringify(request.headers))
+  credentialHeaders.forEach((name) => form.append('credential_headers[]', name))
   const binary = request.binary && getPickedFile(request.binary.fileId)
   if (binary) form.append('binary', binary, binary.name)
   ;(request.multipart ?? []).forEach((part, i) => {
@@ -414,13 +418,20 @@ function proxyUploadForm(request: ExecutionRequest): FormData {
   return form
 }
 
-async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
+async function dispatchViaProxy(
+  request: ExecutionRequest,
+  originalUrl: string,
+  guard: AbortGuard,
+  credentialHeaders: string[],
+): Promise<DispatchResult> {
   const start = performance.now()
 
   try {
     const response = await apiFetch<ExecutionResponse>('/proxy/dispatch', {
       method: 'POST',
-      body: request.multipart || request.binary ? proxyUploadForm(request) : JSON.stringify(request),
+      body: request.multipart || request.binary
+        ? proxyUploadForm(request, credentialHeaders)
+        : JSON.stringify(credentialHeaders.length > 0 ? { ...request, credential_headers: credentialHeaders } : request),
       signal: guard.signal,
     })
 

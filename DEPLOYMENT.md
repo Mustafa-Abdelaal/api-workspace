@@ -164,6 +164,9 @@ MAIL_PASSWORD=...
 MAIL_FROM_ADDRESS=no-reply@your-domain.example
 ```
 
+The sign-in limits are exact only with `CACHE_STORE=redis` or `database`; `file` loses counts under parallel requests.
+Set up Redis, or the `cache` tables (no migration here creates them), before switching, or sign-in fails.
+
 `FRONTEND_URL` is the web app's root. The invite email a newly provisioned
 project member receives links to `<FRONTEND_URL>/login`. The email is sent after
 the API response goes out, so no queue worker is needed. If sending fails, the

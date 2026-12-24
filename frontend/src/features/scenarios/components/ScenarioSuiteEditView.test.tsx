@@ -716,6 +716,30 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     expect(called).toBe(true)
   })
 
+  it("tells the proxy which header a step's API key goes in on dry run", async () => {
+    // Tests default `window.electronAPI` to a stub, which sends direct; `test/setup.ts` puts it back.
+    delete (window as { electronAPI?: unknown }).electronAPI
+    let sent: { credential_headers?: string[] } = {}
+    server.use(
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        sent = (await request.json()) as typeof sent
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    const suite: ScenarioSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{
+        ...mockScenarioSuites[0].steps[0], endpoint_id: null, method: 'GET', url: 'https://api.example.com/x',
+        auth_type: 'api_key', auth_config: { type: 'api_key', keyHeader: 'X-Access-Code' },
+      }],
+    }
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />)
+    openStep(1)
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(sent.credential_headers).toEqual(['X-Access-Code']))
+  })
+
   it('a GET step with a body can’t be sent directly to a private address on dry run, and says why', async () => {
     const sent = vi.fn()
     server.use(

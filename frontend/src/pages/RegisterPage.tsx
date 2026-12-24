@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { useRegister } from '@/features/auth/queries/useAuthMutations'
+import { signInErrorMessage } from '@/features/auth/signInError'
 import { useAppConfig } from '@/hooks/useAppConfig'
 
 function validateRegisterForm(
@@ -107,7 +108,7 @@ export function RegisterPage() {
   const globalError =
     register.isError && !(register.error instanceof ApiError && register.error.status === 422)
       ? (register.error instanceof ApiError
-          ? register.error.payload.message
+          ? signInErrorMessage(register.error)
           : 'An unexpected error occurred.')
       : null
 

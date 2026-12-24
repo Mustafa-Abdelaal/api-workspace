@@ -36,6 +36,13 @@ class ProxyRequestRequest extends FormRequest
             'url' => ['required', 'string', 'url:http,https'],
             /** @example [{"key":"Accept","value":"application/json","enabled":true}] */
             'headers' => ['array'],
+            /**
+             * Names of the `headers` that carry a credential. They are not sent on when the target redirects to another origin; common names such as Authorization and X-API-Key never are.
+             *
+             * @example ["X-Access-Code"]
+             */
+            'credential_headers' => ['nullable', 'array'],
+            'credential_headers.*' => ['nullable', 'string'],
             /** @example quantity=2&sku=ABC-123 */
             'body' => ['nullable', 'string', 'prohibits:parts,binary'],
             /**

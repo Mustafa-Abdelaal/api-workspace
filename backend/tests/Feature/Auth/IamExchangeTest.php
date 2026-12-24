@@ -92,6 +92,20 @@ class IamExchangeTest extends TestCase
             && $request['redirect_uri'] === 'http://127.0.0.1/oauth2/callback');
     }
 
+    public function test_the_exchange_is_limited_per_client_address(): void
+    {
+        $this->fakeIam();
+        for ($i = 0; $i < 60; $i++) {
+            $this->postJson(self::URL, [])->assertStatus(422);
+        }
+
+        $this->postJson(self::URL, $this->payload())->assertStatus(429)->assertHeader('Retry-After');
+        Http::assertNothingSent();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->postJson(self::URL, $this->payload())->assertOk();
+    }
+
     public function test_an_existing_account_is_linked_by_email_ignoring_case(): void
     {
         $user = User::factory()->create(['email' => 'maya@example.com']);

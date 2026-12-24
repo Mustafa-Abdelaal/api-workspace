@@ -19,6 +19,7 @@ final class ProxyRequestDTO extends BaseDTO
      * @param  array<string, string>  $headers
      * @param  list<array{name: string, value: ?string, file: ?UploadedFile}>|null  $parts  Form-data fields in order, for a multipart send; `null` for a plain body.
      * @param  ?UploadedFile  $binary  One file sent as the whole body (a Binary send); `null` for any other body.
+     * @param  list<string>  $credentialHeaders  Names of the headers that carry a credential, kept from another origin on a redirect.
      */
     public function __construct(
         public readonly string $method,
@@ -27,6 +28,7 @@ final class ProxyRequestDTO extends BaseDTO
         public readonly ?string $body,
         public readonly ?array $parts = null,
         public readonly ?UploadedFile $binary = null,
+        public readonly array $credentialHeaders = [],
     ) {}
 
     public static function fromArray(array $data): static
@@ -46,6 +48,7 @@ final class ProxyRequestDTO extends BaseDTO
             body: $data['body'] ?? null,
             parts: $parts,
             binary: $data['binary'] ?? null,
+            credentialHeaders: array_values(array_filter($data['credential_headers'] ?? [], is_string(...))),
         );
     }
 
@@ -65,6 +68,8 @@ final class ProxyRequestDTO extends BaseDTO
             'method' => ['required', 'string', 'in:GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS'],
             'url' => ['required', 'string', 'url:http,https'],
             'headers' => ['array'],
+            'credential_headers' => ['nullable', 'array'],
+            'credential_headers.*' => ['nullable', 'string'],
             'body' => ['nullable', 'string', 'prohibits:parts,binary'],
             'binary' => ['nullable', 'file', 'max:'.self::MAX_FILE_KB, 'prohibits:parts'],
             'parts' => ['nullable', 'array', 'max:'.self::MAX_PARTS],

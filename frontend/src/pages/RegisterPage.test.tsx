@@ -324,6 +324,20 @@ describe('RegisterPage', () => {
     expect(banner).toHaveClass('text-red-700', 'dark:text-destructive')
   })
 
+  it('says to wait when registering is over the attempt limit', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () => HttpResponse.json({ message: 'Too Many Attempts.' }, { status: 429 })),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText('Too many tries. Wait 1 min.')).toBeInTheDocument()
+  })
+
   // ── Pending state ─────────────────────────────────────────────────────────
 
   it('shows "Creating account…" and disables the button while in flight', async () => {

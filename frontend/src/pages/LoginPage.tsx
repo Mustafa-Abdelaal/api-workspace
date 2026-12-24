@@ -10,6 +10,7 @@ import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { getSanctumDeviceName } from '@/lib/constants'
 import { useIamLogin, useLogin } from '@/features/auth/queries/useAuthMutations'
 import { IamSignIn } from '@/features/auth/components/IamSignIn'
+import { signInErrorMessage } from '@/features/auth/signInError'
 import { cancelAuthorization } from '@/lib/oauth2Authorize'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { playEffect } from '@/lib/sakuga'
@@ -91,6 +92,8 @@ export function LoginPage() {
                 ? BEARER_TOKEN_PASTED_MESSAGE
                 : err.payload.errors?.token?.[0] ?? 'Invalid token. Please check and try again.',
             )
+          } else {
+            setTokenFieldError(err instanceof ApiError ? signInErrorMessage(err) : 'An unexpected error occurred.')
           }
         },
       },
@@ -103,7 +106,7 @@ export function LoginPage() {
     login.isError &&
     activeTab === 'credentials' &&
     !(login.error instanceof ApiError && login.error.status === 422)
-      ? (login.error instanceof ApiError ? login.error.payload.message : 'An unexpected error occurred.')
+      ? (login.error instanceof ApiError ? signInErrorMessage(login.error) : 'An unexpected error occurred.')
       : null
 
   return (

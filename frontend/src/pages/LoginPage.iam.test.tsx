@@ -110,6 +110,19 @@ describe('LoginPage — Login with iSupply', () => {
     expect(useAuthStore.getState().token).toBeNull()
   })
 
+  it('says to wait when iSupply sign-in is over the attempt limit', async () => {
+    offerIam()
+    desktopWindow({ code: 'auth-code', error: null, error_description: null })
+    server.use(
+      http.post(`${API}/auth/iam/exchange`, () => HttpResponse.json({ message: 'Too Many Attempts.' }, { status: 429 })),
+    )
+    renderLoginPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: BUTTON }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Wait 1 min.')
+  })
+
   it("shows the server's refusal and stays on the page", async () => {
     offerIam()
     desktopWindow({ code: 'auth-code', error: null, error_description: null })

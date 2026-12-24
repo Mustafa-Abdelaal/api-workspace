@@ -126,6 +126,27 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
   })
 
+  it('tells the proxy which header the API key goes in', async () => {
+    // Tests default `window.electronAPI` to a stub, which sends direct; `test/setup.ts` puts it back.
+    delete (window as { electronAPI?: unknown }).electronAPI
+    let sent: { credential_headers?: string[] } = {}
+    server.use(
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        sent = (await request.json()) as typeof sent
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'api_key', authConfig: { type: 'api_key', keyHeader: 'X-Access-Code' } }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(result.current.status).toBe('success')
+    expect(sent.credential_headers).toEqual(['X-Access-Code'])
+  })
+
   it('Send keeps a preview tab open', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ ok: true })))
     seedDraft()

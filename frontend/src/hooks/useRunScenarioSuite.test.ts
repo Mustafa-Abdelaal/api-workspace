@@ -164,6 +164,30 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[0].threads[0].status).toBe('success')
   })
 
+  it("tells the proxy which header a step's API key goes in", async () => {
+    // Tests default `window.electronAPI` to a stub, which sends direct; `test/setup.ts` puts it back.
+    delete (window as { electronAPI?: unknown }).electronAPI
+    const sent: unknown[] = []
+    server.use(
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        sent.push(((await request.json()) as { credential_headers?: string[] }).credential_headers)
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    const keySuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], auth_type: 'api_key', auth_config: { type: 'api_key', keyHeader: 'X-Access-Code' } }],
+    }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(keySuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(sent).toEqual([['X-Access-Code']])
+  })
+
   it("fails a path-only step with the missing-host message, and sends nothing, when the project has no base URL", async () => {
     let proxyCalled = false
     server.use(

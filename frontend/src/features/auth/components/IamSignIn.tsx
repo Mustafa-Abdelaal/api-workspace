@@ -1,6 +1,7 @@
 import { Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/lib/api'
+import { signInErrorMessage } from '@/features/auth/signInError'
 import { canCancelAuthorization, cancelAuthorization } from '@/lib/oauth2Authorize'
 
 interface IamSignInProps {
@@ -12,7 +13,7 @@ interface IamSignInProps {
 }
 
 function describe(error: Error): string {
-  if (error instanceof ApiError) return error.payload.errors?.iam?.[0] ?? error.payload.message
+  if (error instanceof ApiError) return error.payload.errors?.iam?.[0] ?? signInErrorMessage(error)
   return error.message
 }
 

@@ -173,11 +173,12 @@ describe('sending Form-data', () => {
     const answer = { status: 201, statusText: 'Created', headers: {}, body: '', durationMs: 4 }
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(answer), { status: 200 }))
 
-    const result = await dispatch(request)
+    const result = await dispatch(request, { credentialHeaders: ['X-Pat'] })
 
     expect(result.response.status).toBe(201)
     const [path, init] = fetchSpy.mock.calls[0]
     expect(String(path)).toContain('/proxy/dispatch')
+    expect((init?.body as FormData).getAll('credential_headers[]')).toEqual(['X-Pat'])
     const form = init?.body as FormData
     expect(form).toBeInstanceOf(FormData)
     expect(form.get('method')).toBe('POST')

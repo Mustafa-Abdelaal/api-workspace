@@ -98,6 +98,25 @@ class AuthControllerTest extends TestCase
             ->assertJsonValidationErrors(['name', 'email', 'password']);
     }
 
+    public function test_register_is_limited_per_client_address(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->postJson('/api/auth/register', [])->assertStatus(422);
+        }
+
+        $payload = [
+            'name' => 'Ada Lovelace',
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ];
+        $this->postJson('/api/auth/register', $payload)->assertStatus(429)->assertHeader('Retry-After');
+        $this->assertDatabaseCount('users', 0);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->postJson('/api/auth/register', $payload)->assertStatus(201);
+    }
+
     // -------------------------------------------------------------------------
     // POST /api/auth/login
     // -------------------------------------------------------------------------
@@ -201,6 +220,76 @@ class AuthControllerTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['email', 'password'])
             ->assertJsonMissingValidationErrors(['device_name']);
+    }
+
+    public function test_login_is_limited_per_email_and_client_address(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+        User::factory()->create(['email' => 'grace@example.com']);
+
+        // MySQL finds the same account for every one of these spellings, so they share one count.
+        foreach (['ada@example.com', 'ADA@example.com', ' ada@example.com ', 'adá@example.com', "a\u{034F}da@example.com"] as $email) {
+            for ($i = 0; $i < 2; $i++) {
+                $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'wrong'])->assertStatus(422);
+            }
+        }
+
+        $ada = ['email' => 'ada@example.com', 'password' => 'password'];
+        $this->postJson('/api/auth/login', $ada)->assertStatus(429)->assertHeader('Retry-After');
+
+        // A coworker behind the same office address, and the same person elsewhere, still get in.
+        $this->postJson('/api/auth/login', ['email' => 'grace@example.com', 'password' => 'password'])->assertStatus(200);
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->postJson('/api/auth/login', $ada)->assertStatus(200);
+
+        $this->travel(61)->seconds();
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->postJson('/api/auth/login', $ada)->assertStatus(200);
+    }
+
+    public function test_login_is_limited_for_an_email_without_an_account(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $email = $i % 2 ? 'nobody@example.com' : 'NOBODY@example.com';
+            $this->postJson('/api/auth/login', ['email' => $email, 'password' => 'wrong'])->assertStatus(422);
+        }
+
+        $this->postJson('/api/auth/login', ['email' => 'nobody@example.com', 'password' => 'wrong'])->assertStatus(429);
+    }
+
+    // MySQL skips U+034F when it compares, so padding would find the account while the limit, which
+    // reads only the first 255 characters, counted each padding as a new email.
+    public function test_login_rejects_an_email_padded_past_the_column_length(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+
+        $this->postJson('/api/auth/login', ['email' => 'a'.str_repeat("\u{034F}", 255).'da@example.com', 'password' => 'password'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email' => 'must not be greater than 255 characters']);
+    }
+
+    public function test_one_client_cannot_get_around_the_login_limit_by_varying_the_email(): void
+    {
+        for ($i = 0; $i < 120; $i++) {
+            $this->postJson('/api/auth/login', ['email' => "probe-{$i}@example.com", 'password' => 'wrong'])->assertStatus(422);
+        }
+
+        $this->postJson('/api/auth/login', ['email' => 'probe-new@example.com', 'password' => 'wrong'])->assertStatus(429);
+    }
+
+    // Token logins carry no email, so coworkers behind one address must not share one small count.
+    public function test_token_logins_only_count_toward_the_client_address_limit(): void
+    {
+        for ($i = 0; $i < 11; $i++) {
+            $this->postJson('/api/auth/login', ['token' => "unknown-{$i}", 'device_name' => 'cli'])->assertStatus(422);
+        }
+    }
+
+    public function test_login_rejects_an_email_that_is_not_a_string(): void
+    {
+        $this->postJson('/api/auth/login', ['email' => ['ada@example.com'], 'password' => 'password'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
     }
 
     public function test_login_without_device_name_uses_the_default_device(): void

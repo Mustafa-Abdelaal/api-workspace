@@ -82,6 +82,27 @@ class ProxyUploadTest extends TestCase
         Http::assertSent(fn (HttpClientRequest $request) => str_contains($request->body(), 'name="blank"'));
     }
 
+    public function test_dispatch_drops_the_headers_an_upload_names_as_credentials_on_a_redirect_to_another_origin(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 307, ['Location' => 'https://1.1.1.1/landing']),
+            'https://1.1.1.1/*' => Http::response('ok', 200),
+        ]);
+
+        $this->upload(User::factory()->create(), [
+            'method' => 'POST',
+            'url' => 'https://93.184.215.14/upload',
+            'headers' => json_encode(['X-Pat' => 'secret', 'X-Request-Id' => 'r-1']),
+            'credential_headers' => ['X-Pat'],
+            'parts' => [['name' => 'title', 'value' => 'Holiday']],
+        ])->assertStatus(200)->assertJsonPath('status', 200);
+
+        $sent = Http::recorded()->map(fn (array $pair) => $pair[0]);
+        $this->assertTrue($sent[0]->hasHeader('X-Pat', 'secret'));
+        $this->assertFalse($sent[1]->hasHeader('X-Pat'));
+        $this->assertTrue($sent[1]->hasHeader('X-Request-Id', 'r-1'));
+    }
+
     public function test_dispatch_keeps_the_multipart_body_on_a_307_redirect_and_drops_it_on_a_303(): void
     {
         $user = User::factory()->create();

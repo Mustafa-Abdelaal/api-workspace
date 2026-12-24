@@ -21,6 +21,7 @@ import {
   type FolderCheckOutcome,
   type FolderCheckRequestContext,
 } from '@/lib/folderCheck'
+import { authInjectionKeys } from '@/lib/authInjector'
 import { buildEnvironmentScope, buildVariableMap } from '@/lib/interpolation'
 import { dispatch } from '@/lib/requestDispatcher'
 import { useUIStore } from '@/lib/store'
@@ -84,7 +85,9 @@ export function useFolderCheck(tabId: string, projectId: string, folderId: strin
       if (reason) {
         outcome = { kind: 'skipped', reason }
       } else {
-        const { response } = await dispatch(built.request, { signal: controller.signal })
+        const { authType, authConfig } = context.inherited
+        const credentialHeaders = authInjectionKeys(endpoint.auth_type, endpoint.auth_config, authType, authConfig).headers
+        const { response } = await dispatch(built.request, { signal: controller.signal, credentialHeaders })
         if (controller.signal.aborted) return
         // A contract that can't be loaded leaves the reply unchecked, never passed.
         const contract = await loadResponseContract(queryClient, endpoint).catch(() => null)

@@ -17,7 +17,8 @@ class IamExchangeController extends BaseController
      *
      * Exchanges an iSupply IAM authorization code (PKCE) for a Postboy sign-in, returning the same
      * body as a password login. The first sign-in creates the account. A refused exchange answers
-     * 422; while Login with iSupply is switched off the answer is 404. No token is needed.
+     * 422; while Login with iSupply is switched off the answer is 404. Limited to 60 requests a
+     * minute per client address (429). No token is needed.
      */
     public function __invoke(IamExchangeRequest $request): JsonResponse
     {

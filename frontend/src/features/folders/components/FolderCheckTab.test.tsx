@@ -112,6 +112,23 @@ describe('FolderCheckTab', () => {
     expect(sentPaths()).toEqual(['GET /nested', 'GET /first', 'GET /second'])
   })
 
+  it("tells the proxy which header an endpoint's API key goes in", async () => {
+    // Tests default `window.electronAPI` to a stub, which sends direct; `test/setup.ts` puts it back.
+    delete (window as { electronAPI?: unknown }).electronAPI
+    serve([endpoint('keyed', '/keyed', { auth_type: 'api_key', auth_config: { type: 'api_key', keyHeader: 'X-Access-Code' } })])
+    const named: unknown[] = []
+    server.use(
+      http.post(`${API}/proxy/dispatch`, async ({ request }) => {
+        named.push(((await request.json()) as { credential_headers?: string[] }).credential_headers)
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 })
+      }),
+    )
+    open()
+    await finished()
+
+    expect(named).toEqual([['X-Access-Code']])
+  })
+
   it('lists problems on top, folds what passed and what had no contract, and opens a row', async () => {
     serve(
       [

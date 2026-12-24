@@ -489,6 +489,23 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.response.durationMs).toBe(42)
   })
 
+  it('names the headers that carry the auth, so the proxy keeps them from another site', async () => {
+    let sent: unknown = null
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    const spec = { method: 'GET', url: URL, headers: { 'X-Access-Code': 'k' }, body: null }
+
+    const result = await dispatch(spec, { credentialHeaders: ['X-Access-Code', ''] })
+
+    expect(sent).toEqual({ ...spec, credential_headers: ['X-Access-Code'] })
+    // Not part of the request itself, which is what History keeps.
+    expect(result.request).toEqual(spec)
+  })
+
   it('hands a GET with a body to the proxy, which sends it', async () => {
     let sent: unknown = null
     server.use(

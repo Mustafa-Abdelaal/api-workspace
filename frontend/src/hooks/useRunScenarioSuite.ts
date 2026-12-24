@@ -487,7 +487,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
           const firedAtMs = performance.now()
           const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
           recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)
-          const result = await dispatch(request, { signal })
+          const result = await dispatch(request, { signal, credentialHeaders: credentialKeys.headers })
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
             suite.id,

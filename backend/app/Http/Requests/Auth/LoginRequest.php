@@ -15,7 +15,7 @@ class LoginRequest extends FormRequest
     {
         return [
             /** @example maya.cohen@example.com */
-            'email' => ['required_without:token', 'nullable', 'string', 'email'],
+            'email' => ['required_without:token', 'nullable', 'string', 'email', 'max:255'],
             /** @example correct-horse-42 */
             'password' => ['required_without:token', 'nullable', 'string'],
             // Matched verbatim against personal_access_tokens.token — no hashing. See AuthService::resolveUserFromToken().

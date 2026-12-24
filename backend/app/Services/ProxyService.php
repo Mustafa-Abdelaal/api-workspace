@@ -34,8 +34,9 @@ class ProxyService
 
     // On top of filter_var's private/reserved ranges and Symfony's IpUtils::PRIVATE_SUBNETS
     // (loopback, RFC 1918, link-local, CGNAT, IPv4-mapped/-compatible, 6to4, Teredo, NAT64,
-    // documentation): multicast, deprecated site-local and the IPv6 discard prefix.
-    private const EXTRA_BLOCKED_SUBNETS = ['224.0.0.0/4', 'ff00::/8', 'fec0::/10', '100::/64'];
+    // documentation): multicast, deprecated site-local, the IPv6 discard prefix, IETF protocol
+    // assignments (Oracle Cloud's classic metadata address is in it) and Azure's host-services address.
+    private const EXTRA_BLOCKED_SUBNETS = ['224.0.0.0/4', 'ff00::/8', 'fec0::/10', '100::/64', '192.0.0.0/24', '168.63.129.16/32'];
 
     /**
      * Every hop is parsed with the same URI parser the HTTP client uses, resolved once,
@@ -94,7 +95,7 @@ class ProxyService
             $redirectMs += $this->durationMs($hopStart);
 
             $next = UriResolver::resolve($uri, new Uri($location));
-            [$method, $body, $headers] = $this->redirectedRequest($response->getStatusCode(), $method, $body, $headers, $uri, $next);
+            [$method, $body, $headers] = $this->redirectedRequest($response->getStatusCode(), $method, $body, $headers, $uri, $next, $dto->credentialHeaders);
             $url = (string) $next;
         }
     }
@@ -241,9 +242,10 @@ class ProxyService
      *
      * @param  array<string, string>  $headers
      * @param  string|list<array{name: string, value: ?string, file: ?UploadedFile}>|UploadedFile|null  $body
+     * @param  list<string>  $credentialHeaders
      * @return array{0: string, 1: string|list<array{name: string, value: ?string, file: ?UploadedFile}>|UploadedFile|null, 2: array<string, string>}
      */
-    private function redirectedRequest(int $status, string $method, string|array|UploadedFile|null $body, array $headers, UriInterface $from, UriInterface $to): array
+    private function redirectedRequest(int $status, string $method, string|array|UploadedFile|null $body, array $headers, UriInterface $from, UriInterface $to, array $credentialHeaders): array
     {
         if ($status === 303 || ($status <= 302 && ! in_array($method, ['GET', 'HEAD', 'OPTIONS'], true))) {
             $method = in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) ? $method : 'GET';
@@ -255,10 +257,30 @@ class ProxyService
             && $from->getHost() === $to->getHost()
             && $from->getPort() === $to->getPort();
         if (! $sameOrigin) {
-            $headers = $this->withoutHeaders($headers, ['authorization', 'cookie']);
+            $headers = array_filter($headers, fn (string $name) => ! $this->carriesCredential($name, $credentialHeaders), ARRAY_FILTER_USE_KEY);
         }
 
         return [$method, $body, $headers];
+    }
+
+    /**
+     * The headers the client says its auth writes (an API key goes in any header the user picks), and,
+     * for one typed by hand, any whose name reads like a credential: the rule that masks headers in saved
+     * copies (`Authorization`, `X-API-Key`, `PRIVATE-TOKEN`…) plus the session names it leaves out.
+     * Dropping one too many is safer than handing a key to another site; `Idempotency-Key` is the known
+     * name that only sounds like one.
+     *
+     * @param  list<string>  $credentialHeaders
+     */
+    private function carriesCredential(string $header, array $credentialHeaders): bool
+    {
+        $name = strtolower(trim($header));
+        if (in_array($name, array_map(fn (string $named) => strtolower(trim($named)), $credentialHeaders), true)) {
+            return true;
+        }
+
+        return $name !== 'idempotency-key'
+            && (SharedCopyRedactor::looksSecretLike($header) || preg_match('/cookie|session|jwt/', $name) === 1);
     }
 
     /**

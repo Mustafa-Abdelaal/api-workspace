@@ -706,7 +706,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       variables: sent.headerBodyVariableValues,
     })
     setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(built))
-    let result = await dispatch(request, { signal: controller.signal })
+    let result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
     // once and retry the exact same request once before surfacing it, instead of
@@ -724,7 +724,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
           setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
-          result = await dispatch(request, { signal: controller.signal })
+          result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
         }
       }
     } else if (result.response.status === 401 && loginForSend) {
@@ -738,7 +738,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           urlSecrets = [...retryBuilt.urlSecretValues]
           urlVariables = retryBuilt.urlVariableValues
           setLastExecutedRequest(runKey, request, credentialKeys, bodySecrets, urlSecrets, urlVariables, sentContext(retryBuilt))
-          result = await dispatch(request, { signal: controller.signal })
+          result = await dispatch(request, { signal: controller.signal, credentialHeaders: credentialKeys.headers })
         }
       }
     }

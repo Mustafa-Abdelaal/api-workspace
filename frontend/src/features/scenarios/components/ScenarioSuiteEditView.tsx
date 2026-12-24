@@ -37,6 +37,7 @@ import { getDTOForEndpoint } from '@/features/dtos/api'
 import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
+import { authInjectionKeys } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildEnvironmentScope, buildVariableMap, usesProjectDefault } from '@/lib/interpolation'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
@@ -755,7 +756,8 @@ export function ScenarioSuiteEditView({
     const { url, headers: headersOut, body: bodyOut } = request
 
     const epoch = scenarioSessionEpoch()
-    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
+    const credentialHeaders = authInjectionKeys(step.authType, step.authConfig, inherited.authType, inherited.authConfig).headers
+    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut }, { credentialHeaders })
 
     // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
     // `extract` rules must persist through the exact same upsert mutations the real Run

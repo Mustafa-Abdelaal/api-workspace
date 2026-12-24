@@ -201,6 +201,18 @@ describe('LoginPage', () => {
     )
   })
 
+  it('says to wait when the email form is over the attempt limit', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () => HttpResponse.json({ message: 'Too Many Attempts.' }, { status: 429 })),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.type(screen.getByLabelText('Email'), 'test@example.com')
+    await user.type(screen.getByLabelText('Password'), 'anything')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Too many tries. Wait 1 min.')).toBeInTheDocument()
+  })
+
   it('renders the global error banner text at a light-theme-passing contrast (audit P0-5, text-destructive on bg-destructive/10 measured 3.88:1)', async () => {
     server.use(
       http.post(`${API}/auth/login`, () =>
@@ -364,6 +376,30 @@ describe('LoginPage', () => {
     const input = screen.getByLabelText('Access Token')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id)
+  })
+
+  it('says to wait when the Token tab is over the attempt limit', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () => HttpResponse.json({ message: 'Too Many Attempts.' }, { status: 429 })),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), 'some-token')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Wait 1 min.')
+  })
+
+  it('shows any other server failure on the Token tab', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () => HttpResponse.json({ message: 'Service unavailable' }, { status: 503 })),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), 'some-token')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable')
   })
 
   it('shows a validation error when the token textarea is empty', async () => {

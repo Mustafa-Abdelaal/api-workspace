@@ -37,7 +37,7 @@ final class LoginDTO extends BaseDTO
     public static function rules(): array
     {
         return [
-            'email' => ['required_without:token', 'nullable', 'string', 'email'],
+            'email' => ['required_without:token', 'nullable', 'string', 'email', 'max:255'],
             'password' => ['required_without:token', 'nullable', 'string'],
             'token' => ['required_without_all:email,password', 'nullable', 'string'],
             'device_name' => ['nullable', 'string', 'max:255'],

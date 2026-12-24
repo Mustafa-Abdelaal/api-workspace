@@ -98,6 +98,12 @@ class AuthService extends BaseService
         ];
     }
 
+    /** The account a login with this email signs in to, matched as the login itself matches it. */
+    public function accountIdForEmail(string $email): ?string
+    {
+        return $this->getQuery()->where('email', $email)->value('id');
+    }
+
     private function resolveUserFromCredentials(?string $email, ?string $password): User
     {
         /** @var User|null $user */

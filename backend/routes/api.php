@@ -44,9 +44,9 @@ Route::get('health', HealthController::class);
 Route::get('config', ConfigController::class);
 
 Route::prefix('auth')->group(function () {
-    Route::post('register', [AuthController::class, 'register']);
-    Route::post('login', [AuthController::class, 'login']);
-    Route::post('iam/exchange', IamExchangeController::class);
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('iam/exchange', IamExchangeController::class)->middleware('throttle:iam-exchange');
 });
 
 // The Source Sync push (ADR 027 §5, ADR 028): no Sanctum user — it authenticates as the

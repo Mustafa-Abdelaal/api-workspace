@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
+use App\Services\AuthService;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Reference;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
@@ -47,6 +49,30 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(120)->by('ip|'.$request->ip()),
             ];
         });
+
+        // Per email *and* client IP: coworkers share one office IP, and a limit on the email alone would
+        // let anyone lock a member out. The per-IP cap stops one client from guessing across many emails,
+        // and is the only limit on a login with an access token, which carries no email.
+        RateLimiter::for('login', function (Request $request) {
+            $perIp = Limit::perMinute(120)->by('ip|'.$request->ip());
+            $email = $request->input('email');
+            if (! is_string($email) || $email === '') {
+                return $perIp;
+            }
+
+            // Counted per account the database finds: it ignores case, accents and invisible characters,
+            // so a count per spelling would give each one fresh tries. Runs before validation, hence the
+            // cut (LoginRequest refuses a longer email) and the scrub (invalid UTF-8 fails the query).
+            $email = mb_scrub(mb_substr($email, 0, 255));
+            $accountId = app(AuthService::class)->accountIdForEmail($email);
+            $key = $accountId !== null ? 'account|'.$accountId : 'email|'.Str::lower($email);
+
+            return [Limit::perMinute(10)->by($key.'|'.$request->ip()), $perIp];
+        });
+
+        // Generous, because a whole office registers or signs in from one IP.
+        RateLimiter::for('register', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('iam-exchange', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ProxyControllerTest extends TestCase
@@ -139,6 +140,42 @@ class ProxyControllerTest extends TestCase
             'headers' => [],
             'body' => null,
         ])->assertStatus(403);
+    }
+
+    // Neither is in PHP's or Symfony's private lists: 192.0.0.0/24 (IETF protocol assignments, Oracle
+    // Cloud's classic metadata at .192) and Azure's host-services address.
+    #[TestWith(['192.0.0.0'])]
+    #[TestWith(['192.0.0.192'])]
+    #[TestWith(['192.0.0.255'])]
+    #[TestWith(['168.63.129.16'])]
+    #[TestWith(['[::ffff:168.63.129.16]'])]
+    public function test_dispatch_rejects_cloud_provider_internal_addresses(string $host): void
+    {
+        Http::fake(['*' => Http::response('ok', 200)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => "http://{$host}/metadata",
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+    }
+
+    #[TestWith(['192.0.1.1'])]
+    #[TestWith(['168.63.129.17'])]
+    public function test_dispatch_allows_public_addresses_next_to_the_blocked_ones(string $host): void
+    {
+        Http::fake(['*' => Http::response('ok', 200)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => "http://{$host}/status",
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(200)->assertJsonPath('status', 200);
     }
 
     // parse_url() keeps the brackets on an IPv6 host ('[::1]'), which used to fail the IP check, fail
@@ -372,6 +409,111 @@ class ProxyControllerTest extends TestCase
             && $request->method() === 'GET'
             && $request->body() === ''
             && ! $request->hasHeader('Authorization'));
+    }
+
+    private const CREDENTIAL_HEADERS = [
+        'Authorization' => 'Bearer secret',
+        'Proxy-Authorization' => 'Basic secret',
+        'Cookie' => 'sid=secret',
+        'X-API-Key' => 'secret',
+        'Api-Key' => 'secret',
+        'apikey' => 'secret',
+        'X-Auth-Token' => 'secret',
+        'PRIVATE-TOKEN' => 'secret',
+        'X-Client-Secret' => 'secret',
+        'X-Session-Id' => 'secret',
+        'X-JWT-Assertion' => 'secret',
+    ];
+
+    public function test_dispatch_drops_every_credential_header_on_a_redirect_to_another_origin(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 307, ['Location' => 'https://1.1.1.1/landing']),
+            'https://1.1.1.1/landing' => Http::response('', 302, ['Location' => '/final']),
+            'https://1.1.1.1/final' => Http::response('ok', 200),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'POST',
+            'url' => 'https://93.184.215.14/submit',
+            'headers' => self::CREDENTIAL_HEADERS + ['Content-Type' => 'application/json', 'Accept-Language' => 'en', 'X-Request-Id' => 'r-1', 'Idempotency-Key' => 'i-1'],
+            'body' => '{"a":1}',
+        ])->assertStatus(200)->assertJsonPath('status', 200);
+
+        $sent = Http::recorded()->map(fn (array $pair) => $pair[0]);
+        $this->assertCount(3, $sent);
+        foreach (self::CREDENTIAL_HEADERS as $name => $value) {
+            $this->assertTrue($sent[0]->hasHeader($name, $value), "{$name} must reach the host the user addressed");
+            $this->assertFalse($sent[1]->hasHeader($name), "{$name} must not reach another origin");
+            $this->assertFalse($sent[2]->hasHeader($name), "{$name} must stay dropped on later hops");
+        }
+        $this->assertTrue($sent[1]->hasHeader('Content-Type', 'application/json'));
+        $this->assertTrue($sent[1]->hasHeader('Accept-Language', 'en'));
+        $this->assertTrue($sent[1]->hasHeader('X-Request-Id', 'r-1'));
+        $this->assertTrue($sent[1]->hasHeader('Idempotency-Key', 'i-1'));
+    }
+
+    // An API key's header name is the user's choice, so a name that says nothing is only known from the client.
+    public function test_dispatch_drops_the_headers_the_client_names_as_credentials_on_a_redirect_to_another_origin(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 307, ['Location' => 'https://1.1.1.1/landing']),
+            'https://1.1.1.1/*' => Http::response('ok', 200),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'POST',
+            'url' => 'https://93.184.215.14/submit',
+            'headers' => ['X-Access-Code' => 'secret', 'X-Pat' => 'secret', 'X-Request-Id' => 'r-1'],
+            'credential_headers' => ['x-access-code', 'X-Pat'],
+            'body' => '{"a":1}',
+        ])->assertStatus(200)->assertJsonPath('status', 200);
+
+        $sent = Http::recorded()->map(fn (array $pair) => $pair[0]);
+        $this->assertCount(2, $sent);
+        $this->assertTrue($sent[0]->hasHeader('X-Access-Code', 'secret'));
+        $this->assertTrue($sent[0]->hasHeader('X-Pat', 'secret'));
+        $this->assertFalse($sent[1]->hasHeader('X-Access-Code'));
+        $this->assertFalse($sent[1]->hasHeader('X-Pat'));
+        $this->assertTrue($sent[1]->hasHeader('X-Request-Id', 'r-1'));
+        $this->assertFalse($sent[0]->hasHeader('credential_headers'));
+    }
+
+    public function test_dispatch_rejects_credential_headers_that_are_not_a_list_of_names(): void
+    {
+        Http::fake(['*' => Http::response('ok', 200)]);
+        $user = User::factory()->create();
+        $request = ['method' => 'GET', 'url' => 'https://93.184.215.14/', 'headers' => [], 'body' => null];
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', $request + ['credential_headers' => 'X-Pat'])
+            ->assertStatus(422)->assertJsonValidationErrors(['credential_headers']);
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', $request + ['credential_headers' => [['X-Pat']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['credential_headers.0']);
+        Http::assertNothingSent();
+    }
+
+    public function test_dispatch_keeps_credential_headers_on_a_redirect_within_the_same_origin(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/start' => Http::response('', 302, ['Location' => '/final']),
+            'https://93.184.215.14/final' => Http::response('ok', 200),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/start',
+            'headers' => self::CREDENTIAL_HEADERS,
+            'body' => null,
+        ])->assertStatus(200);
+
+        $final = Http::recorded()->last()[0];
+        $this->assertSame('https://93.184.215.14/final', $final->url());
+        foreach (self::CREDENTIAL_HEADERS as $name => $value) {
+            $this->assertTrue($final->hasHeader($name, $value), "{$name} must survive a same-origin redirect");
+        }
     }
 
     public function test_dispatch_rejects_a_redirect_to_a_non_http_scheme(): void
