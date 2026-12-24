@@ -2,6 +2,8 @@
 
 > **Read this first.** These are 18 small research questions about Postboy, each in its own file, written so a research agent can pick one up cold. Nothing here is decided. Findings come back into `findings/`, and the product owner turns the good ones into backlog entries. Start with `00-context.md`, then take any one brief.
 
+**2026-12-24:** all 18 findings are in [findings/](findings/). The proposals drawn from them are in [the backlog](../backlog.md), under "Proposed 2026-12-24".
+
 ## What the research is for
 
 Postboy is a contract-first API workspace (a Postman alternative for a small team at iSupply) with a built-in concurrency tester. The owner wants outside evidence for four things:

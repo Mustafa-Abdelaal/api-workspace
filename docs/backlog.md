@@ -15,6 +15,153 @@ The owner promoted these for 24 hours so the night run can build them, and re-ch
 - `UX-tree-readability` and `UX-response-structure-readability`: the owner's 2026-12-17 answer lets the worker pick the design. Keep the pick small and reversible, and list the options weighed and the pick under `Decisions:`.
 - `UX-new-request-tab-plus-rest`: what is still open in `UX-new-request-tab-plus` (a new-request keyboard shortcut on a key browsers don't reserve, added to the shortcut list; several quick-request tabs at once).
 
+## Proposed 2026-12-24: from the research findings (not promoted)
+
+Drawn from the 18 research reports in [research/findings](research/findings). Nothing here is promoted.
+
+In progress 2026-12-24 (not open items): the direct-send HTTP cache false pass and misleading run-screen badge; rate limits on login, register and IAM exchange; the redirect header leak and two missing blocked cloud addresses in the relay; the desktop window, permission and certificate hole; false contract alarms on number enums and either-shape fields; silent Postman import losses (turned-off variables, `{{$guid}}` style); big whole numbers shown wrong in the response tree.
+
+Updates to the existing concurrency items are under [real concurrency](#proposed-2026-12-14-real-concurrency-needs-an-adr-first).
+
+**Running requests in parallel**
+
+### CONCURRENCY-IN-FLIGHT-COUNT The run screen says "in flight at once: N of M" (P1, M)
+*Proposed.* You see how many requests really ran at the same time, and "unknown" when that can't be measured. First check that the packaged desktop app gets the browser's request timings. Report: [U4](research/findings/U4-run-results-visualization.md).
+
+### CONCURRENCY-DESKTOP-LOCALHOST-CAP Desktop lifts the 6-connection limit for localhost (P1, S)
+*Proposed.* A parallel run against your own machine really runs in parallel, using one Chromium launch switch. It is a small step before `CONCURRENCY-DESKTOP-SENDER`. Report: [C1](research/findings/C1-browser-connection-cap.md), [C5](research/findings/C5-desktop-sending-engine.md).
+
+### CONCURRENCY-WEB-SETTINGS Web parallel runs through server settings (P1, S)
+*Proposed.* The web app gets far past 6 at once: turn on HTTP/2, allow more PHP workers and raise the relay's limit of 60 calls a minute (two 50-thread web runs within a minute go over it today). Report: [C1](research/findings/C1-browser-connection-cap.md). **Needs the owner's OK:** it changes the production server.
+
+### CONCURRENCY-RARE-OUTCOME-FIRST Run results put the rarest outcome first (P2, S)
+*Proposed.* Results are grouped by what came back, smallest group first, so the odd one out is the first thing you read. Report: [U4](research/findings/U4-run-results-visualization.md).
+
+### CONCURRENCY-LAST-BYTE-GATE Tighter race tests in the browser (P2, M)
+*Proposed.* Each request is sent except its last piece, then all are released together, so they arrive closer in time and catch more races. It only works over HTTP/2 and for requests with a body. Report: [C3](research/findings/C3-race-precision.md).
+
+### CONCURRENCY-WINNER-HISTORY Run history shows how many requests won (P3, S)
+*Proposed.* Each past run shows its winner count, so you can spot a race that only sometimes happens. Report: [U4](research/findings/U4-run-results-visualization.md).
+
+### DESKTOP-AUTO-UPDATE The desktop app updates itself (P3, M)
+*Proposed.* People get new versions without downloading an installer. Windows signing is a separate cost. Report: [C5](research/findings/C5-desktop-sending-engine.md). **Needs the owner's OK:** we would have to host the update files.
+
+**Features other tools have**
+
+### CONTRACT-BREAKING-CHANGES Each push says "this deploy broke N things" (P1, M)
+*Proposed.* After a push you see which changes break existing callers and which only add something. Report: [P3](research/findings/P3-contract-first-tools.md). **Needs the owner's OK:** it is a visible product change.
+
+### WORKFLOW-EXTRACT-HEADER-PATTERN Save a value from a response header or by pattern (P2, S)
+*Proposed.* A Workflow step can pick up a token or ID that is not a field in the JSON body. Report: [P1](research/findings/P1-postman-missing-value.md).
+
+### WORKFLOW-MORE-CHECKS More kinds of check on a Workflow step (P2, M)
+*Proposed.* Check that a value contains text or is greater than a number, and check the response time and headers, without writing a script. Report: [P1](research/findings/P1-postman-missing-value.md).
+
+### CONTRACT-UNDECLARED-INFO Show undeclared fields and status codes as a note (P2, S-M)
+*Proposed.* You learn when the API returns something the contract does not mention. It is information only, never a failure. Report: [P3](research/findings/P3-contract-first-tools.md), [P2](research/findings/P2-similar-projects.md).
+
+### CONTRACT-TRY-BAD-INPUTS A "try bad inputs" button (P2, M)
+*Proposed.* Sends a fixed list of wrong values built from the request's fields and shows which ones crash the API or are wrongly accepted. Report: [P3](research/findings/P3-contract-first-tools.md). **Needs the owner's OK:** it can create real records on the API being tested.
+
+### WORKFLOW-HEADLESS-RUN Run a Workflow from the deploy pipeline (P2, M-L)
+*Proposed.* A deploy can fail when a Workflow fails. Report: [P1](research/findings/P1-postman-missing-value.md). **Needs the owner's OK:** the pipeline needs a token that does not belong to a person.
+
+### ENUM-LABELS-MAP-FORM Enum labels given as a value-to-label list are read (P3, S)
+*Proposed.* Dropdowns show labels when the Laravel API sends them as `x-enumDescriptions`, which the importer ignores today. Follow-up to the shipped `ENUM-LABELS-FROM-SYNC`. Report: [P3](research/findings/P3-contract-first-tools.md).
+
+### SNIPPET-PHP-LARAVEL Copy a request as PHP (Laravel) code (P3, S)
+*Proposed.* Backend developers paste a call straight into a Laravel test or service. Report: [P1](research/findings/P1-postman-missing-value.md), [P2](research/findings/P2-similar-projects.md).
+
+**Using the app**
+
+### UX-response-parent-lines Parent lines stay pinned, with a current-path bar (P1, M)
+*Proposed.* In a long response you always see which object you are inside and can copy its path. Related: `UX-response-structure-readability`. Report: [U2](research/findings/U2-json-response-readability.md). **Needs the owner's OK:** you pick the design.
+
+### UX-a11y-gaps Fix the accessibility gaps (P2, M)
+*Proposed.* Fixes tab close buttons that break the tab list for screen readers, endpoint names that are not read out, pass/fail dots that differ only by colour, spinners that ignore "reduce motion", and low contrast on DELETE in dark. Report: [U5](research/findings/U5-accessibility-baseline.md).
+
+### UX-a11y-release-check An automated accessibility check in the release tests (P2, S)
+*Proposed.* Those gaps don't come back unnoticed. Report: [U5](research/findings/U5-accessibility-baseline.md). **Needs the owner's OK:** it adds a test gate.
+
+### UX-response-fold-levels Fold a response to level 1, 2 or 3 (P2, S)
+*Proposed.* One action shows just the shape of a big response. Report: [U2](research/findings/U2-json-response-readability.md). **Needs the owner's OK:** it is a design choice.
+
+### UX-response-visible-rows-only Draw only the response rows on screen (P2, M)
+*Proposed.* Big responses open and expand without freezing the app. Report: [U2](research/findings/U2-json-response-readability.md), [S2](research/findings/S2-app-performance-at-scale.md).
+
+### UX-method-label-width Method labels take the same width in the sidebar (P2, S)
+*Proposed.* Endpoint names line up, so folders are easier to scan. Report: [U3](research/findings/U3-sidebar-tree-navigation.md). **Needs the owner's OK:** it changes how the sidebar looks.
+
+### UX-deep-folder-indent Deep folders stay visibly indented (P3, S)
+*Proposed.* Past the third level you can still tell what is inside what. Report: [U3](research/findings/U3-sidebar-tree-navigation.md). **Needs the owner's OK:** it changes how the sidebar looks.
+
+### UX-response-contract-marks Contract problems are marked in the response tree (P2, L)
+*Proposed.* A wrong or missing field is flagged on its own line, not only in a list. Report: [U2](research/findings/U2-json-response-readability.md). **Needs the owner's OK:** it is a new design.
+
+### UX-screen-shake-horizontal Screen shake moves side to side only (P3, S)
+*Proposed.* The optional effect is less likely to make someone feel sick. Report: [U5](research/findings/U5-accessibility-baseline.md), [U1](research/findings/U1-animation-performance.md). **Needs the owner's OK:** it changes an effect you chose.
+
+**Stack, security and how the app is built**
+
+### RUN-HISTORY-SIZE Stored Workflow runs stay small (P1, M)
+*Proposed.* The run list loads fast: cap the stored response bodies, send summaries in the list and delete old runs. Report: [S2](research/findings/S2-app-performance-at-scale.md). **Needs the owner's OK:** it deletes data and changes the API.
+
+### SEC-SECRETS-AT-REST Secret variables are encrypted in the database (P1, M)
+*Proposed.* A leaked database or backup does not expose them. Builds on the shipped `VAR-SECRET-FLAG` switch. Report: [S3](research/findings/S3-security-review.md). **Needs the owner's OK:** existing data has to be migrated.
+
+### DEPLOY-DOC-SETTINGS Fix the server settings in DEPLOYMENT.md (P1, S)
+*Proposed.* Large saves stop being refused (`client_max_body_size`), JSON is compressed (`gzip_types`), and the guide moves off PHP 8.2, which gets no security fixes after 2026-12-31. Report: [S2](research/findings/S2-app-performance-at-scale.md), [S3](research/findings/S3-security-review.md).
+
+### SEC-TOKEN-EXPIRY-LOGOUT Token sign-in checks expiry, and logout revokes the token (P1, S)
+*Proposed.* An old or signed-out token stops working. Report: [S3](research/findings/S3-security-review.md). **Needs the owner's OK:** users will notice the change.
+
+### SCRATCHPAD-LOG-GUARD A huge response cannot break the quick-request log (P2, S)
+*Proposed.* A response of several megabytes no longer makes saving the log in the browser fail. Report: [S2](research/findings/S2-app-performance-at-scale.md).
+
+### PERF-TREE-CONTENT-VISIBILITY Recheck `content-visibility` on response tree rows (P2, S)
+*Proposed.* Selecting text in a big response does not stall: the lab measured about 20 s with text selected on 20,000 rows. Report: [S1](research/findings/S1-frontend-stack.md).
+
+### SEC-HISTORY-KEY-MASKING Known key formats are masked in shared History (P2, M)
+*Proposed.* A pasted provider key is hidden even when its field name does not look secret. Extends the shipped `HIST-MASK`. Report: [S3](research/findings/S3-security-review.md).
+
+### PERF-FEWER-REFETCHES The app reloads the endpoint list less often (P2, S)
+*Proposed.* Less waiting and traffic on big projects. Report: [S2](research/findings/S2-app-performance-at-scale.md). **Needs the owner's OK:** lists would refresh less often than now.
+
+### GATE-DEV-DB-MIGRATIONS The check fails when the dev database lacks migrations (P1, S)
+*Proposed.* Stops a green check while the live app errors. Report: [W1](research/findings/W1-ai-dev-cycle-gates.md). **Needs the owner's OK:** it changes a verification gate.
+
+### GATE-REVIEW-DIFF-FIRST The reviewer reads the change before the builder's notes (P1, S)
+*Proposed.* The reviewer is less likely to be talked out of a real bug. Report: [W1](research/findings/W1-ai-dev-cycle-gates.md). **Needs the owner's OK:** it changes the workflow.
+
+### GATE-WEAKENED-TESTS Flag weakened tests (P2, S)
+*Proposed.* A commit that removes or loosens checks in tests gets noticed. Report: [W1](research/findings/W1-ai-dev-cycle-gates.md). **Needs the owner's OK:** it adds a gate.
+
+### STACK-TYPESCRIPT-7 Type check with TypeScript 7 (P2, S)
+*Proposed.* The type check drops from 31 s to about 4 s. Report: [S1](research/findings/S1-frontend-stack.md). **Needs the owner's OK:** it changes a gate.
+
+### STACK-VITEST-5 Vitest 5.1 picks which tests to run (P2, M)
+*Proposed.* After a small edit far fewer tests run, so commits are quicker. Report: [S1](research/findings/S1-frontend-stack.md). **Needs the owner's OK:** it changes a gate.
+
+### GATE-API-BREAK-BUNDLE-SIZE Check for API breaks and app download size (P3, M)
+*Proposed.* An accidental breaking API change or a much bigger first load is caught before release. Report: [W1](research/findings/W1-ai-dev-cycle-gates.md), [S2](research/findings/S2-app-performance-at-scale.md). **Needs the owner's OK:** it adds gates.
+
+### Questions for the owner
+
+- May the production server be changed (HTTP/2, more PHP workers, a higher relay limit) so the web app can send more requests at once?
+- May we host the files the desktop app would need to update itself?
+- May each push show which changes break existing callers?
+- May a "try bad inputs" button send requests that can create real records on the API you point it at?
+- May we create a token that belongs to no person, so the deploy pipeline can run Workflows?
+- Which design do you want for keeping your place in a long response?
+- Do you want "fold to level 1, 2, 3" on responses, and do you want contract problems marked inside the response?
+- May the sidebar change its look: equal-width method labels and visible indent for deep folders?
+- May the screen shake effect move side to side only?
+- May old Workflow runs be deleted and large saved bodies cut, which also changes what the API returns?
+- May we migrate existing secret variables into encrypted form?
+- Is it fine for people to notice that old or signed-out tokens stop working?
+- Is it fine for the endpoint list to refresh less often?
+- May the automatic checks and the review workflow be changed: accessibility check, missing-migration check, reviewer reads the change first, weakened-test flag, TypeScript 7, Vitest 5.1, API-break and size checks?
+
 ## Proposed 2026-12-22: from the night run's reviews (not promoted)
 
 ### UX-use-as-variable-existing-rule "Use as variable" says when a matching Extractions rule already exists (P3, S)
@@ -175,6 +322,7 @@ Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` 
 - Production-environment confirmation and History recording must behave as for a client send.
 **Alternatives checked first (cheaper, no rule broken):** serve the proxy origin over HTTP/2 (about 100 parallel requests on one connection); in the Electron app, send from the Node main process, which has no 6-per-host cap; a local helper the web app talks to over one WebSocket (the Postman Desktop Agent pattern).
 **Done when:** the ADR is accepted, and tests prove a batch above the cap goes through the relay, private addresses are refused, and a `localhost` target never leaves the client.
+**Update 2026-12-24 (research, [C1](research/findings/C1-browser-connection-cap.md), [C2](research/findings/C2-proxy-and-relay-at-scale.md)):** try the web server settings first (`CONCURRENCY-WEB-SETTINGS`); they need no rule exception. If a relay is still wanted, one batch call that sends N copies from one PHP worker released 50 copies within about 1 ms in the lab.
 
 ### CONCURRENCY-DESKTOP-SENDER Desktop app sends requests from its Node process, so a parallel run is not capped at 6 (P2, L)
 **Owner's words (2026-12-14):** *"we MUST enable it from the postboy desktop app out of the box"*, because *"I can't load-test an app locally"* today.
@@ -182,12 +330,13 @@ Not promoted. This item **contradicts the Phase 8 Scope Boundary** (`CLAUDE.md` 
 **Recommended shape:** the main process sends requests with Node's `http`/`undici` (no per-host cap) and streams each response to the UI over the app's private bridge. The React UI stays the same. Works for `localhost`, VPN and internal hosts, and removes CORS. A concurrency setting on the run (how many at once) is part of this.
 **Conflict to settle in an ADR:** `CLAUDE.md` §1 and `docs/phase-8.md` Guardrails exclude **load benchmarking**. The sender itself is still the client, so the "client is the only dispatcher" rule holds. But a "load test" feature (many requests, timing results) is outside Phase 8, so build the sender and the parallel setting for Workflows and folder runs, and leave load-test reporting to the owner's decision.
 **Done when:** the ADR is accepted, and a run set to 50 in parallel against a local HTTP/1.1 server shows 50 requests in flight at once.
+**Update 2026-12-24 (research, [C5](research/findings/C5-desktop-sending-engine.md), [C3](research/findings/C3-race-precision.md)):** send from a separate Electron utility process (with `undici`), not the main process as written above. Add precise release modes for race tests (hold back the last piece of every request, then release all together). `CONCURRENCY-DESKTOP-LOCALHOST-CAP` is the small first step.
 
 ### CONCURRENCY-LOCAL-HELPER A small standalone helper the web app can send through, for people without the desktop app (P3, L)
 **Owner's words (2026-12-14):** *"ship a small helper app like a cross-platform script (most compatible setup possible where user can just run it without installing additional stuff)."*
 **Recommended shape:** one single-file program per system (Windows, macOS, Linux), built from one codebase in Go or Rust. Download, run, nothing else to install. A plain script (Node or Python) is less compatible, because Windows has neither by default. It listens on `127.0.0.1`, takes a whole batch over one WebSocket (so the page-to-helper hop isn't capped at 6 either), sends from the machine's own sockets, and streams results back. The desktop app's sender can reuse the same protocol, so the web app talks to either.
 **Security (required):** a pairing token shown by the helper and typed into Postboy once, accept only the Postboy origin, bind to loopback only, and refuse anything else. Without this, any website could make the user's machine send requests.
-**Known limits:** Safari blocks an `https` page calling `http://127.0.0.1`, and Firefox is stricter, so Chromium browsers come first. Unsigned binaries trigger Windows and macOS warnings; signing is a cost to decide.
+**Known limits:** Safari blocks an `https` page calling `http://127.0.0.1`. Chrome, Edge, Brave and Firefox 153+ each ask for a one-time permission (corrected 2026-12-24 from [C4](research/findings/C4-local-helper-and-agents.md): Firefox is not stricter). Unsigned binaries trigger Windows and macOS warnings; signing is a cost to decide.
 **Do first:** `CONCURRENCY-DESKTOP-SENDER`, then decide whether the helper reuses its code.
 **Done when:** the ADR is accepted, the web app detects the helper, pairs with it, and runs a parallel batch through it; without the helper it falls back to the browser path (and, once built, the server relay).
 
