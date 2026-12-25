@@ -23,5 +23,16 @@ final class PlannedField
         public readonly ?array $enumLabels = null,
         /** The generated sample (SampleValue) as text, stored on the field; null when the document gives an example or default, or the type has none. */
         public readonly ?string $sampleValue = null,
+        /**
+         * The other shapes the value may have, each `{type, nullable, enum_values, fields}`: a null `type`
+         * is any value, `fields` are the object's own fields (for an `array`, its items') in the same form
+         * plus `name`, `required` and their own `alternatives`, and null `fields` leave the content
+         * unchecked. A list without `fields` has `item_shapes`, the shapes one item may have, when the
+         * document types its items. An entry with `items: true` is another shape for one item of this list, not for the
+         * list. Null when the document gives one shape.
+         *
+         * @var list<array<string, mixed>>|null
+         */
+        public readonly ?array $alternatives = null,
     ) {}
 }

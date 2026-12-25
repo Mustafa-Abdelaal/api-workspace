@@ -141,6 +141,8 @@ final class ImportPlan
             'sample_value' => $field->sampleValue,
             'resource' => $field->resourceKey,
             'description' => $field->description,
+            // Only when there are any, so a Resource without them keeps the hash earlier pushes stored.
+            ...($field->alternatives === null ? [] : ['alternatives' => $field->alternatives]),
         ];
     }
 

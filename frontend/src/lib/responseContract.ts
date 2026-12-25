@@ -30,7 +30,7 @@ function builtinField(owner: string, name: string, type: FieldType, options: Bui
     example: null,
     description: null,
     enum_values: null,
-    enum_labels: null, sample_value: null,
+    enum_labels: null, sample_value: null, alternatives: null,
     resource_id: options.resourceId ?? null,
     created_at: '',
     updated_at: '',

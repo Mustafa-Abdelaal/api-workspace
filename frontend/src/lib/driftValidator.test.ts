@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateDrift, buildFieldChecklist } from './driftValidator'
-import type { Field } from '@/types/field'
+import type { Field, FieldAlternative, FieldShape } from '@/types/field'
 
 function field(overrides: Partial<Field> & { name: string; type: Field['type'] }): Field {
   return {
@@ -13,7 +13,7 @@ function field(overrides: Partial<Field> & { name: string; type: Field['type'] }
     example: null,
     description: null,
     enum_values: null,
-    enum_labels: null, sample_value: null,
+    enum_labels: null, sample_value: null, alternatives: null,
     resource_id: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -442,5 +442,93 @@ describe('enum values that are not text', () => {
         { key: 'code', type: 'type_mismatch', expected: 'enum', actual: 'number' },
       ])
     }
+  })
+})
+
+// CONTRACT-EITHER-SHAPE: a documented `oneOf`/`anyOf` accepts every shape it lists.
+describe('fields with alternative shapes', () => {
+  function shape(overrides: Partial<FieldAlternative>): FieldAlternative {
+    return { type: 'string', nullable: false, enum_values: null, fields: null, ...overrides }
+  }
+  function child(name: string, overrides: Partial<FieldShape> & { required?: boolean; alternatives?: FieldShape[] } = {}) {
+    return { name, required: true, type: 'string' as const, nullable: false, enum_values: null, fields: null, ...overrides }
+  }
+
+  const cardFields = [field({ name: 'brand', type: 'string' }), field({ name: 'last4', type: 'string' })]
+  const nested = new Map([['card', cardFields]])
+  const wallet = shape({ type: 'object', fields: [child('wallet_id'), child('balance', { type: 'number', alternatives: [shape({})] })] })
+  const method = field({ name: 'method', type: 'object', resource_id: 'card', alternatives: [wallet] })
+
+  it('accepts either object shape', () => {
+    expect(validateDrift([method], { method: { brand: 'visa', last4: '4242' } }, nested)).toEqual([])
+    expect(validateDrift([method], { method: { wallet_id: 'w1', balance: 12.5 } }, nested)).toEqual([])
+    expect(validateDrift([method], { method: { wallet_id: 'w1', balance: '12.50' } }, nested)).toEqual([])
+  })
+
+  it('still reports an object that has neither shape, against the first one', () => {
+    expect(validateDrift([method], { method: { wallet_id: 7, balance: 1 } }, nested)).toEqual([
+      { key: 'method.brand', type: 'missing_required' },
+      { key: 'method.last4', type: 'missing_required' },
+    ])
+    expect(validateDrift([method], { method: { wallet_id: 'w1' } }, nested)).toHaveLength(2)
+    expect(validateDrift([method], { method: 'card' }, nested)).toEqual([
+      { key: 'method', type: 'type_mismatch', expected: 'object', actual: 'string' },
+    ])
+    expect(validateDrift([method], { method: null }, nested)).toEqual([
+      { key: 'method', type: 'nullable_violation', expected: 'non-null', actual: 'null' },
+    ])
+  })
+
+  it('accepts "integer or string", an alternative allowed value and a nullable alternative, and nothing else', () => {
+    const code = field({ name: 'code', type: 'integer', alternatives: [shape({ type: 'enum', enum_values: ['unlimited'] })] })
+    expect(validateDrift([code], { code: 1 })).toEqual([])
+    expect(validateDrift([code], { code: 'unlimited' })).toEqual([])
+    expect(validateDrift([code], { code: 'other' })).toEqual([
+      { key: 'code', type: 'type_mismatch', expected: 'integer', actual: 'string' },
+    ])
+    expect(validateDrift([code], { code: null })).toHaveLength(1)
+    expect(validateDrift([{ ...code, alternatives: [shape({ nullable: true })] }], { code: null })).toEqual([])
+  })
+
+  it('checks the items of a list shape whose items are not objects with fields', () => {
+    const list = (...items: FieldShape[]) => shape({ type: 'array', item_shapes: items })
+    const cards = field({ name: 'cards', type: 'array', resource_id: 'card', alternatives: [list(shape({}))] })
+    expect(validateDrift([cards], { cards: ['visa', 'amex'] }, nested)).toEqual([])
+    expect(validateDrift([cards], { cards: [{ brand: 7, last4: '4242' }] }, nested)).toEqual([
+      { key: 'cards[0].brand', type: 'type_mismatch', expected: 'string', actual: 'number' },
+    ])
+    expect(validateDrift([cards], { cards: ['visa', 7] }, nested)).not.toEqual([])
+
+    const code = field({ name: 'code', type: 'string', alternatives: [list(shape({ type: 'integer' }), shape({ type: 'array' }))] })
+    expect(validateDrift([code], { code: [1, ['x']] })).toEqual([])
+    expect(validateDrift([code], { code: [1, 'x'] })).toHaveLength(1)
+    // The document leaves these items untyped, so any list is what it describes.
+    expect(validateDrift([{ ...code, alternatives: [shape({ type: 'array' })] }], { code: [1, 'x'] })).toEqual([])
+  })
+
+  it('checks every item of a mixed list on its own', () => {
+    const methods = field({ name: 'methods', type: 'array', resource_id: 'card', alternatives: [{ ...wallet, items: true }] })
+    const card = { brand: 'visa', last4: '4242' }
+    const walletItem = { wallet_id: 'w1', balance: 1 }
+    expect(validateDrift([methods], { methods: [card, walletItem] }, nested)).toEqual([])
+    expect(validateDrift([methods], { methods: [walletItem, { brand: 'visa' }] }, nested)).toEqual([
+      { key: 'methods[1].last4', type: 'missing_required' },
+    ])
+    expect(validateDrift([methods], { methods: walletItem }, nested)).toEqual([
+      { key: 'methods', type: 'type_mismatch', expected: 'array', actual: 'object' },
+    ])
+    expect(buildFieldChecklist([methods], { methods: [card, walletItem] }, nested).map((entry) => [entry.key, entry.status])).toEqual([
+      ['methods', 'present_valid'], ['methods[0].brand', 'present_valid'], ['methods[0].last4', 'present_valid'],
+    ])
+  })
+
+  it('lists a value with another shape as valid in the checklist, without the first shape\'s fields', () => {
+    expect(buildFieldChecklist([method], { method: { wallet_id: 'w1', balance: 1 } }, nested)).toEqual([
+      { key: 'method', type: 'object', required: true, status: 'present_valid' },
+    ])
+    expect(buildFieldChecklist([method], { method: { brand: 'visa', last4: '4242' } }, nested)).toHaveLength(3)
+    expect(buildFieldChecklist([method], { method: {} }, nested).map((entry) => entry.status)).toEqual([
+      'present_valid', 'missing_required', 'missing_required',
+    ])
   })
 })

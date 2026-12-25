@@ -360,6 +360,8 @@ class OpenApiImportService
             }
         }
 
+        $this->fillAlternatives($project, $plan, $sampleRepairs, $contract['resources'], $stored?->contract['resources'] ?? null, $localOwner);
+
         $deletion = $this->syncDeletionService->deleteEndpoints(
             $project->id,
             $deleteIds,
@@ -486,6 +488,35 @@ class OpenApiImportService
         }
 
         return $ids;
+    }
+
+    /**
+     * The other shapes a row written before they were stored lacks (CONTRACT-EITHER-SHAPE). An unchanged
+     * document writes no Resource, yet its stored contract is replaced, so a Resource whose hash
+     * only the new mapping changed would never be written: this push is the one that fills it in.
+     *
+     * @param  list<array{0: PlannedEndpoint, 1: Endpoint}>  $current  writable endpoints whose row holds this document's contract
+     * @param  array<string, array<string, mixed>>  $planned
+     * @param  array<string, array<string, mixed>>|null  $previous
+     */
+    private function fillAlternatives(Project $project, ImportPlan $plan, array $current, array $planned, ?array $previous, ?User $localOwner): void
+    {
+        $rows = $this->resourceService->listSourcedForImport($project);
+        /** @var array<string, string> $ids */
+        $ids = $rows->map(fn (Resource $row) => $row->id)->all();
+        $resources = array_filter($plan->resources, fn (PlannedResource $resource) => ($previous[$resource->sourceKey]['hash'] ?? null) !== $planned[$resource->sourceKey]['hash']);
+        foreach ($current as [$endpoint, $row]) {
+            $this->fieldService->fillAlternativesForImport($project, $row, $this->fieldDTOs($endpoint->responseFields, $ids));
+            if ($endpoint->inlineResponse !== null) {
+                $resources[] = $endpoint->inlineResponse;
+            }
+        }
+        foreach ($resources as $resource) {
+            $row = $rows->get($resource->sourceKey);
+            if ($row instanceof Resource && $this->canWrite($localOwner, $row)) {
+                $this->fieldService->fillAlternativesForImport($project, $row, $this->fieldDTOs($resource->fields, $ids));
+            }
+        }
     }
 
     /**
@@ -833,6 +864,7 @@ class OpenApiImportService
             'enum_values' => $field->enumValues,
             'enum_labels' => $field->enumLabels,
             'sample_value' => $field->sampleValue,
+            'alternatives' => $field->alternatives,
             'resource_id' => $field->resourceKey !== null ? ($resourceIds[$field->resourceKey] ?? null) : null,
             'description' => $field->description,
         ]), $fields);

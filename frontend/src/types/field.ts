@@ -7,6 +7,28 @@ export type FieldType =
   | 'object'
   | 'enum'
 
+/** One shape a value may have. A null `type` is any value; `fields` are the object's own fields (for an
+ *  `array`, its items'), and null `fields` leave the content unchecked. */
+export interface FieldShape {
+  type: FieldType | null
+  nullable: boolean
+  enum_values: string[] | null
+  fields: NestedFieldShape[] | null
+  /** For an `array` without `fields`: the shapes one item may have. Absent when the document leaves items untyped. */
+  item_shapes?: FieldShape[]
+}
+
+export interface NestedFieldShape extends FieldShape {
+  name: string
+  required: boolean
+  alternatives?: FieldShape[]
+}
+
+/** `items: true` marks another shape for one item of the list, not for the list itself. */
+export interface FieldAlternative extends FieldShape {
+  items?: boolean
+}
+
 export interface Field {
   id: string
   fieldable_id: string
@@ -27,6 +49,9 @@ export interface Field {
   /** The plausible value an OpenAPI import made up (from the format, name and constraints) when the
    *  document gives no example or default, as text. Read-only: the field API never sets it. */
   sample_value: string | null
+  /** The other shapes the value may have (`oneOf`/`anyOf`, or a `type` list), besides the one the
+   *  other keys describe. Read-only: only an OpenAPI import sets it. */
+  alternatives: FieldAlternative[] | null
   resource_id: string | null
   created_at: string
   updated_at: string

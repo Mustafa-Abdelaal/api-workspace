@@ -1,4 +1,4 @@
-import type { Field } from '@/types/field'
+import type { Field, FieldAlternative, FieldShape } from '@/types/field'
 import type { DriftViolation, FieldChecklistEntry } from '@/types/drift'
 
 function jsTypeOf(value: unknown): string {
@@ -28,7 +28,7 @@ function enumIncludes(values: string[], value: unknown): boolean {
   return typeof value === 'number' && values.some((v) => JSON_NUMBER.test(v) && Number(v) === value)
 }
 
-function typeMatches(field: Field, value: unknown): boolean {
+function typeMatches(field: Pick<FieldShape, 'type' | 'enum_values'>, value: unknown): boolean {
   switch (field.type) {
     case 'string':
       return typeof value === 'string'
@@ -47,6 +47,42 @@ function typeMatches(field: Field, value: unknown): boolean {
     default:
       return true
   }
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function outsideEnum(field: Pick<FieldShape, 'type' | 'enum_values'>, value: unknown): boolean {
+  return field.type === 'enum' && !!field.enum_values?.length && !enumIncludes(field.enum_values, value)
+}
+
+function matchesShape(shape: FieldShape, value: unknown): boolean {
+  if (value === null) return shape.nullable
+  if (!typeMatches(shape, value) || outsideEnum(shape, value)) return false
+  const { fields, item_shapes: itemShapes } = shape
+  if (itemShapes && Array.isArray(value)) {
+    return value.every((item) => itemShapes.some((option) => matchesShape(option, item)))
+  }
+  if (!fields) return true
+  const objects: unknown[] = Array.isArray(value) ? value : [value]
+  return objects.every((object) =>
+    isJsonObject(object) &&
+    fields.every((child) => {
+      if (!Object.prototype.hasOwnProperty.call(object, child.name)) return !child.required
+      return [child, ...(child.alternatives ?? [])].some((option) => matchesShape(option, object[child.name]))
+    }),
+  )
+}
+
+/** The other documented shape (`oneOf`/`anyOf`) `value` has, if any. */
+function matchingAlternative(field: Field, value: unknown): FieldAlternative | undefined {
+  return field.alternatives?.find((option) => !option.items && matchesShape(option, value))
+}
+
+/** The same for one item of a list whose items may have different shapes. */
+function itemMatchesAlternative(field: Field | undefined, item: unknown): boolean {
+  return field?.alternatives?.some((option) => option.items && matchesShape(option, item)) ?? false
 }
 
 /** resourceId → that Resource's own field list, pre-fetched by the caller (see
@@ -68,14 +104,42 @@ function validateArrayItems(
   items: unknown[],
   fieldsByResourceId: FieldsByResourceId | undefined,
   keyPrefix: string,
+  listField?: Field,
 ): DriftViolation[] {
   return items.flatMap((item, index): DriftViolation[] => {
     const itemKey = `${keyPrefix}[${index}]`
+    if (itemMatchesAlternative(listField, item)) return []
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
       return [{ key: itemKey, type: 'type_mismatch', expected: 'object', actual: jsTypeOf(item) }]
     }
     return validateDrift(fields, item, fieldsByResourceId, itemKey)
   })
+}
+
+/** What is wrong with a present value: nothing when it has any documented shape, else how it differs
+ * from the first one. */
+function valueViolations(
+  field: Field,
+  value: unknown,
+  fieldsByResourceId: FieldsByResourceId | undefined,
+  key: string,
+): DriftViolation[] {
+  if (matchingAlternative(field, value)) return []
+  if (value === null) {
+    return field.nullable ? [] : [{ key, type: 'nullable_violation', expected: 'non-null', actual: 'null' }]
+  }
+  if (!typeMatches(field, value)) {
+    return [{ key, type: 'type_mismatch', expected: field.type, actual: jsTypeOf(value) }]
+  }
+  if (outsideEnum(field, value)) {
+    return [{ key, type: 'enum_breach', expected: (field.enum_values ?? []).join(' | '), actual: String(value) }]
+  }
+
+  const nestedFields = field.resource_id ? fieldsByResourceId?.get(field.resource_id) : undefined
+  if (!nestedFields) return []
+  if (field.type === 'object') return validateDrift(nestedFields, value, fieldsByResourceId, key)
+  if (field.type === 'array') return validateArrayItems(nestedFields, value as unknown[], fieldsByResourceId, key, field)
+  return []
 }
 
 export function validateDrift(
@@ -119,47 +183,7 @@ export function validateDrift(
       continue
     }
 
-    if (value === null) {
-      if (!field.nullable) {
-        violations.push({ key, type: 'nullable_violation', expected: 'non-null', actual: 'null' })
-      }
-      continue
-    }
-
-    if (!typeMatches(field, value)) {
-      violations.push({
-        key,
-        type: 'type_mismatch',
-        expected: field.type,
-        actual: jsTypeOf(value),
-      })
-      continue
-    }
-
-    if (
-      field.type === 'enum' &&
-      Array.isArray(field.enum_values) &&
-      field.enum_values.length > 0 &&
-      !enumIncludes(field.enum_values, value)
-    ) {
-      violations.push({
-        key,
-        type: 'enum_breach',
-        expected: field.enum_values.join(' | '),
-        actual: String(value),
-      })
-      continue
-    }
-
-    if (!field.resource_id) continue
-    const nestedFields = fieldsByResourceId?.get(field.resource_id)
-    if (!nestedFields) continue
-
-    if (field.type === 'object') {
-      violations.push(...validateDrift(nestedFields, value, fieldsByResourceId, key))
-    } else if (field.type === 'array') {
-      violations.push(...validateArrayItems(nestedFields, value as unknown[], fieldsByResourceId, key))
-    }
+    violations.push(...valueViolations(field, value, fieldsByResourceId, key))
   }
 
   return violations
@@ -167,16 +191,15 @@ export function validateDrift(
 
 function isFieldValueValid(field: Field, value: unknown): boolean {
   if (value === null) return field.nullable
-  if (!typeMatches(field, value)) return false
-  if (
-    field.type === 'enum' &&
-    Array.isArray(field.enum_values) &&
-    field.enum_values.length > 0 &&
-    !enumIncludes(field.enum_values, value)
-  ) {
-    return false
-  }
-  return true
+  return typeMatches(field, value) && !outsideEnum(field, value)
+}
+
+/** The other documented shape a value has when it doesn't fit the field's first one. */
+function alternativeInUse(field: Field, value: unknown, fieldsByResourceId: FieldsByResourceId | undefined): FieldAlternative | undefined {
+  const other = matchingAlternative(field, value)
+  if (!other) return undefined
+  const firstShape = { ...field, alternatives: field.alternatives?.filter((option) => option.items) ?? null }
+  return valueViolations(firstShape, value, fieldsByResourceId, '').length > 0 ? other : undefined
 }
 
 /** Full expected-vs-actual checklist for every field on the resource, including fields
@@ -218,6 +241,12 @@ export function buildFieldChecklist(
     }
 
     const value = record[field.name]
+    // Listed as one valid entry: the first shape's nested fields don't describe this value.
+    const other = alternativeInUse(field, value, fieldsByResourceId)
+    if (other) {
+      entries.push({ key, type: other.type ?? field.type, required: field.required, status: 'present_valid' })
+      continue
+    }
     entries.push({
       key,
       type: field.type,
@@ -233,7 +262,10 @@ export function buildFieldChecklist(
       entries.push(...buildFieldChecklist(nestedFields, value, fieldsByResourceId, key))
     } else if (field.type === 'array' && Array.isArray(value)) {
       value.forEach((item, index) => {
-        entries.push(...buildFieldChecklist(nestedFields, item, fieldsByResourceId, `${key}[${index}]`))
+        const itemKey = `${key}[${index}]`
+        const fitsFirst = validateArrayItems(nestedFields, [item], fieldsByResourceId, key).length === 0
+        if (!fitsFirst && itemMatchesAlternative(field, item)) return
+        entries.push(...buildFieldChecklist(nestedFields, item, fieldsByResourceId, itemKey))
       })
     }
   }

@@ -48,6 +48,8 @@ class FieldResource extends JsonResource
             'enum_labels' => $field->enum_labels,
             /** @example maya.cohen@example.com */
             'sample_value' => $field->sample_value,
+            /** @example [] */
+            'alternatives' => $field->alternatives,
             /** @example 01JDCSR14V45TST5AZPD4147E1 */
             'resource_id' => $this->resource_id,
             /** @example 2026-11-24T09:30:00.000000Z */

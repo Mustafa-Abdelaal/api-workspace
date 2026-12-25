@@ -35,6 +35,9 @@ final class OpenApiMapper
     /** How deep an error response's schema is followed; deeper values are null, so a cycle stops. */
     private const MAX_SAMPLE_DEPTH = 5;
 
+    /** Levels of fields kept inside a field's alternative shape; deeper objects accept any content. */
+    private const MAX_SHAPE_DEPTH = 2;
+
     /** First words that make a path segment an action ("run-payout-activation") rather than a noun. */
     private const ACTION_VERBS = [
         'activate', 'add', 'apply', 'approve', 'assign', 'attach', 'calculate', 'cancel', 'change', 'check', 'clear',
@@ -335,6 +338,7 @@ final class OpenApiMapper
         $notes = [];
         $alternatives = [...$resolved['alternatives'], ...$types['others']];
         $resourceKey = null;
+        $itemShapes = [];
 
         if ($this->isLinkable($resolved)) {
             $type = FieldType::ObjectType->value;
@@ -343,6 +347,11 @@ final class OpenApiMapper
             $items = $this->resolve($schema['items'] ?? null);
             if ($this->isLinkable($items)) {
                 $resourceKey = $this->link($items['component'], $owner, $notes);
+                // Items are only checked against a linked Resource, so only then is another shape needed.
+                $itemShapes = $resourceKey === null ? [] : array_map(
+                    fn (array $shape) => [...$shape, 'items' => true],
+                    $this->otherShapes($items, $items['schema'], FieldType::ObjectType->value),
+                );
             }
         }
 
@@ -365,6 +374,9 @@ final class OpenApiMapper
             $type = FieldType::String->value;
             $notes[] = 'any type';
         }
+
+        // Only a response is checked against its contract.
+        $shapes = $request ? [] : [...$this->otherShapes($resolved, $facts, $type), ...$itemShapes];
 
         $example = $facts['example'] ?? $this->list($facts['examples'] ?? null)[0] ?? null;
         $default = $facts['default'] ?? null;
@@ -390,7 +402,104 @@ final class OpenApiMapper
             sample: $example ?? $default ?? $generated ?? $this->placeholder($type, $enumValues),
             enumLabels: $enumLabels,
             sampleValue: self::stringify($generated),
+            alternatives: $shapes === [] ? null : $shapes,
         );
+    }
+
+    /**
+     * The shapes a value may have besides the one the field's own columns hold: the later entries of
+     * a `type` list and the later `anyOf`/`oneOf` branches. Self-contained (see PlannedField), so a
+     * component only an alternative uses needs no Resource. A scalar of `$type` again adds nothing.
+     *
+     * @param  array{schema: array, component: ?string, nullable: bool, alternatives: list<string>, branches: list<array{0: array, 1: array<string, true>}>, anyObject: bool}  $resolved
+     * @return list<array<string, mixed>>
+     */
+    private function otherShapes(array $resolved, array $facts, ?string $type, int $depth = 0): array
+    {
+        $shapes = [];
+        // An enum's values already cover every type it lists.
+        foreach ($type === FieldType::Enum->value ? [] : $this->types($facts)['others'] as $other) {
+            $shapes[] = $this->shapes([...$facts, 'type' => $other], $depth)[0];
+        }
+        $ownType = isset($facts['type']) && ! isset($resolved['schema']['type']) ? ['type' => $facts['type']] : [];
+        foreach ($resolved['branches'] as [$branch, $visited]) {
+            array_push($shapes, ...$this->shapes(isset($branch['$ref']) ? $branch : $branch + $ownType, $depth, $visited));
+        }
+        $structured = [FieldType::ObjectType->value, FieldType::ArrayType->value];
+        // Beside an object or a list, `type: object` with no properties is generator filler, not a shape.
+        if ($resolved['anyObject'] && array_intersect([$type, ...array_column($shapes, 'type')], $structured) === []) {
+            $shapes[] = ['type' => FieldType::ObjectType->value, 'nullable' => false, 'enum_values' => null, 'fields' => null];
+        }
+
+        return array_values(array_filter(
+            $shapes,
+            fn (array $shape) => $shape['type'] !== $type || $shape['nullable'] || in_array($type, [...$structured, FieldType::Enum->value], true),
+        ));
+    }
+
+    /**
+     * Every shape a value of `$schema` may have, its first branch first.
+     *
+     * @param  array<string, true>  $visited  the `$ref`s already followed to get here
+     * @return non-empty-list<array<string, mixed>>
+     */
+    private function shapes(array $schema, int $depth, array $visited = []): array
+    {
+        $resolved = $this->resolve($schema, $visited);
+        $facts = array_merge($resolved['schema'], array_diff_key($schema, array_flip(['$ref', 'anyOf', 'oneOf', 'allOf'])));
+        ['type' => $type, 'nullable' => $nullable] = $this->types($facts);
+        $nullable = $nullable || $resolved['nullable'];
+
+        $enumValues = null;
+        $enum = array_key_exists('const', $facts) ? [$facts['const']] : $this->list($facts['enum'] ?? null);
+        if ($enum !== [] && ! in_array($type, [FieldType::ObjectType->value, FieldType::ArrayType->value], true)) {
+            $type = FieldType::Enum->value;
+            $nullable = $nullable || in_array(null, $enum, true);
+            $enumValues = array_values(array_map(fn (mixed $value) => (string) self::stringify($value), array_filter($enum, fn (mixed $value) => $value !== null)));
+        }
+
+        $holder = match ($type) {
+            FieldType::ObjectType->value => $facts,
+            FieldType::ArrayType->value => $this->itemSchema($facts['items'] ?? null),
+            default => [],
+        };
+        $fields = null;
+        if ($depth < self::MAX_SHAPE_DEPTH && $this->hasProperties($holder)) {
+            $required = array_map('strval', $this->list($holder['required'] ?? null));
+            $fields = [];
+            foreach ($this->properties($holder) as $name => $property) {
+                $shapes = $this->shapes($property, $depth + 1);
+                $fields[] = [
+                    'name' => $this->limit($name),
+                    'required' => in_array($name, $required, true),
+                    ...$shapes[0],
+                    ...(count($shapes) === 1 ? [] : ['alternatives' => array_slice($shapes, 1)]),
+                ];
+            }
+        }
+
+        // A list whose items' fields are not kept still knows its items' types. They are read one level past the
+        // limit, where a list no longer looks at its own items, so a list of itself ends.
+        $itemShapes = $type === FieldType::ArrayType->value && $fields === null && $depth <= self::MAX_SHAPE_DEPTH && is_array($facts['items'] ?? null)
+            ? $this->shapes($facts['items'], self::MAX_SHAPE_DEPTH + 1)
+            : [];
+        $itemsKnown = $itemShapes !== [] && ! in_array(null, array_column($itemShapes, 'type'), true);
+
+        return [
+            [
+                'type' => $type, 'nullable' => $nullable || $type === null, 'enum_values' => $enumValues, 'fields' => $fields,
+                ...($itemsKnown ? ['item_shapes' => $itemShapes] : []),
+            ],
+            ...$this->otherShapes($resolved, $facts, $type, $depth),
+        ];
+    }
+
+    /** The schema every item of an alternative's list has; empty when items may differ. */
+    private function itemSchema(mixed $items): array
+    {
+        $resolved = $this->resolve($items);
+
+        return $resolved['branches'] === [] && ! $resolved['nullable'] ? $resolved['schema'] : [];
     }
 
     /**
@@ -476,13 +585,18 @@ final class OpenApiMapper
      * empty object wins) and `allOf` (Scramble's `[$ref, {required}]` wrapper is the `$ref`; any other
      * `allOf` is flattened) down to one concrete schema.
      *
-     * @return array{schema: array, component: ?string, nullable: bool, alternatives: list<string>}
+     * `alternatives` labels the branches not taken; `branches` holds them, each with the `$ref`s followed
+     * to reach it, and `anyObject` says an empty `type: object` was skipped among them.
+     *
+     * @return array{schema: array, component: ?string, nullable: bool, alternatives: list<string>, branches: list<array{0: array, 1: array<string, true>}>, anyObject: bool}
      */
     private function resolve(mixed $schema, array $visited = []): array
     {
         $component = null;
         $nullable = false;
         $alternatives = [];
+        $others = [];
+        $anyObject = false;
 
         for ($step = 0; $step < self::MAX_RESOLVE_STEPS; $step++) {
             if (! is_array($schema)) {
@@ -521,7 +635,10 @@ final class OpenApiMapper
                             $chosen = $branch;
                         } else {
                             $alternatives[] = $this->label($branch);
+                            $others[] = [is_array($branch) ? $branch : [], $visited];
                         }
+                    } elseif (isset($branch['type'])) {
+                        $anyObject = true;
                     }
                 }
                 $schema = $chosen ?? [];
@@ -546,7 +663,7 @@ final class OpenApiMapper
             break;
         }
 
-        return ['schema' => $schema, 'component' => $component, 'nullable' => $nullable, 'alternatives' => $alternatives];
+        return ['schema' => $schema, 'component' => $component, 'nullable' => $nullable, 'alternatives' => $alternatives, 'branches' => $others, 'anyObject' => $anyObject];
     }
 
     /**

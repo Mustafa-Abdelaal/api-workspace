@@ -1334,4 +1334,26 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.enum_labels', null);
         $this->assertNull($field->fresh()->enum_labels);
     }
+
+    public function test_alternatives_are_never_set_by_the_api_and_go_when_the_type_changes(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $shape = ['type' => 'string', 'nullable' => false, 'enum_values' => null, 'fields' => null];
+
+        $created = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields", ['name' => 'code', 'type' => 'integer', 'alternatives' => [$shape]])
+            ->assertStatus(201)
+            ->assertJsonPath('data.alternatives', null);
+        $field = Field::findOrFail($created->json('data.id'));
+        $field->update(['alternatives' => [$shape]]);
+
+        // The editor resends the type it has; only a different one makes the import's shapes stale.
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['type' => 'integer', 'resource_id' => null, 'description' => 'Ours', 'alternatives' => []])
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data.alternatives');
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['type' => 'boolean'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.alternatives', null);
+    }
 }

@@ -1888,4 +1888,81 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertJsonPath('message', 'Unknown integration or invalid token.');
         $this->assertNull(IntegrationUserToken::firstOrFail()->last_used_at);
     }
+
+    /** `GET /payments`: a field that is a card or a wallet, and an endpoint-owned `code` beside `data`. */
+    private function eitherShapeSpec(): array
+    {
+        return $this->spec(['/payments' => ['get' => ['responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+            'type' => 'object',
+            'properties' => [
+                'data' => ['$ref' => '#/components/schemas/PaymentResource'],
+                'code' => ['type' => ['integer', 'string']],
+            ],
+        ]]]]]]]], [
+            'PaymentResource' => ['type' => 'object', 'properties' => [
+                'method' => ['oneOf' => [['$ref' => '#/components/schemas/CardResource'], ['$ref' => '#/components/schemas/WalletResource']]],
+            ]],
+            'CardResource' => ['type' => 'object', 'properties' => ['brand' => ['type' => 'string']], 'required' => ['brand']],
+            'WalletResource' => ['type' => 'object', 'properties' => ['wallet_id' => ['type' => 'string']], 'required' => ['wallet_id']],
+        ]);
+    }
+
+    public function test_a_push_stores_the_other_shapes_and_the_api_returns_them(): void
+    {
+        $this->push(['spec' => $this->eitherShapeSpec()])->assertStatus(200);
+
+        $wallet = ['type' => 'object', 'nullable' => false, 'enum_values' => null, 'fields' => [
+            ['name' => 'wallet_id', 'required' => true, 'type' => 'string', 'nullable' => false, 'enum_values' => null, 'fields' => null],
+        ]];
+        $payment = $this->resource('schema:PaymentResource');
+        $this->assertSame($this->resource('schema:CardResource')->id, $this->fieldOf($payment, 'method')->resource_id);
+        $response = $this->actingAs(User::findOrFail($this->project->created_by))->getJson("/api/resources/{$payment->id}/fields")->assertStatus(200);
+        $this->assertEquals([$wallet], $response->json('data.0.alternatives'));
+        $code = $this->endpoint('GET /payments')->responseFields()->sole();
+        $this->assertSame(['string'], array_column($code->alternatives, 'type'));
+
+        // The document drops the second shape.
+        $spec = $this->eitherShapeSpec();
+        $spec['components']['schemas']['PaymentResource']['properties']['method'] = ['$ref' => '#/components/schemas/CardResource'];
+        $this->push(['spec' => $spec])->assertStatus(200);
+        $this->assertNull($this->fieldOf($payment, 'method')->alternatives);
+    }
+
+    public function test_an_unchanged_push_fills_in_the_other_shapes_an_older_sync_lacks_and_keeps_hand_edits(): void
+    {
+        $spec = $this->eitherShapeSpec();
+        $spec['components']['schemas']['PaymentResource']['properties']['ref'] = ['type' => ['integer', 'string']];
+        $this->push(['spec' => $spec])->assertStatus(200);
+        $payment = $this->resource('schema:PaymentResource');
+        $endpoint = $this->endpoint('GET /payments');
+
+        // As an importer without the column left it: no alternatives, and other Resource hashes.
+        Field::query()->update(['alternatives' => null]);
+        $this->fieldOf($payment, 'method')->update(['description' => 'Ours']);
+        $this->fieldOf($payment, 'ref')->update(['type' => 'boolean']);
+        $stored = IntegrationContract::where('project_integration_id', $this->integration->id)->sole();
+        $contract = $stored->contract;
+        $contract['resources']['schema:PaymentResource']['hash'] = 'before';
+        $stored->update(['contract' => $contract]);
+
+        $this->push(['override' => false, 'spec' => $spec])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+
+        $method = $this->fieldOf($payment, 'method');
+        $this->assertSame(['object'], array_column($method->alternatives ?? [], 'type'));
+        $this->assertSame('Ours', $method->description);
+        $this->assertNull($this->fieldOf($payment, 'ref')->alternatives, 'a field someone retyped keeps their type alone');
+        $this->assertSame(['string'], array_column($endpoint->responseFields()->sole()->alternatives ?? [], 'type'));
+    }
+
+    public function test_a_personal_push_never_fills_the_other_shapes_into_shared_rows(): void
+    {
+        $this->push(['spec' => $this->eitherShapeSpec()])->assertStatus(200);
+        Field::query()->update(['alternatives' => null]);
+        $this->personalCodeFor();
+
+        $this->push(['spec' => $this->eitherShapeSpec()], token: self::PERSONAL)->assertStatus(200);
+        $this->push(['spec' => $this->eitherShapeSpec()], token: self::PERSONAL)->assertStatus(200);
+
+        $this->assertSame(0, Field::whereNotNull('alternatives')->count());
+    }
 }

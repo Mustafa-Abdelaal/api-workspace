@@ -876,4 +876,100 @@ class OpenApiMapperTest extends TestCase
             [$plan->endpoints[0]->queryParamDocs[0]['type'], $plan->endpoints[0]->queryParamDocs[0]['enum_values'], $plan->endpoints[0]->queryParamDocs[0]['enum_labels']],
         );
     }
+
+    /** The fields of `GET /payments/1`, whose body has these properties. */
+    private function responseFieldsOf(array $properties, array $schemas = []): ImportPlan
+    {
+        return $this->map(['/payments' => ['get' => ['responses' => $this->ok(['$ref' => '#/components/schemas/Payment'])]]], [
+            'Payment' => ['type' => 'object', 'properties' => $properties],
+            'Card' => ['type' => 'object', 'properties' => ['brand' => ['type' => 'string']], 'required' => ['brand']],
+            'Wallet' => ['type' => 'object', 'properties' => [
+                'wallet_id' => ['type' => 'string'],
+                'balance' => ['type' => ['number', 'string']],
+                'owner' => ['$ref' => '#/components/schemas/Owner'],
+            ], 'required' => ['wallet_id']],
+            'Owner' => ['type' => 'object', 'properties' => ['wallet' => ['$ref' => '#/components/schemas/Wallet']]],
+            ...$schemas,
+        ]);
+    }
+
+    public function test_the_other_branches_of_a_response_field_are_kept_as_alternatives(): void
+    {
+        $plan = $this->responseFieldsOf([
+            'method' => ['oneOf' => [['$ref' => '#/components/schemas/Card'], ['$ref' => '#/components/schemas/Wallet'], ['type' => 'null']]],
+            'code' => ['type' => ['integer', 'string', 'null']],
+            'limit' => ['anyOf' => [['type' => 'integer'], ['const' => 'unlimited'], ['type' => ['boolean', 'null']]]],
+            'extra' => ['anyOf' => [['type' => 'string'], ['type' => 'object']]],
+            'methods' => ['type' => 'array', 'items' => ['oneOf' => [['$ref' => '#/components/schemas/Card'], ['$ref' => '#/components/schemas/Wallet']]]],
+        ]);
+        $fields = $this->resource($plan, 'schema:Payment')->fields;
+        $scalar = fn (string $type, array $more = []) => ['type' => $type, 'nullable' => false, 'enum_values' => null, 'fields' => null, ...$more];
+
+        $wallet = $scalar('object', ['fields' => [
+            ['name' => 'wallet_id', 'required' => true, ...$scalar('string')],
+            ['name' => 'balance', 'required' => false, ...$scalar('number'), 'alternatives' => [$scalar('string')]],
+            // Two levels are kept: the owner's own wallet is any object, so a cycle ends.
+            ['name' => 'owner', 'required' => false, ...$scalar('object', ['fields' => [['name' => 'wallet', 'required' => false, ...$scalar('object')]]])],
+        ]]);
+        $method = $this->field($fields, 'method');
+        $this->assertSame(['schema:Card', true, 'or: Wallet'], [$method->resourceKey, $method->nullable, $method->description]);
+        $this->assertSame([$wallet], $method->alternatives);
+        $this->assertSame([$scalar('string')], $this->field($fields, 'code')->alternatives);
+        $this->assertSame([$scalar('enum', ['enum_values' => ['unlimited']]), $scalar('boolean', ['nullable' => true])], $this->field($fields, 'limit')->alternatives);
+        $this->assertSame([$scalar('object')], $this->field($fields, 'extra')->alternatives);
+        $this->assertSame([[...$wallet, 'items' => true]], $this->field($fields, 'methods')->alternatives);
+    }
+
+    public function test_a_list_alternative_keeps_what_its_items_may_be(): void
+    {
+        $list = fn (array $items) => ['oneOf' => [['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Card']], ['type' => 'array', ...$items]]];
+        $plan = $this->responseFieldsOf([
+            'names' => $list(['items' => ['type' => 'string']]),
+            'mixed' => $list(['items' => ['anyOf' => [['type' => ['integer', 'null']], ['enum' => ['all']], ['$ref' => '#/components/schemas/Card']]]]),
+            'untyped' => $list(['items' => ['description' => 'Anything']]),
+            'bare' => $list([]),
+            'objects' => $list(['items' => ['$ref' => '#/components/schemas/Card']]),
+            'tree' => $list(['items' => ['$ref' => '#/components/schemas/Tree']]),
+        ], ['Tree' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Tree']]]);
+        $fields = $this->resource($plan, 'schema:Payment')->fields;
+        $shape = fn (string $type, array $more = []) => ['type' => $type, 'nullable' => false, 'enum_values' => null, 'fields' => null, ...$more];
+        $alternatives = fn (string $name) => $this->field($fields, $name)->alternatives;
+
+        $this->assertSame([$shape('array', ['item_shapes' => [$shape('string')]])], $alternatives('names'));
+        $this->assertSame([$shape('array', ['item_shapes' => [
+            $shape('integer', ['nullable' => true]), $shape('enum', ['enum_values' => ['all']]), $shape('object'),
+        ]])], $alternatives('mixed'));
+        $this->assertSame([$shape('array')], $alternatives('untyped'));
+        $this->assertSame([$shape('array')], $alternatives('bare'));
+        $this->assertSame([$shape('array', ['fields' => [['name' => 'brand', 'required' => true, ...$shape('string')]]])], $alternatives('objects'));
+        $this->assertSame([$shape('array', ['item_shapes' => [$shape('array')]])], $alternatives('tree'));
+    }
+
+    public function test_a_field_with_one_shape_has_no_alternatives_and_keeps_its_stored_form(): void
+    {
+        $plan = $this->responseFieldsOf([
+            'plain' => ['type' => 'string'],
+            'maybe' => ['anyOf' => [['type' => 'object'], ['$ref' => '#/components/schemas/Card'], ['type' => 'null']]],
+            'contact' => ['type' => 'string', 'anyOf' => [['format' => 'email'], ['format' => 'uri']]],
+            'state' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]],
+        ]);
+
+        foreach ($this->resource($plan, 'schema:Payment')->fields as $field) {
+            $this->assertNull($field->alternatives, $field->name);
+        }
+        // Its key would change the hash of every Resource, so the next push would rewrite them all.
+        foreach ($plan->contract()['resources']['schema:Payment']['fields'] as $stored) {
+            $this->assertArrayNotHasKey('alternatives', $stored);
+        }
+    }
+
+    public function test_a_component_that_is_a_branch_of_itself_ends(): void
+    {
+        $plan = $this->responseFieldsOf(
+            ['node' => ['oneOf' => [['type' => 'string'], ['$ref' => '#/components/schemas/Node']]]],
+            ['Node' => ['oneOf' => [['$ref' => '#/components/schemas/Card'], ['$ref' => '#/components/schemas/Node']]]],
+        );
+
+        $this->assertSame('object', $this->field($this->resource($plan, 'schema:Payment')->fields, 'node')->alternatives[0]['type'] ?? null);
+    }
 }

@@ -152,7 +152,7 @@ describe('useCreateResourceWithFields', () => {
             description: null,
             enum_values: null,
             enum_labels: null,
-            sample_value: null,
+            sample_value: null, alternatives: null,
             resource_id: null,
             created_at: '',
             updated_at: '',

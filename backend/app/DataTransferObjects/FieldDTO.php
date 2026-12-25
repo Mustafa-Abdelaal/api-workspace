@@ -24,6 +24,8 @@ final class FieldDTO extends BaseDTO
         public readonly ?array $enumLabels = null,
         /** Import only (the generated sample, as text); `rules()` leaves it out, so the API can't set it. */
         public readonly ?string $sampleValue = null,
+        /** Import only (the other shapes the value may have, see PlannedField); `rules()` leaves it out, so the API can't set it. */
+        public readonly ?array $alternatives = null,
         private readonly array $provided = [],
     ) {}
 
@@ -41,6 +43,7 @@ final class FieldDTO extends BaseDTO
             description: $data['description'] ?? null,
             enumLabels: $data['enum_labels'] ?? null,
             sampleValue: $data['sample_value'] ?? null,
+            alternatives: $data['alternatives'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -59,6 +62,7 @@ final class FieldDTO extends BaseDTO
             'description' => $this->description,
             'enum_labels' => $this->enumLabels,
             'sample_value' => $this->sampleValue,
+            'alternatives' => $this->alternatives,
         ], array_flip($this->provided));
     }
 

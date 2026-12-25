@@ -198,6 +198,12 @@ class FieldService extends BaseService
         if (array_key_exists('enum_values', $attributes) && $labels !== null) {
             $attributes['enum_labels'] = self::relabel($field->enum_values ?? [], $labels, $attributes['enum_values'] ?? []);
         }
+        // An import's other shapes belong to the type and link they came with, and nothing in the UI edits
+        // them, so a value someone retypes or relinks by hand is checked against their edit alone.
+        if ((array_key_exists('type', $attributes) && $attributes['type'] !== $field->getRawOriginal('type'))
+            || (array_key_exists('resource_id', $attributes) && $attributes['resource_id'] !== $field->resource_id)) {
+            $attributes['alternatives'] = null;
+        }
         $field->update($attributes);
 
         return $field;
@@ -298,6 +304,39 @@ class FieldService extends BaseService
         foreach ($requestDTO->fields as $field) {
             if (array_key_exists($field->name, $samples) && $field->sample_value !== $samples[$field->name]) {
                 $field->update(['sample_value' => $samples[$field->name]]);
+            }
+        }
+    }
+
+    /**
+     * Import path, for a row whose contract did not change: fills in the other shapes a field written
+     * before they were stored lacks (CONTRACT-EITHER-SHAPE). It touches only the `alternatives`
+     * column, and only of a field that still has the document's type and link, so a hand edit
+     * survives an import that keeps edits.
+     *
+     * @param  list<FieldDTO>  $dtos
+     */
+    public function fillAlternativesForImport(Project $project, Endpoint|Resource $fieldable, array $dtos): void
+    {
+        if ($fieldable->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+
+        $planned = [];
+        foreach ($dtos as $dto) {
+            if ($dto->alternatives !== null) {
+                $planned[(string) $dto->name] ??= $dto;
+            }
+        }
+        if ($planned === []) {
+            return;
+        }
+
+        $relation = $fieldable instanceof Endpoint ? $fieldable->responseFields() : $fieldable->fields();
+        foreach ($relation->whereNull('alternatives')->get() as $field) {
+            $dto = $planned[$field->name] ?? null;
+            if ($dto !== null && $field->getRawOriginal('type') === $dto->type && $field->resource_id === $dto->resourceId) {
+                $field->update(['alternatives' => $dto->alternatives]);
             }
         }
     }
