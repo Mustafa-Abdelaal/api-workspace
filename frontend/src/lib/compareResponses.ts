@@ -1,4 +1,5 @@
-import { isJsonContainer, parseJsonContainer } from '@/lib/readableJson'
+import { parseJsonExact } from '@/lib/parseJsonExact'
+import { isJsonContainer } from '@/lib/readableJson'
 import { diffText, type DiffSegment } from '@/lib/textDiff'
 
 /** One environment's side of the comparison of two response bodies. */
@@ -59,6 +60,8 @@ function typeName(value: unknown): string {
   if (Array.isArray(value)) return 'list'
   if (typeof value === 'string') return 'text'
   if (typeof value === 'boolean') return 'true/false'
+  // A whole number past 2^53 is still a number.
+  if (typeof value === 'bigint') return 'number'
   return typeof value
 }
 
@@ -72,7 +75,8 @@ const has = (object: object, key: string) => Object.prototype.hasOwnProperty.cal
 const childPath = (path: string, key: string) => (path ? `${path}.${key}` : key)
 
 const shown = (value: unknown) => {
-  const text = JSON.stringify(value)
+  // `JSON.stringify` throws on a bigint.
+  const text = typeof value === 'bigint' ? String(value) : JSON.stringify(value)
   return text.length > 40 ? `${text.slice(0, 40)}…` : text
 }
 
@@ -153,9 +157,19 @@ function compareValues(marks: Marks, path: string, first: unknown, second: unkno
   if (first !== second) markBoth(marks, path, `${shown(first)} → ${shown(second)}`)
 }
 
+/** `parseJsonContainer`, keeping the exact digits of big whole numbers. */
+function parseBody(body: string): { ok: true; value: Record<string, unknown> | unknown[] } | { ok: false } {
+  try {
+    const value = parseJsonExact(body.trim())
+    return isJsonContainer(value) ? { ok: true, value } : { ok: false }
+  } catch {
+    return { ok: false }
+  }
+}
+
 export function compareBodies(firstBody: string, secondBody: string, options: CompareOptions): BodyComparison {
-  const a = parseJsonContainer(firstBody)
-  const b = parseJsonContainer(secondBody)
+  const a = parseBody(firstBody)
+  const b = parseBody(secondBody)
   const marks: Marks = { first: new Map(), second: new Map(), count: 0, options }
   let note: string | null = null
   let segments: DiffSegment[] | null = null

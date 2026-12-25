@@ -28,6 +28,14 @@ export type WhatsNewEntry =
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: 'also-send-to',
+    date: '2026-12-25',
+    title: 'Also send to',
+    tooltip: 'Sends to a second environment and shows both answers',
+    action: 'place',
+    place: 'Arrow beside Send',
+  },
+  {
     id: 'project-check',
     date: '2026-12-22',
     title: 'Check project',

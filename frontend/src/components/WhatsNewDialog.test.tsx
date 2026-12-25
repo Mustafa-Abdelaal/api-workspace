@@ -54,7 +54,7 @@ describe('WhatsNewDialog', () => {
       expect(within(rows[index]).getByText(entry.date)).toBeInTheDocument()
       expect(within(rows[index]).getByText(entry.title)).toBeInTheDocument()
     })
-    expect(within(rows[0]).getByText('Check project')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Also send to')).toBeInTheDocument()
     expect(within(rows[WHATS_NEW.length - 1]).getByText('Postboy API')).toBeInTheDocument()
   })
 

@@ -52,4 +52,16 @@ describe('compareBodies', () => {
     expect(broken.count).toBe(1)
     expect(broken.second.note).toBe('object → text')
   })
+
+  it('compares and shows whole numbers past 2^53 by their exact digits', () => {
+    const options = { values: true, firstName: 'Dev', secondName: 'Staging' }
+    const result = compareBodies('{"id":9007199254740993}', '{"id":9007199254740992}', options)
+    expect(result.count).toBe(1)
+    expect(markFor(result.first, 'id', true)).toBe('9007199254740993 → 9007199254740992')
+    expect(result.first.json).toEqual({ id: 9007199254740993n })
+
+    // Both sizes of number are one shape.
+    expect(compareBodies('{"id":9007199254740993}', '{"id":1}', { ...options, values: false }).count).toBe(0)
+    expect(markFor(compareBodies('[9007199254740993]', '["9007199254740993"]', options).first, '[0]', true)).toBe('number → text')
+  })
 })
