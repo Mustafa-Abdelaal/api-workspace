@@ -133,12 +133,14 @@ describe('EndpointRow anime effects', () => {
       }),
     )
     renderRow()
-    await user.dblClick(screen.getByRole('button', { name: /^Open GET/ }))
+    screen.getByRole('button', { name: /^Open GET/ }).focus()
+    await user.keyboard('{F2}')
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     await user.keyboard('{Escape}')
     expect(calls('rename')).toHaveLength(0)
 
-    await user.dblClick(screen.getByRole('button', { name: /^Open GET/ }))
+    screen.getByRole('button', { name: /^Open GET/ }).focus()
+    await user.keyboard('{F2}')
     const second = screen.getByRole('textbox', { name: 'Rename endpoint' })
     expect(second).not.toBe(input)
     await user.type(second, 'Fetch users')

@@ -49,6 +49,12 @@ function getOpenButton() {
   return screen.getByRole('button', { name: `Open GET /users` })
 }
 
+/** Open the inline rename from the keyboard: F2 on the focused Open button. */
+async function pressF2(user: ReturnType<typeof userEvent.setup>) {
+  getOpenButton().focus()
+  await user.keyboard('{F2}')
+}
+
 describe('EndpointRow', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
@@ -882,20 +888,27 @@ describe('EndpointRow', () => {
     return bodies
   }
 
-  it('shows the rename input on double-click, empty with the path as placeholder', async () => {
+  it('shows the rename input on F2, empty with the path as placeholder', async () => {
     const user = userEvent.setup()
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     expect(input).toHaveValue('')
     expect(input).toHaveAttribute('placeholder', endpoint.path)
+  })
+
+  it('opens no rename input on double-click', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
   })
 
   it('commits rename on Enter: one PATCH with only { name }, then the input closes', async () => {
     const user = userEvent.setup()
     const bodies = capturePatches()
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     await user.type(input, 'Fetch users')
     await user.keyboard('{Enter}')
@@ -912,7 +925,7 @@ describe('EndpointRow', () => {
       }),
     )
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     await user.type(input, 'Fetch users')
     await user.keyboard('{Enter}')
@@ -932,7 +945,7 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     const bodies = capturePatches()
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
     expect(screen.getByText('/users')).toBeInTheDocument()
@@ -943,7 +956,7 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     const bodies = capturePatches()
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     await user.keyboard('{Enter}')
     expect(bodies).toEqual([])
     expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
@@ -954,7 +967,7 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     const bodies = capturePatches()
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     await user.type(input, '   ')
     await user.keyboard('{Enter}')
@@ -976,7 +989,7 @@ describe('EndpointRow', () => {
         onDeleted={vi.fn()}
       />,
     )
-    await user.dblClick(screen.getByRole('button', { name: 'Open GET /users' }))
+    await pressF2(user)
     await user.keyboard('{Enter}')
     expect(bodies).toEqual([])
     expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
@@ -992,7 +1005,7 @@ describe('EndpointRow', () => {
       ),
     )
     renderRow({ isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
     await user.type(input, 'Fetch users')
     await user.keyboard('{Enter}')
@@ -1080,10 +1093,10 @@ describe('EndpointRow', () => {
     expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
   })
 
-  it('opens no input on double-click when canEdit is false', async () => {
+  it('opens no input on F2 on the open row when canEdit is false', async () => {
     const user = userEvent.setup()
     renderRow({ canEdit: false, isActive: true })
-    await user.dblClick(getOpenButton())
+    await pressF2(user)
     expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
   })
 
@@ -1164,7 +1177,7 @@ describe('EndpointRow', () => {
       expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
     })
 
-    it('opens no input on double-click', async () => {
+    it('opens no input on F2', async () => {
       const user = userEvent.setup()
       renderWithProviders(
         <EndpointRow endpoint={synced} isActive={true} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />,
@@ -1172,7 +1185,7 @@ describe('EndpointRow', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })).toBeInTheDocument(),
       )
-      await user.dblClick(getOpenButton())
+      await pressF2(user)
       expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
     })
 

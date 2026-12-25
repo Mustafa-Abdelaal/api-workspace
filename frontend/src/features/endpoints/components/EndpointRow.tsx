@@ -455,7 +455,6 @@ export function EndpointRow({
         onDoubleClick={(e) => {
           e.stopPropagation()
           useUIStore.getState().pinTab(endpoint.id)
-          if (canRename) startRename()
         }}
         aria-label={`Open ${endpoint.method} ${endpoint.path}${openLabelNotes.length > 0 ? ` (${openLabelNotes.join('; ')})` : ''}`}
       >
