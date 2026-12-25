@@ -850,17 +850,17 @@ export function ScenarioSuiteEditView({
       ),
     }
 
+    // A save re-creates every step: the draft and its picked files take the saved ids, where Run looks.
+    const adopt = (saved: ScenarioSuite) => updateScenarioDraft(tabId, (d) => adoptSavedSteps(d, form.steps, saved.steps))
     const handleSaveSuccess = (saved: ScenarioSuite) => {
       // This view unmounts right after (Run view / new tab), so it can't clear the dot itself.
       setSaveStatus(tabId, 'saved')
-      // A save re-creates every step: the draft and its picked files take the saved ids, where Run looks.
-      updateScenarioDraft(tabId, (d) => adoptSavedSteps(d, form.steps, saved.steps))
       onSaved(saved)
     }
     if (isEditMode && suite) {
-      updateSuite.mutate({ id: suite.id, payload }, { onSuccess: handleSaveSuccess })
+      updateSuite.mutate({ id: suite.id, payload, adopt }, { onSuccess: handleSaveSuccess })
     } else {
-      createSuite.mutate(payload, { onSuccess: handleSaveSuccess })
+      createSuite.mutate({ payload, adopt }, { onSuccess: handleSaveSuccess })
     }
   }
 

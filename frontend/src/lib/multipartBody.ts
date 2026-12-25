@@ -3,6 +3,7 @@ import type { ExecutionFile, ExecutionPart, ExecutionRequest } from '@/types/exe
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isRequestCredentialField } from '@/lib/scenarioRunRedaction'
 import { getPickedFile } from '@/lib/multipartFiles'
+import { formRowText } from '@/lib/serializeBody'
 
 /** What a Form-data body is saved as: one JSON list of its keyed rows. A File row keeps its key and the
  * name of the file last picked, never the file (`lib/multipartFiles.ts`). */
@@ -17,6 +18,14 @@ interface SavedPart {
 /** A new, empty row of the given kind. */
 export function newMultipartRow(kind: 'text' | 'file'): MultipartRow {
   return { id: crypto.randomUUID(), key: '', value: '', enabled: true, kind }
+}
+
+/** The keyed Fields rows as Form-data Text rows (a typed value as its text), so switching to Form-data
+ * keeps the fields. */
+export function textRowsFromFormRows(rows: FormBodyRow[]): MultipartRow[] {
+  return rows
+    .filter((r) => r.key.trim())
+    .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: formRowText(r), enabled: r.enabled, kind: 'text' as const }))
 }
 
 /** The name a File row shows for a path from another tool: the part after the last slash or backslash. */

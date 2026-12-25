@@ -28,6 +28,14 @@ export type WhatsNewEntry =
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: 'workflow-step-files',
+    date: '2026-12-25',
+    title: 'Files in Workflow steps',
+    tooltip: 'A step can send Form-data files or a Binary body',
+    action: 'place',
+    place: 'Workflow step › Body',
+  },
+  {
     id: 'curl-binary-file',
     date: '2026-12-25',
     title: 'cURL file uploads',

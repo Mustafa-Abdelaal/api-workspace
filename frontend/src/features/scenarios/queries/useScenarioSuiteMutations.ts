@@ -14,11 +14,17 @@ import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { scenarioSuitesQueryKey } from './useScenarioSuiteList'
 import { scenarioRunsQueryKey } from './useScenarioRunList'
 
+/** A save's `adopt` hands the saved workflow back to the draft it came from. It runs from the hook, so
+ * it still happens when the view that saved has unmounted (`mutate`'s own callbacks don't). */
+type AdoptSaved = (saved: ScenarioSuite) => void
+
 export function useCreateScenarioSuite(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: CreateScenarioSuitePayload) => createScenarioSuite(projectId, payload),
-    onSuccess: (created) => {
+    mutationFn: ({ payload }: { payload: CreateScenarioSuitePayload; adopt?: AdoptSaved }) =>
+      createScenarioSuite(projectId, payload),
+    onSuccess: (created, { adopt }) => {
+      adopt?.(created)
       // Write the created suite into the cached list before the refetch lands — the
       // create-mode Workflow tab swaps to `created.id` synchronously right after this
       // (ScenarioTabView's handleSaved), and a list still missing it would mount that
@@ -36,9 +42,10 @@ export function useCreateScenarioSuite(projectId: string) {
 export function useUpdateScenarioSuite(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: UpdateScenarioSuitePayload }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateScenarioSuitePayload; adopt?: AdoptSaved }) =>
       updateScenarioSuite(id, payload),
-    onSuccess: () => {
+    onSuccess: (saved, { adopt }) => {
+      adopt?.(saved)
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
     },
   })

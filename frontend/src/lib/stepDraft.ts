@@ -11,6 +11,7 @@ import {
   parseMultipartRows,
   serializeBinaryBody,
   serializeMultipartRows,
+  textRowsFromFormRows,
 } from '@/lib/multipartBody'
 import { savedStepFileRows } from '@/lib/stepFileRows'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -290,16 +291,22 @@ export function isFileBodyMode(mode: ScenarioStepBodyMode): mode is 'multipart' 
 }
 
 /** The draft change that switches a step to Form-data or Binary. Raw edits are read into the Fields
- * rows first, so they are still there on the way back. */
+ * rows first; the Raw text itself is left alone, and is what Raw shows on the way back. A Form-data
+ * list with no rows of its own starts with the Fields as Text rows, like the request builder's,
+ * unless Raw holds a body the rows can't hold (they would carry a changed value). */
 export function stepFileModePatch(
   step: Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText' | 'multipartRows'>,
   mode: 'multipart' | 'binary',
 ): Partial<StepDraft> {
-  return {
-    bodyMode: mode,
-    ...(step.bodyMode === 'raw' ? { bodyRows: bodyRowsForForm('raw', step.bodyText, step.bodyRows) } : {}),
-    ...(mode === 'binary' && !binaryRowOf(step.multipartRows) ? { multipartRows: [...step.multipartRows, newBinaryRow()] } : {}),
+  const fromRaw = step.bodyMode === 'raw'
+  const bodyRows = fromRaw ? bodyRowsForForm('raw', step.bodyText, step.bodyRows) : step.bodyRows
+  const patch: Partial<StepDraft> = { bodyMode: mode, ...(fromRaw ? { bodyRows } : {}) }
+  if (mode === 'binary') {
+    if (!binaryRowOf(step.multipartRows)) patch.multipartRows = [...step.multipartRows, newBinaryRow()]
+  } else if (!step.multipartRows.some((row) => row.kind !== 'binary') && !(step.bodyMode !== 'form' && bodyTextNeedsRaw(step.bodyText))) {
+    patch.multipartRows = [...textRowsFromFormRows(bodyRows), ...step.multipartRows]
   }
+  return patch
 }
 
 /** What picking an endpoint with a Form-data or Binary body copies into a step: its rows with their file
@@ -919,6 +926,20 @@ function stableStringify(value: unknown): string {
       ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : v,
   )
+}
+
+/** `form` with every saved File row and Binary body showing its saved file name. Such a row keeps its id,
+ * and a picked file is held under that id, so a Run of the saved workflow already sends the newly picked
+ * file: the name alone is not a change the Run misses. A new row has a new id and is left as it is. */
+export function withSavedFileNames(form: FormState, suite: ScenarioSuite): FormState {
+  const saved = new Map(defaultForm(suite).steps.flatMap((s) => s.multipartRows).map((row) => [row.id, row.fileName]))
+  return {
+    ...form,
+    steps: form.steps.map((step) => ({
+      ...step,
+      multipartRows: step.multipartRows.map((row) => (saved.has(row.id) ? { ...row, fileName: saved.get(row.id) } : row)),
+    })),
+  }
 }
 
 /** True when `form` differs from what is saved (`suite`, or an empty new workflow when

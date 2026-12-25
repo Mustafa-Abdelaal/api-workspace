@@ -164,11 +164,112 @@ describe('a step\'s files on screen', () => {
     expect(screen.getByLabelText('Body file')).toBeInTheDocument()
   })
 
+  it.each([
+    ['a list typed over the fields', { body: { a: 1 } }, '[1,2]'],
+    ['a number too long for the fields', {}, '{"id":12345678901234567890}'],
+  ])('keeps Raw text through Form-data and Binary: %s', (_name, patch, text) => {
+    renderEdit(suiteOf([savedStep('raw-1', patch)]))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    const draftStep = () => useUIStore.getState().scenarioDrafts['suite-files'].form.steps[0]
+
+    for (const mode of ['Form-data', 'Binary']) {
+      fireEvent.click(bodyTab('Raw'))
+      act(() => {
+        useUIStore.getState().updateScenarioDraft('suite-files', (d) => ({
+          ...d,
+          form: { ...d.form, steps: d.form.steps.map((s) => ({ ...s, bodyText: text })) },
+        }))
+      })
+      fireEvent.click(bodyTab(mode))
+      fireEvent.click(bodyTab('Raw'))
+
+      expect(draftStep().bodyText).toBe(text)
+    }
+  })
+
+  it('starts an empty Form-data list with the Fields as Text rows, Raw edits included', () => {
+    renderEdit(suiteOf([savedStep('seed-1', { body: { name: 'Ann' } })]))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    fireEvent.click(bodyTab('Raw'))
+    act(() => {
+      useUIStore.getState().updateScenarioDraft('suite-files', (d) => ({
+        ...d,
+        form: { ...d.form, steps: d.form.steps.map((s) => ({ ...s, bodyText: '{"name":"Ann","age":3}' })) },
+      }))
+    })
+    fireEvent.click(bodyTab('Form-data'))
+
+    expect(useUIStore.getState().scenarioDrafts['suite-files'].form.steps[0].multipartRows).toMatchObject([
+      { kind: 'text', key: 'name', value: 'Ann', enabled: true },
+      { kind: 'text', key: 'age', value: '3', enabled: true },
+    ])
+  })
+
+  it('seeds no rounded rows going Raw, Binary, then Form-data with a long number', () => {
+    renderEdit(suiteOf([savedStep('long-1', {})]))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    fireEvent.click(bodyTab('Raw'))
+    act(() => {
+      useUIStore.getState().updateScenarioDraft('suite-files', (d) => ({
+        ...d,
+        form: { ...d.form, steps: d.form.steps.map((s) => ({ ...s, bodyText: '{"id":12345678901234567890}' })) },
+      }))
+    })
+    fireEvent.click(bodyTab('Binary'))
+    fireEvent.click(bodyTab('Form-data'))
+
+    const rows = useUIStore.getState().scenarioDrafts['suite-files'].form.steps[0].multipartRows
+    expect(rows.filter((r) => r.kind !== 'binary')).toEqual([])
+  })
+
+  it.each([
+    ['a File row', multipartStep('name-1'), 'File for avatar'],
+    ['the Binary body', savedStep('name-2', { body_mode: 'binary', body: { file_name: 'old.png' } }), 'Body file'],
+  ])('does not call a newly picked file name on %s an unsaved edit on Run', (_name, step, label) => {
+    const suite = suiteOf([step])
+    const edit = renderEdit(suite)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    fireEvent.change(screen.getByLabelText(label), { target: { files: [new File(['x'], 'other.png')] } })
+    edit.unmount()
+
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    expect(screen.queryByText(/has unsaved edits/)).not.toBeInTheDocument()
+    act(() => {
+      useUIStore.getState().updateScenarioDraft('suite-files', (d) => ({ ...d, form: { ...d.form, name: 'Renamed' } }))
+    })
+    expect(screen.getByText(/has unsaved edits/)).toBeInTheDocument()
+  })
+
+  it('marks a closed step that is short of a file', () => {
+    renderEdit(suiteOf([multipartStep('mark-1')]))
+
+    expect(screen.getByText('Needs attention: Choose the file again before sending: avatar')).toBeInTheDocument()
+  })
+
+  it('moves a picked file to the saved ids when the view closed before the save answered', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    server.use(http.all('*/scenario-suites/suite-files', async () => {
+      await held
+      return HttpResponse.json({ data: suiteOf([multipartStep('late-1')]) })
+    }))
+    setPickedFile(stepFileRowId('late-0', 1), file)
+    const view = renderEdit(suiteOf([multipartStep('late-0')]))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('button', { name: 'Saving…' })
+    view.unmount()
+    answer()
+
+    await waitFor(() => expect(useUIStore.getState().scenarioDrafts['suite-files'].form.steps[0].key).toBe('late-1'))
+    expect(getPickedFile(stepFileRowId('late-1', 1))).toBe(file)
+  })
+
   it('refuses a step\'s own Send while its file is missing', async () => {
     renderEdit(suiteOf([multipartStep('send-1')]))
     fireEvent.click(screen.getByRole('button', { name: 'Send step 1' }))
 
-    expect(await screen.findByText(/Choose the file again before sending: avatar/)).toBeInTheDocument()
+    // The closed card carries the same message as its "Needs attention" text, so name the Send's own.
+    expect(await screen.findByText(/send failed: Choose the file again before sending: avatar/)).toBeInTheDocument()
     expect(dispatch).not.toHaveBeenCalled()
   })
 
@@ -208,6 +309,21 @@ describe('a step\'s files on screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open Edit' }))
 
     expect(useUIStore.getState().activeScenarioTabViewMode['suite-files']).toBe('edit')
+  })
+
+  it('drops the missing-file banner once the file is picked and Run is reopened', async () => {
+    const suite = suiteOf([multipartStep('live-1')])
+    const first = renderWithProviders(<ScenarioRunView suite={suite} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    expect(await screen.findByText(/Run blocked — step 1 \(Upload\)/)).toBeInTheDocument()
+    first.unmount()
+
+    setPickedFile(stepFileRowId('live-1', 1), file)
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    expect(screen.queryByText(/Run blocked/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open Edit' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Click Run to fire/)).toBeInTheDocument()
   })
 
   it('offers no Open Edit when something else blocked the Run', () => {

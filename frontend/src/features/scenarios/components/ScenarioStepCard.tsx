@@ -70,6 +70,7 @@ import {
   type StepFieldTouched,
   type StepUrlContext,
 } from '@/lib/stepDraft'
+import { draftStepMissingFile } from '@/lib/stepFileRows'
 import { StepDivergenceNotice } from './StepDivergenceNotice'
 import { stepPatchFromEndpoint } from '@/lib/stepEndpointUpdate'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -322,11 +323,14 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
     }
   }, [dryRun, parsedAssertions])
 
+  // A closed card points at the step a Run stopped on for want of a file.
+  const missingFile = draftStepMissingFile(step)
   const requestProblem = bodyUnsendable
     ? 'body is not valid JSON'
-    : missingRequiredFields.length > 0
-      ? `required body ${missingRequiredFields.length === 1 ? 'field' : 'fields'} empty`
-      : undefined
+    : (missingFile ??
+      (missingRequiredFields.length > 0
+        ? `required body ${missingRequiredFields.length === 1 ? 'field' : 'fields'} empty`
+        : undefined))
   const checksProblem = assertionsInvalid ? 'checks are not valid JSON' : undefined
   const hasOptions = step.threadCountOverride !== '' || step.delayMsOverride !== '' || !step.blocking || !step.enabled
   const sectionTabs: StepSectionTab[] = [
@@ -814,23 +818,6 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                       >
                         Fields
                       </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={step.bodyMode === 'raw'}
-                        onClick={() => {
-                          const serialized = bodyRowsToText(step.bodyRows)
-                          onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
-                        }}
-                        className={cn(
-                          'h-5 px-2 text-[10px] font-medium border border-l-0 border-border transition-colors',
-                          step.bodyMode === 'raw'
-                            ? 'bg-muted/60 text-foreground'
-                            : 'bg-transparent text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        Raw
-                      </button>
                       {(['multipart', 'binary'] as const).map((mode) => (
                         <button
                           key={mode}
@@ -840,7 +827,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                           disabled={isPending}
                           onClick={() => onUpdate(stepFileModePatch(step, mode))}
                           className={cn(
-                            'h-5 px-2 text-[10px] font-medium border border-l-0 border-border transition-colors last:rounded-r',
+                            'h-5 px-2 text-[10px] font-medium border border-l-0 border-border transition-colors',
                             step.bodyMode === mode
                               ? 'bg-muted/60 text-foreground'
                               : 'bg-transparent text-muted-foreground hover:text-foreground',
@@ -849,6 +836,25 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                           {mode === 'multipart' ? 'Form-data' : 'Binary'}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={step.bodyMode === 'raw'}
+                        onClick={() => {
+                          // Only Fields writes its rows into Raw: coming from Form-data or Binary, the
+                          // text is as the user left it, which the rows may not be able to hold.
+                          const serialized = step.bodyMode === 'form' ? bodyRowsToText(step.bodyRows) : ''
+                          onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
+                        }}
+                        className={cn(
+                          'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                          step.bodyMode === 'raw'
+                            ? 'bg-muted/60 text-foreground'
+                            : 'bg-transparent text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        Raw
+                      </button>
                     </div>
                   </div>
                   {isFileBodyMode(step.bodyMode) ? (

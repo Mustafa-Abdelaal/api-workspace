@@ -26,7 +26,7 @@ import { ScenarioRunHistorySection } from '@/features/scenarios/components/Scena
 import { RunVerdictBar } from '@/features/scenarios/components/RunVerdictBar'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import { summarizeRun } from '@/lib/stepRunVerdict'
-import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
+import { hasUnsavedSuiteChanges, resolvedStepUrl, withSavedFileNames } from '@/lib/stepDraft'
 import { firstStepMissingFile } from '@/lib/stepFileRows'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
@@ -131,10 +131,11 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
   // WF-01 — Run fires the saved workflow, so edits still sitting in the Edit view would
-  // silently not be part of it. Same comparison as the tab's unsaved dot.
+  // silently not be part of it. Same comparison as the tab's unsaved dot, except that a newly
+  // picked file's name doesn't count here: the Run already sends that file.
   const editDraftForm = useUIStore((s) => s.scenarioDrafts[suite.id]?.form)
   const hasUnsavedEdits = useMemo(
-    () => (editDraftForm ? hasUnsavedSuiteChanges(editDraftForm, suite) : false),
+    () => (editDraftForm ? hasUnsavedSuiteChanges(withSavedFileNames(editDraftForm, suite), suite) : false),
     [editDraftForm, suite],
   )
 
@@ -285,6 +286,14 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     const drop = setTimeout(() => setBrokenStreak({ suiteId: '', n: 0 }), STREAK_FADE_MS)
     return () => clearTimeout(drop)
   }, [brokenStreak])
+  // A missing-file block is read live, like the unresolved one: the file may have been picked in Edit
+  // since the Run was blocked.
+  const blockReason =
+    run?.status !== 'blocked'
+      ? undefined
+      : run.missingFile
+        ? (firstStepMissingFile(suite.steps, enabledSteps) ?? undefined)
+        : run.blockReason
   const runSummary = run && run.status === 'done' ? summarizeRun(run.steps) : null
   const maskedSteps = useMemo(
     () =>
@@ -468,9 +477,11 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           : run?.status === 'done'
             ? `Run finished: ${OUTCOME_ANNOUNCEMENT[computeRunOutcome(run.steps, false)]}`
             : run?.status === 'blocked'
-              ? run.blockReason
-                ? `Nothing was sent: ${run.blockReason}`
-                : 'Nothing was sent: unresolved values are blocking the run'
+              ? blockReason
+                ? `Nothing was sent: ${blockReason}`
+                : unresolvedVariables.length > 0
+                  ? 'Nothing was sent: unresolved values are blocking the run'
+                  : ''
               : ''}
       </span>
       <div className="mb-4 flex flex-col gap-1">
@@ -738,17 +749,17 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
 
         {enabledSteps.length > 0 &&
-          ((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length === 0)) && (
+          ((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !blockReason && unresolvedVariables.length === 0)) && (
           <p className="text-xs text-muted-foreground">
             Click Run to fire this workflow's steps in order.
           </p>
         )}
 
-        {run?.status === 'blocked' && run.blockReason && (
+        {run?.status === 'blocked' && blockReason && (
           <div ref={bannerRef} className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">
-              Run blocked — {run.blockReason}. No requests were sent.
+              Run blocked — {blockReason}. No requests were sent.
             </p>
             {/* The file is picked on the step, so a missing one is one click from the picker. */}
             {run.missingFile && (
@@ -760,7 +771,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           </div>
         )}
 
-        {run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length > 0 && (
+        {run?.status === 'blocked' && !blockReason && unresolvedVariables.length > 0 && (
           <div ref={bannerRef} className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">
@@ -796,7 +807,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             </p>
           </div>
         )}
-        {run?.status === 'blocked' && !run.blockReason && skippedSourceNote}
+        {run?.status === 'blocked' && !blockReason && skippedSourceNote}
 
         {run && run.status !== 'blocked' && Object.keys(run.threadVariables).length > 0 && (
           <div className="flex flex-col gap-1">

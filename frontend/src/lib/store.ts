@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow, MultipartRow } from '@/types/request'
-import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows, replaceMultipartRows, textRowsAsUrlencodedRows } from '@/lib/multipartBody'
+import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows, replaceMultipartRows, textRowsAsUrlencodedRows, textRowsFromFormRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
@@ -2407,9 +2407,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         return
       }
       // The Fields rows carry over as Text rows (a typed value as its text), so switching keeps the fields.
-      const seeded: MultipartRow[] = (formRows[tabId] ?? [])
-        .filter((r) => r.key.trim())
-        .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: formRowText(r), enabled: r.enabled, kind: 'text' as const }))
+      const seeded = textRowsFromFormRows(formRows[tabId] ?? [])
       if (seeded.length === 0 && dtoFields?.length) {
         seeded.push(...dtoFields.map((f) => ({ id: crypto.randomUUID(), key: f.name, value: f.default_value ?? '', enabled: true, kind: 'text' as const })))
       }
