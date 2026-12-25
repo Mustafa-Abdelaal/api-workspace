@@ -618,7 +618,7 @@ export function URLBar({ alsoSendTo, tabId, projectId, onSend, isLoading, onCanc
         createPortal(
           <div
             style={{ position: 'fixed', left: previewRect.left, top: previewRect.bottom + 4, maxWidth: 640 }}
-            className="z-40 text-[10px] font-mono text-muted-foreground bg-popover border border-border rounded px-2 py-1 truncate"
+            className="pointer-events-none z-40 text-[10px] font-mono text-muted-foreground bg-popover border border-border rounded px-2 py-1 truncate"
             aria-hidden
           >
             → {combineBaseAndPath(resolvedBaseUrl, url)}

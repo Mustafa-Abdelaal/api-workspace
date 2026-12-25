@@ -682,6 +682,15 @@ describe('URLBar', () => {
     await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     expect(await screen.findByText('→ {{baseUrl}}/v1/dashboard')).toBeInTheDocument()
   })
+  it('lets clicks through the preview to the request tabs under it', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="{{baseUrl}}" />,
+    )
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
+    expect(await screen.findByText('→ {{baseUrl}}/v1/dashboard')).toHaveClass('pointer-events-none')
+  })
 
   it('does not show a preview line when unfocused', () => {
     seedDraft('/v1/dashboard')
