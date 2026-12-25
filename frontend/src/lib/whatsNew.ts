@@ -28,6 +28,14 @@ export type WhatsNewEntry =
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: 'curl-binary-file',
+    date: '2026-12-25',
+    title: 'cURL file uploads',
+    tooltip: 'Importing --data-binary @file opens a Binary body naming the file',
+    action: 'place',
+    place: 'Import menu',
+  },
+  {
     id: 'also-send-to',
     date: '2026-12-25',
     title: 'Also send to',
