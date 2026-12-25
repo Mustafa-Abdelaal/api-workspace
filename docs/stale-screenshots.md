@@ -152,3 +152,6 @@ Remove a row once its image is recaptured and committed.
 | any shot of the Endpoints sidebar header, for example the tree shots under `images/folders/` | `visual-guide-folders.md` (prose corrected) | a **Collapse all folders** button is in the header (UX-sidebar-folders-remembered) | `8b4a94a8` (2026-12-22) |
 | any shot of an opened Workflow thread | `visual-guide-workflows.md` | a **Copy bug report** button (UX-workflow-step-bug-report) | `15e00251` (2026-12-22) |
 | `images/folders/07-context-menu.png` | `visual-guide-folders.md` (prose corrected) | the folder menu gains **Duplicate** after New Subfolder (FOLDER-DUPLICATE) | `552d3221` (2026-12-22) |
+| any shot of a request's sub-tab strip (endpoint and quick request) | `visual-guide-endpoints-and-contract.md`, `visual-guide-getting-started.md`, `visual-guide-history.md` | a new **Settings** tab (REQUEST-WAIT-TIME) | `33244901` |
+| any shot of an endpoint tab's address row with **Send** | `visual-guide-endpoints-and-contract.md`, `visual-guide-history.md`, `visual-guide-project-management.md` | a **▾** beside Send (**Also send to**) | `61e2167f` |
+| any shot of a Workflow step's Body switch | `visual-guide-workflows.md` | two new modes, **Form-data** and **Binary** | `7e8eed78` |

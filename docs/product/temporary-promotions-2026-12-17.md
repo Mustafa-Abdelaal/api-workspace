@@ -33,15 +33,15 @@ For each row, decide: keep, change, or revert (built), or promote or demote (not
 
 | Item | State before tonight | Outcome |
 |:--|:--|:--|
-| DYNAMIC-VARIABLES | parked: low memory | |
-| REQUEST-WAIT-TIME | parked: low memory | |
-| UX-compare-environments-b | parked: commit refused | |
-| UX-curl-import-binary-body | parked: commit refused | |
+| DYNAMIC-VARIABLES | shipped later (`3ac70e92`) | |
+| REQUEST-WAIT-TIME | shipped later (`33244901`) | |
+| UX-compare-environments-b | shipped later (`61e2167f`) | |
+| UX-curl-import-binary-body | shipped later (`4523f64d`) | |
 | UX-form-data-to-urlencoded-switch | stopped mid-check | built, `8bb872f1` |
 | UX-restore-workflow-view-r | parked: checks failed after a rebase | built, `454eb39c` |
 | UX-shipped-features-discoverability | parked: low memory | |
-| UX-sidebar-double-click-keeps-tab | parked: low memory | |
-| UX-workflow-file-upload-b | parked: low memory | |
+| UX-sidebar-double-click-keeps-tab | shipped later (`e3f2df66`) | |
+| UX-workflow-file-upload-b | shipped later (`7e8eed78`) | |
 | LOGIN-STAGE-MOTION-pulse-finish | queued, never started | built, `4816c207` |
 | SYNC-SENDER-KIT-ENVIRONMENT | queued, never started | built, `e8349b8b` |
 | UX-get-body-desktop-direct | queued, never started | built, `4996335c` |

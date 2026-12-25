@@ -28,7 +28,7 @@ Follow-ups from those fixes, *Proposed*:
 - `DESKTOP-VIEW-RELOAD-BLANK` (P3, S): in the packaged app, **View > Reload** after the app has changed its address (for example to `/workspace`) probably gives a blank window; not tested.
 - `VERIFY-ELECTRON` (P2, S): `scripts/verify.sh` does not check `electron/`. **Needs the owner's OK:** it changes a verification gate.
 - `SEC-REDIRECT-NEUTRAL-HEADER` (P3, S): a secret in a custom header under a neutral name (`X-Client: {{secret}}`, typed by hand or a project default) still follows a redirect to another site through the proxy.
-- `CONTRACT-EITHER-SHAPE` (P2, M): still open. A `oneOf`/`anyOf` or "integer or string" response still raises a false alarm on the second shape. It needs a migration (additive nullable JSON column on `fields`).
+- `CONTRACT-EITHER-SHAPE` (P2, M): still open for the whole response. When the response body itself, or everything under `data`, is one of two Resources (`data: oneOf [Card, Wallet]`), the second still raises a false alarm: the endpoint links to one Resource, so there is no field to hold the second shape. The field part shipped 2026-12-25.
 - `IMPORT-ENRICH-LOSSES` (P3, S): the enrich import says nothing about turned-off variables or Postman dynamic variables.
 - `BIG-NUMBERS-REMAINING` (P3, S): keep big numbers exact in Save as Example and the remaining views.
 
@@ -430,12 +430,13 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Brief:** idempotent; use the same masker as new Examples and copy the HIST-MASK backfill of older rows. Credentials area: reviewer and `implementer-hard`.
 
 #### ⚑ UX-compare-environments (P2, L)
+**Status:** ✅ shipped (`61e2167f`, `93b6d154`).
 **Story:** "the orders list works on Dev but breaks on Staging". Send the same request to a second environment and see both answers.
 **Decided (owner):** side by side in the response area, stacked on a narrow window. Marked by default: a different status, missing fields and changed types. A switch also marks changed values (*"in case we're recreating something like a calc issue"*). Works for writes too, with a question first that names both environments; Production keeps its own confirmation.
 **Decided from precedent:** the second environment is remembered per project per browser; the selected environment never changes; both sends go to History as normal sends; no extraction rules run for the second send; endpoint tabs only.
 **Sketch:** `[Send ▾] → Also send to: Staging`, then `Dev · 200` beside `Staging · 200`, a coloured edge on `"total": 200` / `"total": "200"` (number → text), and `2 shape differences [ ] Also mark values`.
 **Brief:** resolve with the pure functions in `frontend/src/lib/interpolation.ts` and `buildExecutionRequest`; the second answer needs its own state (`stores/executionStore.ts` holds one per tab); `useProductionRunGuard` already takes a target environment; `lib/textDiff.ts` and `RawBodyDiff.tsx` are the diff to learn from.
-**Traps:** `useGoverningEnvironment`, the personal variable scopes and `useRefreshAuthToken` read the *selected* environment, so fix that first; a token must never reach the other environment's host (an all-environments override or a shared `token` variable falls back, ADR 036 §4); the base URL is that environment's `{{baseUrl}}`; login automation also POSTs; large bodies make the diff fall back to whole blocks.
+**Traps:** `useGoverningEnvironment`, the personal variable scopes and `useRefreshAuthToken` read the *selected* environment, so fix that first; a token must never reach the other environment's host (an all-environments override or a shared `token` variable falls back, ADR 036 §4); environments differ through variables inside the one project Base URL (`baseUrl` is reserved); login automation also POSTs; large bodies make the diff fall back to whole blocks.
 **Done when:** tests prove the second request uses the second environment's values and login, a write asks first, and shape-only and values modes mark what is described.
 
 #### ⚑ UX-folder-check (P2, M)
@@ -456,6 +457,7 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Done when:** tests show no credential value anywhere in the copied text.
 
 #### ⚑ UX-workflow-file-upload (P2, M–L)
+**Status:** ✅ shipped (`e8f50ca4`, `7e8eed78`, `45037751`).
 **Slice a done** (`e8f50ca4`, 2026-12-08): the server stores a step's body mode (Form-data parts and Binary, file names only). Still open: the file picker on the step, `stepDraft.ts`, `buildStepRequest`, the stop-before-run message and Make Workflow copying File rows.
 **Decided (owner):** the file is picked on the step and stays while the tab is open; Run stops and points at a step still missing one.
 **Decided from precedent:** Form-data File rows and Binary; the file is never stored on the server; a missing file stops the run before any step is sent; Make Workflow copies File rows.
@@ -468,16 +470,18 @@ The owner answered a full interview and asked to *"promote anything ready to be 
 **Decided from precedent:** a hand-written list in the frontend, newest first, "seen" kept per browser.
 
 #### ⚑ DYNAMIC-VARIABLES (P2, M)
+**Status:** ✅ shipped (`3ac70e92`).
 **Decided (owner):** `{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`, `{{$randomEmail}}`, listed in the `{{` popup, new on each Send. Not Postman's full list.
 **Decided from precedent:** each Workflow thread gets its own values; imported Postman requests that use these four keep working.
 
 #### ⚑ REQUEST-WAIT-TIME (P2, M)
+**Status:** ✅ shipped (`33244901`).
 **Decided (owner):** a **Settings** tab on a request with one field, **Wait up to N seconds**. No redirect switch.
 **Decided from precedent:** saved with the endpoint, never overwritten by a sync; at most 300 seconds. The server relay's fixed 30 s limit has to follow it. Migration: `implementer-hard`.
 
 #### ⚑ Small ones (all P3, S)
 - **UX-restore-workflow-view:** a reloaded Workflow tab reopens on Run or Edit, whichever was open. **✅ SHIPPED 2026-12-17** (`454eb39c`).
-- **UX-sidebar-double-click-keeps-tab:** double-clicking a sidebar endpoint only keeps the tab, as Postman does; rename stays in the menu and F2.
+- **UX-sidebar-double-click-keeps-tab:** double-clicking a sidebar endpoint only keeps the tab, as Postman does; rename stays in the menu and F2. **✅ SHIPPED** (`e3f2df66`).
 - **OFFICIAL-WORKFLOW-DEMO-CLEANUP:** ✅ shipped 2026-12-09 (`08a05808`): "Connect a backend" ends with a step that deletes its demo project.
 - **SYNC-READINESS-FILTER-TREE:** ✅ shipped 2026-12-09 (`fc05e2b3`): clicking a missing-docs count filters the sidebar to those endpoints.
 
@@ -2284,7 +2288,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** a user setting (kept in this browser) that makes every sidebar click open a normal tab.
 
 ### Open owner decision: double-clicking a sidebar endpoint keeps the tab and also starts a rename
-**Status:** Open question, raised 2026-11-14 by the Opus review of `UX-tabs-postman-gestures`. For members who can edit, a double-click on an endpoint's name keeps the preview tab and also starts renaming it, because the owner earlier asked for double-click to rename. Postman's own double-click only keeps the tab. Decide whether the double-click should keep the tab only (rename stays in the **…** menu and right-click menu) or keep both.
+**Status:** Open question, raised 2026-11-14 by the Opus review of `UX-tabs-postman-gestures`. For members who can edit, a double-click on an endpoint's name keeps the preview tab and also starts renaming it, because the owner earlier asked for double-click to rename. Postman's own double-click only keeps the tab. Decide whether the double-click should keep the tab only (rename stays in the **…** menu and right-click menu) or keep both. **Decided 2026-12-07: keep the tab only; shipped (`e3f2df66`).**
 
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-15): found by the docs notes of the four landings of that day
 
@@ -2380,7 +2384,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** a path param has no type, enum or labels, so a path enum such as `/orders/{status}` stays a text box. **Shape:** carry type, enum values and labels for path params, so it gets a dropdown that reads `1 — Pending`.
 
 ### UX-curl-import-binary-body Import `--data-binary @file` from cURL as a Binary body
-**Status:** proposed 2026-12-07 (Opus review of `UX-binary-body-import-curl`; not promoted). **Level:** P3. **Size:** S.
+**Status:** ✅ shipped (`4523f64d`, `f20f7d42`). Was: proposed 2026-12-07 (Opus review of `UX-binary-body-import-curl`; not promoted). **Level:** P3. **Size:** S.
 **Pain:** **Copy as cURL** now writes `--data-binary '@books.csv'` for a Binary request, but the cURL import (`parseCurl.ts`) reads it as a Raw body holding the text `@books.csv`, so a copied Binary request pastes back wrong. **Shape:** read `--data-binary @<file>` as a Binary body naming the file, the way `-F name=@file` already becomes a File row.
 
 ### UX-logout-dialog-save-endpoints Offer Save all in the log-out dialog
@@ -2649,3 +2653,13 @@ Not promoted: each waits for the owner.
 - `PM-GAP-har-insomnia-import`: import a HAR file (a network log saved from browser dev tools) and Insomnia collections. P3?, M.
 - `PM-GAP-streaming-responses`: show Server-Sent Events and other streamed responses as they arrive. Unverified whether Postboy handles them today: check first. P3?, M.
 - `PM-GAP-team-api-docs`: mock servers, a published read-only documentation page, and comments and edit history on endpoints. Team features rather than daily ones. P3?, L each.
+
+## Proposed 2026-12-25 (not promoted)
+
+### UX-binary-reopen-file-name-field A reopened Binary endpoint shows a `file_name` field in Fields
+**Status:** proposed 2026-12-25. **Level:** P3. **Size:** S.
+**Pain:** open a saved **Binary** endpoint and switch its body to **Fields**: there is a `file_name` row the user never typed. **Shape:** the draft seeding (`buildDraftSeedPatch`, `frontend/src/lib/store.ts`) should not turn a saved Binary body into Fields rows.
+
+### UX-compare-same-generated-values Also send to should use the same built-in values for both environments
+**Status:** proposed 2026-12-25. **Level:** P3. **Size:** S.
+**Pain:** `{{$guid}}` and the other built-in values are generated separately for each of the two sends, so the answers can differ only because the requests did. **Shape:** generate them once per **Also send to** and use them for both.

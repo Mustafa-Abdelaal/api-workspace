@@ -267,6 +267,10 @@ On the **Global** tab a lock and **Only you** say the same thing in two words; h
 
 Global variables and your overrides are stored on your account, not in the browser: they follow you between the web app and the desktop app, survive logging out, and are never visible to anyone else on the project — whatever their role. (Globals from before this change, which lived only in one browser, are copied into your account automatically the first time you open the workspace in that browser.)
 
+**Built-in values** (`{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}`, `{{$randomEmail}}`) are not stored anywhere: each Send makes new ones, and the four names are reserved. See [Endpoints & Request Builder](endpoints.md).
+
+To see one request's answers from two environments side by side, use **Also send to** beside **Send** (see [Endpoints & Request Builder](endpoints.md)).
+
 Practical example: set a global default like `timeout = 30`, then override it to `timeout = 5` in just your Local environment for faster iteration — no need to touch or delete the global one.
 
 ### Project variables (shared by every environment)

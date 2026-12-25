@@ -3,6 +3,9 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-25: NOT advanced, still a3217fd, since the older range was not rechecked here. Wrote the docs for the request
+     wait time, the two-environment comparison, sidebar double-click, the cURL file body import, Workflow file upload, the
+     built-in values and the several-shapes field check from their docs notes. -->
 <!-- 2026-12-24: NOT advanced, still a3217fd, since the older range was not rechecked here. Wrote the docs for 566a97ff,
      d63904d9 and 94c06137 from their docs notes. -->
 <!-- 2026-12-24: NOT advanced, still a3217fd, since the older range was not rechecked here. Wrote the docs for 926bb884,

@@ -293,7 +293,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 | `type: array` of scalars | `type = array`, no `resource_id` |
 | inline nested `type: object` with properties | a generated Resource (`source_key = "request:<endpoint key>:<json path>"` or `"response:…:<json path>"`) + `resource_id` |
 | `format`, `minLength/maxLength`, `minimum/maximum`, `pattern`, `description` | appended to the field description in readable form (e.g. `format: date · max 255`). `Field` has no columns for these; adding them is a separate, later decision. |
-| `oneOf/anyOf` | the first non-null branch; the other branches are listed in the description |
+| `oneOf/anyOf`, or a `type` list with several types | the first non-null branch; the other branches are listed in the description, and for a response field also kept in `alternatives` (self-contained shapes, two levels of nested fields; deeper objects accept any content; a list keeps its items' fields or, when they have none, their types), which the contract check accepts. Source layer: a push rewrites it, the field API never sets it, and a hand edit of the field's type or linked Resource clears it. An empty `type: object` branch beside an object or list is treated as generator filler |
 
 **Endpoint from an operation:**
 

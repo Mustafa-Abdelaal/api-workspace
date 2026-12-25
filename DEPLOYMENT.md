@@ -243,16 +243,12 @@ server {
     # Laravel API
     location /api {
         root /var/www/api-workspace/backend/public;
-        try_files $uri /index.php?$query_string;
-
-        location ~ \.php$ {
-            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-            fastcgi_index index.php;
-            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-            include fastcgi_params;
-            # A request may ask the server to wait up to 300 s for its reply (nginx's default is 60 s).
-            fastcgi_read_timeout 330;
-        }
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        # A request may ask the server to wait up to 300 s for its reply (nginx's default is 60 s).
+        fastcgi_read_timeout 330;
     }
 
     location ~ /\.(?!well-known).* {
