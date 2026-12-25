@@ -28,6 +28,14 @@ export type WhatsNewEntry =
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: 'built-in-variables',
+    date: '2026-12-25',
+    title: 'Built-in variables',
+    tooltip: 'Type {{$guid}} or three others for a new value on each Send',
+    action: 'place',
+    place: 'Type {{ in a request field',
+  },
+  {
     id: 'workflow-step-files',
     date: '2026-12-25',
     title: 'Files in Workflow steps',

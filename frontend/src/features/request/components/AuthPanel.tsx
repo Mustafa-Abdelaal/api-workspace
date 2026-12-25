@@ -2,7 +2,7 @@ import { useUIStore } from '@/lib/store'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AlertTriangle } from 'lucide-react'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useAllVariableSuggestions, withoutBuiltins } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import { SharedSecretField } from './SharedSecretField'
 import { TabSecretField } from './TabSecretField'
@@ -216,7 +216,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
               placeholder="api_key"
               value={config.keyVariable ?? ''}
               onChange={(v) => patch({ keyVariable: v || undefined })}
-              suggestions={suggestions}
+              suggestions={withoutBuiltins(suggestions)}
               aria-label="API key variable name"
             />
           </div>

@@ -289,6 +289,20 @@ describe('buildExecutionRequest — empty key collection (UX-variable-empty-reso
     expect(emptyKeys).toEqual([])
     expect(unresolvedKeys).toEqual(['missing'])
   })
+
+  it('never reports a built-in name as empty, though an empty variable of that name is saved', () => {
+    const { emptyKeys, request } = buildExecutionRequest({
+      method: 'GET',
+      url: 'https://api.example.com/{{$guid}}',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ $guid: '' }],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(emptyKeys).toEqual([])
+    expect(request.url).not.toContain('guid')
+  })
 })
 
 describe('buildExecutionRequest — baseUrlDisabled (Base URL toggle)', () => {

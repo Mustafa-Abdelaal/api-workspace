@@ -137,5 +137,8 @@ describe('ScenarioSuiteEditView — remove step undo', () => {
     // Undo blurred the still-mounted toast button; that is what makes the restored step win
     // against Sonner's focus restore.
     expect(blurWhileConnected).toContain(true)
+    // Sonner removes a used toast on a 200ms timer it never clears. Wait for it, or it fires after
+    // this file's jsdom is gone and fails the whole run with "window is not defined".
+    await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull())
   })
 })

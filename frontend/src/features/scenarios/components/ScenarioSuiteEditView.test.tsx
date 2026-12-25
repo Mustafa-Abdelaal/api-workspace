@@ -2579,6 +2579,14 @@ describe('ScenarioSuiteEditView — keyboard reorder of steps', () => {
 
   const announcement = () => screen.getAllByRole('status').find((el) => el.textContent)?.textContent
 
+  it('offers the built-in dynamic variables in a step field\'s {{ popup', async () => {
+    const user = userEvent.setup()
+    renderWithTwoSteps()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Use custom URL instead' })[0])
+    await user.type(screen.getByRole('combobox', { name: 'Step 1 URL' }), '{{{{$g') // userEvent escaping: {{{{ → {{
+    expect(await screen.findByRole('option', { name: /\$guid\s*random UUID/ })).toBeInTheDocument()
+  })
+
   it('moves a step down with Space, ArrowDown, Space and announces each move by step name', async () => {
     renderWithTwoSteps()
     const handle = screen.getByRole('button', { name: 'Reorder step 1' })

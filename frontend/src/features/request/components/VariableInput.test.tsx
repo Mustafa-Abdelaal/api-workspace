@@ -412,6 +412,36 @@ describe('VariableInput', () => {
       expect(await screen.findByText('baseUrl = https://api.example.com')).toBeInTheDocument()
     })
 
+    it('still says where to add a variable when the built-ins are the only suggestions', async () => {
+      const user = userEvent.setup()
+      const builtin: VariableSuggestion[] = [{ key: '$guid', value: 'random UUID', scope: 'builtin', secret: false }]
+      renderWithProviders(<ControlledInput suggestions={builtin} />)
+      await user.type(screen.getByRole('combobox'), '{{{{')
+      expect(screen.getByText(/No variables defined yet/)).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Built-in' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: /\$guid/ })).toBeInTheDocument()
+    })
+
+    it('shows a built-in chip green with its hint and no value field of its own', async () => {
+      const user = userEvent.setup()
+      const builtin: VariableSuggestion[] = [{ key: '$guid', value: 'random UUID', scope: 'builtin', secret: false }]
+      renderWithProviders(<ControlledInput initialValue="{{$guid}}" suggestions={builtin} chips />)
+      const chip = screen.getByText('{{$guid}}')
+      expect(chip.className).toContain('text-green-800')
+      expect(chip.className).not.toContain('amber')
+      await user.hover(chip)
+      expect(await screen.findByText('$guid = random UUID')).toBeInTheDocument()
+      expect(screen.queryByPlaceholderText('Session override…')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/Your value for \$guid/)).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/Session override for \$guid/)).not.toBeInTheDocument()
+    })
+
+    it('keeps a built-in chip green even when an empty variable of the same name exists', () => {
+      const shadow: VariableSuggestion[] = [{ key: '$timestamp', value: '', scope: 'project' }]
+      renderWithProviders(<ControlledInput initialValue="{{$timestamp}}" suggestions={shadow} chips />)
+      expect(screen.getByText('{{$timestamp}}').className).toContain('text-green-800')
+    })
+
     it('masks a value in the hover tooltip from its Secret switch, not its name (VAR-SECRET-FLAG)', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ControlledInput initialValue="{{pin}} {{authorId}}" suggestions={SWITCHED} chips />)

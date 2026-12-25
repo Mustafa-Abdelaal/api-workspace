@@ -520,10 +520,12 @@ export function RequestPanel({
   // no project defaults or auth — and so silently diverged from what one Send later would
   // produce). Only reachable before `draftMethod` is set (i.e. before `initDraft` runs),
   // which the render guard below never lets through to any UI that uses this value.
-  const draftAsCurlRequest = curlSourceRequest(
-    buildRequestPreview()?.request,
-    draftMethod ?? endpoint?.method ?? 'GET',
-    (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
+  // Memoized so a built-in (`{{$guid}}`, …) keeps one value until the request changes, not one per render.
+  const draftFallbackMethod = draftMethod ?? endpoint?.method ?? 'GET'
+  const draftFallbackUrl = (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? '')
+  const draftAsCurlRequest = useMemo(
+    () => curlSourceRequest(buildRequestPreview()?.request, draftFallbackMethod, draftFallbackUrl),
+    [buildRequestPreview, draftFallbackMethod, draftFallbackUrl],
   )
   const redactedFields = redactedPaused ? redactedPlaceholderFields(draftAsCurlRequest) : []
   async function handleCopyCurl(format: SnippetFormat = 'curl', anchor?: Element | null) {

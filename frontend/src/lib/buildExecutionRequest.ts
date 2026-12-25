@@ -1,4 +1,5 @@
 import { effectiveBaseUrlTemplate, interpolate } from '@/lib/interpolation'
+import { isDynamicVariable } from '@/lib/dynamicVariables'
 import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -35,6 +36,8 @@ export function emptyVariableKeys(templates: string[], scopes: Array<Record<stri
 function collectEmptyKeys(template: string, variables: Record<string, string>, empty: Set<string>): void {
   for (const match of template.matchAll(UNRESOLVED_VAR_RE)) {
     const key = match[1].trim()
+    // A built-in name is never sent empty, whatever a saved variable of that name holds.
+    if (isDynamicVariable(key)) continue
     if (Object.prototype.hasOwnProperty.call(variables, key) && variables[key] === '') empty.add(key)
   }
 }

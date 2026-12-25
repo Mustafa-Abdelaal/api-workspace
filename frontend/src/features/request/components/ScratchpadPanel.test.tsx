@@ -485,3 +485,34 @@ describe('ScratchpadPanel — first-minute fixes', () => {
     expect(useExecutionStore.getState().tabs['scratchpad']?.response?.body).toContain('secret-token-42')
   })
 })
+
+describe('ScratchpadPanel — cURL preview with a built-in variable', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+  })
+
+  it('keeps the same generated value across re-renders', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    useJournalStore.getState().addEntry({
+      ...entry,
+      request: { ...entry.request, url: 'https://example.com/ping/{{$guid}}' },
+      url: 'https://example.com/ping/{{$guid}}',
+    })
+    renderWithProviders(<ScratchpadPanel tabId="scratchpad" />)
+    await user.click(screen.getByRole('button', { name: 'Toggle history' }))
+    await user.click(screen.getByText('https://example.com/ping/{{$guid}}'))
+    await user.click(screen.getByText('Load into Run'))
+
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    // Copying flips the "copied" state, so the panel has rendered again before the second copy.
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+
+    expect(writeText.mock.calls[0][0]).toMatch(/ping\/[0-9a-f-]{36}/)
+    expect(writeText.mock.calls[1][0]).toBe(writeText.mock.calls[0][0])
+  })
+})

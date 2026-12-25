@@ -61,7 +61,7 @@ import { useProjectVariableList, useUpsertProjectVariable } from '@/features/var
 import { extractVariables, splitExtractedByScope } from '@/lib/scenarioVariables'
 import { scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import type { ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
-import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import { BUILTIN_SUGGESTIONS, type VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -227,7 +227,7 @@ export function ScenarioSuiteEditView({
   // that hook reads `useUIStore.selectedProjectId` (the open tab's project), which can differ from this
   // suite's fixed `projectId` (the same mismatch Finding 8's persistence fix deliberately avoided).
   const headerSuggestions = useMemo<VariableSuggestion[]>(() => {
-    const seen = new Set<string>()
+    const seen = new Set<string>(BUILTIN_SUGGESTIONS.map((s) => s.key))
     const suggestions: VariableSuggestion[] = []
     for (const v of overrideRows) {
       const key = v.key.trim()
@@ -254,7 +254,7 @@ export function ScenarioSuiteEditView({
       seen.add(key)
       suggestions.push({ key, value: v.value ?? '', scope: 'global' })
     }
-    return suggestions
+    return [...suggestions, ...BUILTIN_SUGGESTIONS]
   }, [overrideRows, envVarRows, projectVarRows, globalVariables])
 
   const form = draft?.form

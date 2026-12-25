@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useUIStore } from '@/lib/store'
 import { requestPaneLayout, useHasSent, MIN_REQUEST_HEIGHT, MIN_RESPONSE_HEIGHT } from '@/lib/requestPaneLayout'
 import type { WorkspaceTab } from '@/lib/store'
@@ -90,7 +90,11 @@ export function ScratchpadPanel({ tabId, isFocusedPane = true }: ScratchpadPanel
     fullScreen, enterFullScreen, leaveFullScreen, sideMenuOpen, setSideMenuOpen, closeSideMenu, narrowWindow,
     fullScreenButtonRef, sideMenuToggleRef, sideMenuId, regionProps,
   } = useResponseFullScreen(tabId, containerRef, curlPreviewOpen || curlEditMode)
-  const draftAsCurlRequest = curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? '')
+  // Memoized so a built-in (`{{$guid}}`, …) keeps one value until the request changes, not one per render.
+  const draftAsCurlRequest = useMemo(
+    () => curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? ''),
+    [buildRequestPreview, draftMethod, draftUrl],
+  )
 
   async function handleCopyCurl(format: SnippetFormat = 'curl', anchor?: Element | null) {
     if (!(await copyToClipboard(buildSnippet(lastExecutedRequest ?? draftAsCurlRequest, format), anchor))) return

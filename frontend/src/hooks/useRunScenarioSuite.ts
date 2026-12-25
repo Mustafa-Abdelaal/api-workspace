@@ -477,14 +477,18 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
       // useExecuteRequest.ts dispatches on.
       const scopes = [threadScope, sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope]
 
-      const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders, inheritedFor)
+      // One request per thread, so each gets its own built-in values (`{{$guid}}`, …). All are
+      // built before any is dispatched, so building one never delays another thread's firing.
+      const requests = threadIndexes.map(
+        () => buildStepRequest(step, scopes, project, projectDefaultHeaders, inheritedFor).request,
+      )
       // The request line a failed step shows (UX-workflow-failed-step-no-response), with the
       // credential query param masked like shared History (UX-workflow-secrets-in-run-history).
       const inherited = inheritedFor(step)
       const credentialKeys = authInjectionKeys(step.auth_type, step.auth_config, inherited.authType, inherited.authConfig)
-      recordStepRequest(suite.id, step.id, { method: step.method, url: redactSharedRequest(request, credentialKeys).url })
+      recordStepRequest(suite.id, step.id, { method: step.method, url: redactSharedRequest(requests[0], credentialKeys).url })
       // Kept on the run so the Run view and History mask what comes back the same way.
-      recordSentCredentials(suite.id, sentCredentialValues(request, credentialKeys))
+      recordSentCredentials(suite.id, [...new Set(requests.flatMap((r) => sentCredentialValues(r, credentialKeys)))])
 
       // Read before the threads fire, so they still start in one tick.
       const waitSeconds = await savedWaitSeconds(queryClient, suite.project_id, step.endpoint_id)
@@ -499,7 +503,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
           const firedAtMs = performance.now()
           const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
           recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)
-          const result = await dispatch(request, { signal, waitSeconds, credentialHeaders: credentialKeys.headers })
+          const result = await dispatch(requests[threadIndex], { signal, waitSeconds, credentialHeaders: credentialKeys.headers })
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
             suite.id,

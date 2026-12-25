@@ -4,6 +4,7 @@ import { Eye, EyeOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { isSecretInSuggestions } from '@/lib/secretVariables'
+import { dynamicVariableHint } from '@/lib/dynamicVariables'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import {
@@ -56,21 +57,27 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false,
   const [open, setOpen] = useState(false)
   // A secret (the Secret switch, else a credential-looking name) is masked until the user asks, like the Variables panel
   // (owner preference 10): hovering is how people find the override field, often mid-screen-share.
-  const secretLike = isSecretInSuggestions(suggestions, varKey)
+  const secretLike = !dynamicVariableHint(varKey) && isSecretInSuggestions(suggestions, varKey)
   const [revealed, setRevealed] = useState(false)
   const concealed = secretLike && !revealed
 
-  const hasSessionValue = varKey in sessionOverrides
+  // A built-in (`{{$guid}}`, …) is reserved: it gets a new value on every Send, so nothing the
+  // user types could ever win and the chip offers no value field of its own.
+  const builtinHint = dynamicVariableHint(varKey)
+  const isBuiltin = builtinHint !== null
+  const hasSessionValue = !isBuiltin && varKey in sessionOverrides
   const suggestion = suggestions.find((s) => s.key === varKey)
   // A name an earlier Workflow step extracts beats any override inside that workflow
   // (WF-06), so its chip shows the workflow's value and offers no override to type.
   const isWorkflowValue = suggestion?.scope === 'workflow'
-  const resolvedLabel = isWorkflowValue
-    ? suggestion.value
-    : hasSessionValue ? sessionOverrides[varKey] : (suggestion?.value ?? null)
-  const isResolved = hasSessionValue || suggestion !== undefined
+  const resolvedLabel = isBuiltin
+    ? builtinHint
+    : isWorkflowValue
+      ? suggestion.value
+      : hasSessionValue ? sessionOverrides[varKey] : (suggestion?.value ?? null)
+  const isResolved = isBuiltin || hasSessionValue || suggestion !== undefined
   // An earlier Workflow step's value only exists at run time, so it is never "empty" here.
-  const isEmpty = isResolved && !isWorkflowValue && resolvedLabel === ''
+  const isEmpty = isResolved && !isBuiltin && !isWorkflowValue && resolvedLabel === ''
   // An earlier step sets it but nothing has sent that step yet: amber until a Send or Run gives it a value.
   const pendingStep = isWorkflowValue ? suggestion.pendingStep : undefined
   const emptyScope = hasSessionValue ? 'session' : suggestion?.scope
@@ -152,7 +159,8 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false,
                 </button>
               )}
             </div>
-            {!isWorkflowValue && (
+            {isBuiltin && <p className="text-[10px] text-muted-foreground">New on each Send</p>}
+            {!isWorkflowValue && !isBuiltin && (
               <OverrideField
                 varKey={varKey}
                 concealed={concealed}

@@ -2144,6 +2144,24 @@ describe('RequestPanel — Copy as cURL shortcut', () => {
     expect(writeText.mock.calls[0][0]).toContain('/users/42')
     writeText.mockRestore()
   })
+
+  it('keeps a built-in’s previewed value across re-renders', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.type(screen.getByDisplayValue('/users'), '/{{{{$guid}}')
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    // Copying flips the "copied" state, so the panel has rendered again before the second copy.
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+
+    expect(writeText.mock.calls[0][0]).toMatch(/users\/[0-9a-f-]{36}/)
+    expect(writeText.mock.calls[1][0]).toBe(writeText.mock.calls[0][0])
+    writeText.mockRestore()
+  })
 })
 
 // UX-env-prod-send-unguarded (decided 2026-10-15): a write Send at a production-like

@@ -841,13 +841,14 @@ describe('URLBar', () => {
 
     const input = screen.getByRole('combobox', { name: 'Request URL' })
     await user.click(input)
-    await user.type(input, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
+    // The built-in variables are always listed, so the hint-only popup is a query nothing matches.
+    await user.type(input, '{{{{nomatch') // userEvent escaping: {{ → {, so {{{{ → {{
     await waitFor(() => expect(screen.getByText(/No variables defined yet/)).toBeInTheDocument())
 
     await user.keyboard('{Enter}')
 
     expect(onSend).not.toHaveBeenCalled()
-    expect(input).toHaveValue('{{')
+    expect(input).toHaveValue('{{nomatch')
     await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Variable suggestions' })).not.toBeInTheDocument())
 
     await user.keyboard('{Enter}')

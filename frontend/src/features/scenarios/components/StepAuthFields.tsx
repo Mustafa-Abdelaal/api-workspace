@@ -12,7 +12,7 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import { MissingValueGuard, loneVariableKey } from '@/features/request/components/SharedSecretField'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import { withoutBuiltins, type VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { EndpointAuthType } from '@/types/endpoint'
 
 const PRIMARY_AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
@@ -222,7 +222,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
               placeholder="api_key"
               value={authConfig?.keyVariable ?? ''}
               onChange={(v) => patchConfig({ keyVariable: v || undefined })}
-              suggestions={suggestions}
+              suggestions={withoutBuiltins(suggestions)}
               chips
               aria-label="API key variable name"
             />

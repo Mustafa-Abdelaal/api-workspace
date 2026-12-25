@@ -1,4 +1,5 @@
 import { HTTP_METHODS } from '@/lib/constants'
+import { DYNAMIC_VARIABLES, HELD_MARKER_SOURCE, holdDynamicMarkers } from '@/lib/dynamicVariables'
 import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { holdsMaskedValue, redactSharedRequestBody, redactSharedUrl, secretVariableValues } from '@/lib/scenarioRunRedaction'
@@ -28,7 +29,8 @@ import type { KeptHiddenValue } from './requestChanges'
  * - puts the current draft's own value back where the recorded body holds a masked
  *   credential (HIST-MASK-REQ), so a login's `{{password}}` row is sent again, not `[redacted]`;
  * - keeps the current draft's `{{template}}` wherever it still resolves to the recorded
- *   value, so an unchanged variable stays a variable instead of becoming its literal;
+ *   value, so an unchanged variable stays a variable instead of becoming its literal (a built-in
+ *   such as `{{$guid}}` matches any value of its own shape);
  * - keeps the tab's body mode (Form/Urlencoded rows) when the recorded body fits it.
  */
 
@@ -95,6 +97,20 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** `resolve(template)` is what was `recorded`. A built-in is new on every resolve, so it matches any
+ *  value of its own shape instead. */
+function resolvesTo(template: string, recorded: string, resolve: (template: string) => string): boolean {
+  const held = holdDynamicMarkers(template)
+  const resolved = resolve(held)
+  if (held === template) return resolved === recorded
+  // Splitting on the capturing group alternates plain text and built-in indexes.
+  const pattern = resolved
+    .split(new RegExp(HELD_MARKER_SOURCE))
+    .map((part, i) => (i % 2 ? DYNAMIC_VARIABLES[Number(part)].pattern : escapeRegExp(part)))
+    .join('')
+  return new RegExp(`^${pattern}$`).test(recorded)
+}
+
 function safeDecode(text: string): string {
   try {
     return decodeURIComponent(text)
@@ -123,12 +139,12 @@ export function matchPathTemplate(
   // Trailing slashes are ignored on both sides; a root template matches any URL.
   // `anyVariable` skips resolving, so every `{{var}}` matches anything — for a variable
   // whose value has changed since the send (e.g. a different environment's baseUrl).
-  const resolvedTemplate = (anyVariable ? template : resolve(template)).replace(/\/+$/, '')
+  const resolvedTemplate = (anyVariable ? template : resolve(holdDynamicMarkers(template))).replace(/\/+$/, '')
   if (resolvedTemplate === '') return {}
   // A `{{var}}` still unresolved after `resolve` (e.g. an imported `{{baseUrl}}/users`
   // prefix with no such variable defined) stood for something at send time we can't
   // know now — it matches anything rather than failing the whole match.
-  const TOKEN = /\{\{[^}]+}}|(?<=\/):([A-Za-z_][A-Za-z0-9_-]*)(?=\/|$)/g
+  const TOKEN = new RegExp(`\\{\\{[^}]+}}|(?<=\\/):([A-Za-z_][A-Za-z0-9_-]*)(?=\\/|$)|${HELD_MARKER_SOURCE}`, 'g')
   const keys: string[] = []
   let pattern = ''
   let lastIndex = 0
@@ -137,6 +153,8 @@ export function matchPathTemplate(
     if (match[1] !== undefined) {
       pattern += '([^/]+)'
       keys.push(match[1])
+    } else if (match[2] !== undefined) {
+      pattern += DYNAMIC_VARIABLES[Number(match[2])].pattern
     } else {
       pattern += '.*?'
     }
@@ -175,7 +193,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   const { entry, current, resolve } = input
   /** The current draft's template when it still resolves to what was recorded, else the recorded literal. */
   const keepTemplate = (template: string | undefined, recorded: string): string =>
-    template !== undefined && resolve(template) === recorded ? template : recorded
+    template !== undefined && resolvesTo(template, recorded, resolve) ? template : recorded
   const lookup = (key: string) => {
     const reference = `{{${key}}}`
     const value = resolve(reference)
@@ -187,7 +205,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   const resolveUrl = (template: string): string =>
     urlIsMasked ? redactSharedUrl(resolve(template), secretVariableValues([template], lookup, input.isSecretKey)) : resolve(template)
   const keepUrlTemplate = (template: string | undefined, recorded: string): string =>
-    template !== undefined && resolveUrl(template) === recorded ? template : recorded
+    template !== undefined && resolvesTo(template, recorded, resolveUrl) ? template : recorded
 
   /** Recorded values the tab keeps instead of restoring, with why. */
   const kept: KeptHiddenValue[] = []
@@ -344,7 +362,8 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
       // The draft's body also stays when masking what it sends gives the recorded body: only its
       // credentials were masked (HIST-MASK-REQ).
       const sameOnceMasked = !!current.body && holdsMaskedValue(recordedBody) &&
-        redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup, input.isSecretKey)) === recordedBody
+        resolvesTo(current.body, recordedBody, (template) =>
+          redactSharedRequestBody(resolve(template), secretVariableValues([current.body], lookup, input.isSecretKey)) ?? '')
       if (sameOnceMasked) kept.push({ location: 'body', name: '', keptBy: 'own-value' })
       body = sameOnceMasked ? current.body : keepTemplate(current.body, recordedBody)
     }

@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useUpdateAuthLogin } from '@/features/projects/queries/useAuthAreas'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useAllVariableSuggestions, withoutBuiltins } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import { migrateAuthConfig } from '@/lib/authInjector'
@@ -190,7 +190,7 @@ export function LoginAuthEditor({ project, login, canEdit, isDefaultLogin, focus
               placeholder="api_key"
               value={config.keyVariable ?? ''}
               onChange={(v) => patch({ keyVariable: v || undefined })}
-              suggestions={suggestions}
+              suggestions={withoutBuiltins(suggestions)}
               aria-label="API key variable name"
             />
           </div>

@@ -9,7 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { VariableInput } from '@/features/request/components/VariableInput'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useAllVariableSuggestions, useStoredVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
@@ -135,7 +135,7 @@ function GlobalTab({ filter, onClearFilter }: { filter: string; onClearFilter: (
 
   const { data: globals = [], isLoading } = useGlobalVariableList()
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
-  const variableSuggestions = useAllVariableSuggestions()
+  const variableSuggestions = useStoredVariableSuggestions()
   const isSecretKey = useSecretKeyTest(selectedProjectId)
   const { variables: overridable, isLoading: overridableLoading } = useOverridableVariables(selectedProjectId)
 
@@ -388,7 +388,7 @@ function VariableOverridesSection({
   focusedOverride: { id: string; n: number } | null
   onRequestFocus: (key: string, environmentId: string | null) => void
 }) {
-  const variableSuggestions = useAllVariableSuggestions()
+  const variableSuggestions = useStoredVariableSuggestions()
   const isSecretKey = useSecretKeyTest(projectId)
   const { data: environments = [] } = useEnvironmentList(projectId)
   // A new override applies in the environment you have selected, like the `{{variable}}` hover field;
@@ -710,7 +710,7 @@ function ProjectVariablesSection({
   actions?: ReactNode
 }) {
   const { data: projectVars = [], isLoading, isError, isFetching } = useProjectVariableList(projectId)
-  const variableSuggestions = useAllVariableSuggestions()
+  const variableSuggestions = useStoredVariableSuggestions()
   const isSecretKey = useSecretKeyTest(projectId)
   const create = useCreateProjectVariable(projectId)
   const update = useUpdateProjectVariable(projectId)

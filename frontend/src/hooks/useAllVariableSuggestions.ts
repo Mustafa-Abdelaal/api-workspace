@@ -6,13 +6,14 @@ import { useProjectVariableList } from '@/features/variables/queries/useProjectV
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { usesProjectDefault } from '@/lib/interpolation'
+import { DYNAMIC_VARIABLES } from '@/lib/dynamicVariables'
 
 export interface VariableSuggestion {
   key: string
   value: string
   /** `'workflow'` is a name an earlier Workflow step extracts (WF-06) — only Workflow step
    * fields ever offer it; this hook never returns one. */
-  scope: 'workflow' | 'session' | 'override' | 'env' | 'project' | 'global'
+  scope: 'workflow' | 'session' | 'override' | 'env' | 'project' | 'global' | 'builtin'
   /** Whether the value is masked wherever suggestions show it (the Secret switch, else the name
    *  guess — `useSecretKeyTest`). Absent on a hand-made suggestion: `isSecretSuggestion` then guesses. */
   secret?: boolean
@@ -21,10 +22,24 @@ export interface VariableSuggestion {
   pendingStep?: number
 }
 
+/** The built-in dynamic variables as suggestions: the last group of every `{{` popup. The value is
+ * a hint, not what gets sent. Their names are reserved, so a list that appends these leaves out any
+ * stored variable of the same name. */
+export const BUILTIN_SUGGESTIONS: readonly VariableSuggestion[] = DYNAMIC_VARIABLES.map(
+  (v) => ({ key: v.name, value: v.hint, scope: 'builtin', secret: false }),
+)
+
+/** For a field that holds a stored value or a variable's name: a built-in is only filled in when a
+ * request is built from a template, so those fields never offer one. */
+export function withoutBuiltins(suggestions: VariableSuggestion[]): VariableSuggestion[] {
+  return suggestions.filter((s) => s.scope !== 'builtin')
+}
+
 /**
  * Returns all defined variables across every scope, deduplicated by key.
  * Resolution order (highest priority first): session → your overrides → env → project → global.
- * Each key appears only once — the entry from the winning scope.
+ * Each key appears only once — the entry from the winning scope. The four built-in dynamic
+ * variables (`$guid`, …) are appended last with scope `'builtin'`.
  *
  * `projectId` should be passed explicitly by any surface tied to a specific open request tab
  * (e.g. `RequestPanel`'s children) rather than relying on the default — tabs persist across
@@ -50,7 +65,8 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
   const isSecret = useSecretKeyTest(resolvedProjectId)
 
   return useMemo(() => {
-    const seen = new Set<string>()
+    // Seeded with the reserved names: an earlier Postman import left empty `$guid`-style variables.
+    const seen = new Set<string>(BUILTIN_SUGGESTIONS.map((s) => s.key))
     const suggestions: VariableSuggestion[] = []
 
     for (const [key, value] of Object.entries(sessionOverrides)) {
@@ -92,6 +108,12 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       suggestions.push({ key: k, value: v.value ?? '', scope: 'global', secret: isSecret(k) })
     }
 
-    return suggestions
+    return [...suggestions, ...BUILTIN_SUGGESTIONS]
   }, [sessionOverrides, overrideRows, globalVariables, projectVars, envVars, isSecret])
+}
+
+/** {@link useAllVariableSuggestions} without the built-ins — see {@link withoutBuiltins}. */
+export function useStoredVariableSuggestions(projectId?: string): VariableSuggestion[] {
+  const suggestions = useAllVariableSuggestions(projectId)
+  return useMemo(() => withoutBuiltins(suggestions), [suggestions])
 }

@@ -567,3 +567,51 @@ describe('buildHistoryRestore — a Binary recording', () => {
     expect(buildHistoryRestore(makeInput({ entry }, { headers: own })).headers.map((h) => h.id)).toEqual(['h1', expect.any(String)])
   })
 })
+
+describe('buildHistoryRestore — built-in dynamic variables', () => {
+  const sentId = '3f2c9a10-1b2c-4d3e-8f90-a1b2c3d4e5f6'
+
+  it('keeps the template in the path, path param, query, header and body row', () => {
+    const entry = makeEntry({
+      url: `https://api.example.com/v1/orders/${sentId}/lines/${sentId}?trace=${sentId}`,
+      headers: { 'X-Request-Id': sentId },
+      body: JSON.stringify({ email: 'k8x2m4q9ab@example.com', ref: `order-${sentId}` }),
+    })
+    const restore = buildHistoryRestore(makeInput(
+      { entry, pathTemplates: ['/orders/{{$guid}}/lines/:lineId'] },
+      {
+        pathParams: { lineId: '{{$guid}}' },
+        queryParams: [{ key: 'trace', value: '{{$guid}}', enabled: true }],
+        headers: [{ id: 'h1', key: 'X-Request-Id', value: '{{ $guid }}', enabled: true }],
+        bodyMode: 'form',
+        formRows: [
+          { id: 'r1', key: 'email', value: '{{$randomEmail}}', enabled: true },
+          { id: 'r2', key: 'ref', value: 'order-{{$guid}}', enabled: true },
+        ],
+      },
+    ))
+
+    expect(restore.pathMatched).toBe(true)
+    expect(restore.pathVariablesChanged).toBe(false)
+    expect(restore.url).toBe('/orders/{{$guid}}/lines/:lineId?trace={{$guid}}')
+    expect(restore.pathParams).toEqual({ lineId: '{{$guid}}' })
+    expect(restore.headers.map((h) => h.value)).toEqual(['{{ $guid }}'])
+    expect(restore.formRows.map((r) => r.value)).toEqual(['{{$randomEmail}}', 'order-{{$guid}}'])
+  })
+
+  it('keeps a Raw body with a bare number built-in, also once its credential was masked', () => {
+    const plain = '{"at": {{$timestamp}}, "n": {{$randomInt}}}'
+    const plainEntry = makeEntry({ body: '{"at": 1794000000, "n": 7}' })
+    expect(buildHistoryRestore(makeInput({ entry: plainEntry }, { body: plain })).body).toBe(plain)
+
+    const login = '{"password": "{{token}}", "id": "{{$guid}}"}'
+    const maskedEntry = makeEntry({ body: `{"password": "[redacted]", "id": "${sentId}"}` })
+    expect(buildHistoryRestore(makeInput({ entry: maskedEntry }, { body: login })).body).toBe(login)
+  })
+
+  it('takes the recorded value when it is not one the built-in could have made', () => {
+    const entry = makeEntry({ headers: { 'X-Request-Id': 'typed-by-hand' } })
+    const headers = [{ id: 'h1', key: 'X-Request-Id', value: '{{$guid}}', enabled: true }]
+    expect(buildHistoryRestore(makeInput({ entry }, { headers })).headers[0].value).toBe('typed-by-hand')
+  })
+})

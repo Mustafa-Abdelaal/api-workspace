@@ -129,6 +129,37 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[1].threads.every((t) => t.status === 'success' && t.responseStatus === 201)).toBe(true)
   })
 
+  it('gives each thread its own built-in values, and records every one it sent as a credential', async () => {
+    const urls: string[] = []
+    const tokens: string[] = []
+    server.use(
+      http.get(STEP_ONE_URL, ({ request }) => {
+        urls.push(request.url)
+        tokens.push((request.headers.get('Authorization') ?? '').replace('Bearer ', ''))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    const dynamicSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{
+        ...suite.steps[0],
+        url: `${STEP_ONE_URL}?id={{$guid}}`,
+        auth_type: 'bearer',
+        auth_config: { type: 'bearer', token: '{{$guid}}' },
+      }],
+    }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(dynamicSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(urls).toHaveLength(2)
+    expect(urls[0]).not.toBe(urls[1])
+    expect(tokens[0]).not.toBe(tokens[1])
+    expect(result.current.run?.sentCredentials).toEqual(expect.arrayContaining(tokens))
+  })
+
   // P0 regression — a custom-mode step's scheme-less url (e.g. typed as a bare path,
   // or a host with no protocol) must be combined with the project's base URL the same
   // way the single-request builder (useExecuteRequest.ts) does, instead of reaching

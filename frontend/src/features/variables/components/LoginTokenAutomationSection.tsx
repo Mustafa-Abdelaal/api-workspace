@@ -9,7 +9,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useUpdateAuthLogin } from '@/features/projects/queries/useAuthAreas'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useAllVariableSuggestions, withoutBuiltins } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { TokenPathPicker } from '@/features/variables/components/TokenPathPicker'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
@@ -418,7 +418,7 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
             placeholder={savedTokenKey}
             value={form.token_variable_key}
             onChange={(v) => patch({ token_variable_key: v })}
-            suggestions={suggestions}
+            suggestions={withoutBuiltins(suggestions)}
             aria-label="Token variable key"
           />
         </div>

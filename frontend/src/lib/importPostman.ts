@@ -35,6 +35,7 @@ import type { EndpointChainRule } from '@/types/chain'
 import { rulesFromPostmanScript } from '@/lib/postmanScriptRules'
 import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
+import { isDynamicVariable } from '@/lib/dynamicVariables'
 import type { FormBodyRow } from '@/types/request'
 import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 
@@ -1196,13 +1197,13 @@ function disabledVariableChanges(owner: string, keys: (string | undefined)[]): I
   return [{ group: 'dropped', what: IMPORT_CHANGE_TEXT.disabledVariables, subject: withFields(owner, named), endpointId: null, folderId: null }]
 }
 
-/** The requests using Postman's generated values (`{{$guid}}`): nothing generates them here, so each
- *  imports as a variable with no value. */
+/** The requests using Postman's generated values that nothing generates here (`{{$randomFirstName}}`): each
+ *  imports as a variable with no value. The built-in four keep working, so they are not listed. */
 function generatedValueChanges(endpoints: ImportPlanEndpoint[], collectionAuth: AuthConfig | undefined): ImportPlanChange[] {
   return endpoints.flatMap((ep): ImportPlanChange[] => {
     const texts = [...endpointTexts(ep), ...(ep.inheritsCollectionAuth ? authTexts(collectionAuth) : [])]
     const tokens = texts.flatMap((text) => parseVariableChips(text))
-      .flatMap((part) => (part.type === 'var' && part.key.startsWith('$') ? [`{{${part.key}}}`] : []))
+      .flatMap((part) => (part.type === 'var' && part.key.startsWith('$') && !isDynamicVariable(part.key) ? [`{{${part.key}}}`] : []))
     if (tokens.length === 0) return []
     return [{ group: 'changed', what: IMPORT_CHANGE_TEXT.generatedValues, subject: withFields(ep.name, tokens), endpointId: ep._id, folderId: ep.folderId }]
   })
@@ -1691,7 +1692,7 @@ export function planPlaceholderNames(plan: ImportPlan, newProject: boolean): str
     for (const part of parseVariableChips(text)) {
       if (part.type !== 'var') continue
       const name = part.key
-      if (!name || isReservedBaseUrlKey(name) || name.length > MAX_VARIABLE_KEY_LENGTH) continue
+      if (!name || isReservedBaseUrlKey(name) || isDynamicVariable(name) || name.length > MAX_VARIABLE_KEY_LENGTH) continue
       if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
     }
   }

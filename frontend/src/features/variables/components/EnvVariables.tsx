@@ -5,7 +5,7 @@ import { useUIStore } from '@/lib/store'
 import { isBaseUrlNearMiss, isReservedBaseUrlKey, usesProjectDefault } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useStoredVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { rowSecret } from '@/lib/secretVariables'
@@ -199,7 +199,7 @@ export function EnvVariables({ env, canEdit, prefill, filter = '' }: {
     offersOverride && (
       <OverrideRowAction variableKey={key} envId={envId} envName={env.name} overrides={overrides} onCreate={createOwnValue} />
     )
-  const variableSuggestions = useAllVariableSuggestions()
+  const variableSuggestions = useStoredVariableSuggestions()
   const isSecretKey = useSecretKeyTest(selectedProjectId, vars)
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)

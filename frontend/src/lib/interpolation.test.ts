@@ -347,3 +347,32 @@ describe('buildEnvironmentScope', () => {
     expect(buildEnvironmentScope([{ key: 'token', value: null }], [{ key: ' token ', value: 'p' }])).toEqual({})
   })
 })
+
+describe('interpolate: built-in dynamic variables', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+  it('resolves a built-in name with no scopes at all', () => {
+    expect(interpolate('{{$guid}}', [])).toMatch(UUID)
+    expect(interpolate('{{$timestamp}}', [])).toMatch(/^\d+$/)
+    expect(interpolate('{{$randomInt}}', [])).toMatch(/^\d+$/)
+    expect(interpolate('{{$randomEmail}}', [])).toMatch(/@example\.com$/)
+  })
+
+  it('gives a new value on each call and for each occurrence', () => {
+    expect(interpolate('{{$guid}}', [])).not.toBe(interpolate('{{$guid}}', []))
+    const [a, b] = interpolate('{{$guid}}|{{ $guid }}', []).split('|')
+    expect(a).toMatch(UUID)
+    expect(b).toMatch(UUID)
+    expect(a).not.toBe(b)
+  })
+
+  it('leaves other keys alone, including an unknown $name', () => {
+    expect(interpolate('{{host}}/{{$guid}}/{{$unknown}}', [{ host: 'h' }])).toMatch(
+      /^h\/[0-9a-f-]{36}\/\{\{\$unknown}}$/,
+    )
+  })
+
+  it('is not shadowed by a scope that holds the same name', () => {
+    expect(interpolate('{{$guid}}', [{ $guid: '' }, { $guid: 'fixed' }])).toMatch(UUID)
+  })
+})

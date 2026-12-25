@@ -47,7 +47,7 @@ import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
 import { binaryRowOf, missingFileMessage, newBinaryRow, recordedBinaryBody, recordedMultipartBody } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
-import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
+import type { EnvironmentVariable, VariableOverride, ProjectVariable } from '@/types/variable'
 import { parseJsonExact } from '@/lib/parseJsonExact'
 
 // First scope in the array wins — mirrors buildRequest's own [session, overrides, env,
@@ -76,6 +76,10 @@ const EMPTY_FORM_ROWS: FormBodyRow[] = []
 const EMPTY_MULTIPART_ROWS: MultipartRow[] = []
 const EMPTY_DISABLED_HEADERS: string[] = []
 const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
+// Stable while a list is not loaded (or no environment is selected): a new `[]` per render would
+// rebuild the preview, and give a built-in (`{{$guid}}`, …) a new value, on every render.
+const NO_PROJECT_VARS: ProjectVariable[] = []
+const NO_ENV_VARS: EnvironmentVariable[] = []
 const NO_REPLACED = { headerIds: [] as string[], headerNames: [] as string[], queryNames: [] as string[] }
 
 /** What one way of sending uses: whether the Base URL applies, whether auth is sent at all (`authOff`: the Base URL
@@ -211,9 +215,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 
   // Server state — TanStack Query is the source of truth for project and env vars
-  const { data: projectVarRows = [], isSuccess: projectVarsLoaded } = useProjectVariableList(selectedProjectId)
-  const { data: envVarRows = [], isSuccess: envVarsLoaded } = useEnvironmentVariableList(activeEnvironmentId)
-  const { data: allProjectDefaultHeaders = [], isSuccess: defaultHeadersLoaded } = useProjectDefaultHeaders(selectedProjectId ?? '')
+  const { data: projectVarRows = NO_PROJECT_VARS, isSuccess: projectVarsLoaded } = useProjectVariableList(selectedProjectId)
+  const { data: envVarRows = NO_ENV_VARS, isSuccess: envVarsLoaded } = useEnvironmentVariableList(activeEnvironmentId)
+  const { data: allProjectDefaultHeaders = NO_DEFAULT_HEADERS, isSuccess: defaultHeadersLoaded } = useProjectDefaultHeaders(selectedProjectId ?? '')
   // As recorded, the project's default headers are not added: the recorded headers already hold what they added.
   const projectDefaultHeaders = useMemo(() => (isReplay && !useCurrent ? NO_DEFAULT_HEADERS : allProjectDefaultHeaders), [isReplay, useCurrent, allProjectDefaultHeaders])
   const { globalScope, overrideScope, overrideRows } = usePersonalVariableScopes(selectedProjectId, targetEnvironmentId)

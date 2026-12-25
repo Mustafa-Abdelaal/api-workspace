@@ -1,6 +1,9 @@
+import { generateDynamicValue } from './dynamicVariables'
+
 /**
  * Replaces `{{key}}` markers in `template` using first-match resolution across
- * the provided scopes (index 0 = highest priority).
+ * the provided scopes (index 0 = highest priority). The four built-in dynamic
+ * variables (`{{$guid}}`, …) are answered first and get a new value per marker.
  *
  * Unresolved markers are left in place so developers can see which variables
  * are missing rather than silently sending an empty string.
@@ -14,6 +17,9 @@ export function interpolate(
 ): string {
   return template.replace(/\{\{([^}]+)}}/g, (match, rawKey: string) => {
     const key = rawKey.trim()
+    // Built-in dynamic variables are reserved: a fresh value each time, before any scope.
+    const dynamic = generateDynamicValue(key)
+    if (dynamic !== null) return dynamic
     for (const scope of scopes) {
       if (Object.prototype.hasOwnProperty.call(scope, key)) {
         return scope[key]

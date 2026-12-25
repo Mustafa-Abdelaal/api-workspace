@@ -7,7 +7,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
-import { useAllVariableSuggestions } from './useAllVariableSuggestions'
+import { useAllVariableSuggestions, useStoredVariableSuggestions } from './useAllVariableSuggestions'
 import { environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
 
 const API = 'http://localhost:8000/api'
@@ -30,9 +30,36 @@ describe('useAllVariableSuggestions', () => {
 
   // ── Empty state ────────────────────────────────────────────────────────────
 
-  it('returns empty array when no variables exist in any scope', () => {
+  it('returns only the four built-in variables when no variables exist in any scope', () => {
     const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
-    expect(result.current).toEqual([])
+    expect(result.current.map((s) => s.scope)).toEqual(['builtin', 'builtin', 'builtin', 'builtin'])
+  })
+
+  it('appends the four built-in dynamic variables last, with their hint as the value', async () => {
+    setMockGlobalVariables([{ key: 'host', value: 'h' }])
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(result.current.some((s) => s.key === 'host')).toBe(true))
+    expect(result.current.slice(-4)).toEqual([
+      { key: '$guid', value: 'random UUID', scope: 'builtin', secret: false },
+      { key: '$timestamp', value: 'Unix seconds', scope: 'builtin', secret: false },
+      { key: '$randomInt', value: '0–1000', scope: 'builtin', secret: false },
+      { key: '$randomEmail', value: 'random email', scope: 'builtin', secret: false },
+    ])
+  })
+
+  it('lists a built-in name once, even when a variable of the same name was saved', async () => {
+    setMockGlobalVariables([{ key: '$guid', value: '' }, { key: 'host', value: 'h' }])
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(result.current.some((s) => s.key === 'host')).toBe(true))
+    expect(result.current.filter((s) => s.key === '$guid')).toEqual([
+      { key: '$guid', value: 'random UUID', scope: 'builtin', secret: false },
+    ])
+  })
+
+  it('offers no built-in to a field that holds a stored value or a variable name', async () => {
+    setMockGlobalVariables([{ key: 'host', value: 'h' }])
+    const { result } = renderHookWithProviders(() => useStoredVariableSuggestions())
+    await waitFor(() => expect(result.current.map((s) => s.key)).toEqual(['host']))
   })
 
   // ── Global variables ───────────────────────────────────────────────────────
@@ -73,7 +100,7 @@ describe('useAllVariableSuggestions', () => {
     setMockGlobalVariables([{ key: '  ', value: 'ignored' }])
     const { result, queryClient } = renderHookWithProviders(() => useAllVariableSuggestions())
     await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
-    expect(result.current).toHaveLength(0)
+    expect(result.current.filter((s) => s.scope !== 'builtin')).toHaveLength(0)
   })
 
   // ── Session overrides ──────────────────────────────────────────────────────

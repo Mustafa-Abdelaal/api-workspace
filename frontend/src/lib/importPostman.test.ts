@@ -3249,6 +3249,22 @@ describe('planPlaceholderNames', () => {
     expect(planPlaceholderNames(plan, false)).toEqual([])
   })
 
+  it('leaves out the four built-in dynamic variables, so an import never seeds them as empty variables', () => {
+    const plan = buildImportPlan(makeCollection({
+      item: [{
+        name: 'Dynamic',
+        request: {
+          method: 'POST',
+          url: { raw: '/users/{{$guid}}?at={{$timestamp}}', query: [{ key: 'at', value: '{{$timestamp}}' }] },
+          header: [{ key: 'X-Id', value: '{{$randomInt}}' }],
+          body: { mode: 'raw', raw: '{"email":"{{$randomEmail}}","tenant":"{{tenant}}"}' },
+        },
+      }],
+    }), null)
+
+    expect(planPlaceholderNames(plan, false)).toEqual(['tenant'])
+  })
+
   it('leaves out baseUrl, blank and over-long names, and counts names differing only in case once', () => {
     const long = 'a'.repeat(256)
     const plan = buildImportPlan(makeCollection({
@@ -4082,7 +4098,7 @@ describe('buildImportPlan — turned-off variables and generated values', () => 
     expect(buildImportPlan(null, files).changes).toEqual([entry('Staging (token)'), entry('Globals (region)')])
   })
 
-  it('names each request that uses a generated value', () => {
+  it('names each request that uses a generated value nothing here generates', () => {
     const col = makeCollection({
       item: [
         {
@@ -4090,8 +4106,8 @@ describe('buildImportPlan — turned-off variables and generated values', () => 
           request: {
             method: 'POST',
             url: { raw: '/orders?at={{$timestamp}}', query: [{ key: 'at', value: '{{$timestamp}}' }] },
-            header: [{ key: 'X-Id', value: '{{$guid}}' }],
-            body: { mode: 'raw', raw: '{"id":"{{$guid}}","who":"{{user}}"}' },
+            header: [{ key: 'X-Id', value: '{{$randomFirstName}}' }],
+            body: { mode: 'raw', raw: '{"id":"{{$randomUUID}}","who":"{{user}}"}' },
           },
         },
         { name: 'List', request: { method: 'GET', url: { raw: '/orders/{{user}}' } } },
@@ -4101,7 +4117,7 @@ describe('buildImportPlan — turned-off variables and generated values', () => 
     expect(plan.changes).toEqual([{
       group: 'changed',
       what: IMPORT_CHANGE_TEXT.generatedValues,
-      subject: 'Create ({{$guid}}, {{$timestamp}})',
+      subject: 'Create ({{$randomUUID}}, {{$randomFirstName}})',
       endpointId: plan.endpoints[0]._id,
       folderId: null,
     }])

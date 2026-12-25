@@ -16,9 +16,10 @@ const SCOPE_LABELS: Record<VariableSuggestion['scope'], string> = {
   env: 'Environment',
   project: 'Project',
   global: 'Global',
+  builtin: 'Built-in',
 }
 
-const SCOPE_ORDER: VariableSuggestion['scope'][] = ['workflow', 'session', 'override', 'env', 'project', 'global']
+const SCOPE_ORDER: VariableSuggestion['scope'][] = ['workflow', 'session', 'override', 'env', 'project', 'global', 'builtin']
 
 // ── Autocomplete helpers ──────────────────────────────────────────────────────
 
@@ -144,6 +145,10 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
 
     const flatItems = groups.flatMap((g) => g.items)
 
+    // The built-ins are always there, so "none of your own yet" can't be read off an empty list.
+    const noOwnVariables = suggestions.every((s) => s.scope === 'builtin')
+    const showNoneYet = noOwnVariables && (query.trim() === '' || flatItems.length === 0)
+
     // Combobox wiring (A11Y-06), as in EndpointPicker: the input owns focus and points at
     // the highlighted option with aria-activedescendant, so a screen reader announces it.
     const listboxId = useId()
@@ -262,9 +267,9 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
               className="z-50 bg-popover border border-border rounded-md shadow-lg py-1 max-h-52 overflow-y-auto"
               onPointerDown={(e) => e.preventDefault()}
             >
-              {flatItems.length === 0 && (
+              {(showNoneYet || flatItems.length === 0) && (
                 <div className="px-3 py-2 text-xs text-muted-foreground max-w-[280px]">
-                  {suggestions.length === 0
+                  {showNoneYet
                     ? 'No variables defined yet. Add one in the Variables panel (braces icon in the top bar).'
                     : `No variables match "${query}".`}
                 </div>
