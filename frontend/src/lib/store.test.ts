@@ -471,7 +471,7 @@ describe('useUIStore.replaceDraft', () => {
     expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
 
-  it('keeps the wait set on the Settings tab, for a plain and a Form-data body', () => {
+  it('keeps the wait set on the Settings tab, for a plain, Form-data and Binary body', () => {
     useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
     useUIStore.getState().setDraftWaitSeconds('tab-1', 90)
 
@@ -480,6 +480,10 @@ describe('useUIStore.replaceDraft', () => {
 
     useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/form', headers: [], body: '[]', multipart: [] })
     expect(useUIStore.getState().requestDrafts['tab-1']).toMatchObject({ url: '/form', waitSeconds: 90 })
+
+    const binary = { id: 'bin-1', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'a.csv' }
+    useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/bin', headers: [], body: '', binary })
+    expect(useUIStore.getState().requestDrafts['tab-1']).toMatchObject({ url: '/bin', waitSeconds: 90 })
   })
 
   it('opens a Binary body in Binary, keeping the Form-data rows beside it and clearing Fields rows', () => {
@@ -504,6 +508,41 @@ describe('useUIStore.replaceDraft', () => {
     expect(state.formRows['tab-1']).toHaveLength(0)
     expect(state.urlencodedRows['tab-1']).toHaveLength(0)
     expect(state.requestDrafts['tab-1']).not.toHaveProperty('binary')
+    expect(state.requestDrafts['tab-1'].body).toBe('')
+  })
+
+  it('keeps the tab\'s Binary row, and so its picked file, when the pasted command names the same file', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/upload' })
+    const picked = { id: 'bin-0', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'books.csv', fileSize: 2048 }
+    useUIStore.setState({ multipartRows: { 'tab-1': [picked] }, bodyModes: { 'tab-1': 'binary' } })
+    const pasted = { id: 'bin-1', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'books.csv' }
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/upload',
+      headers: [],
+      body: '{"file_name":"books.csv"}',
+      binary: pasted,
+    })
+
+    expect(useUIStore.getState().multipartRows['tab-1']).toEqual([picked])
+  })
+
+  it('replaces the tab\'s Binary row when the pasted command names a different file', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/upload' })
+    const picked = { id: 'bin-0', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'books.csv' }
+    useUIStore.setState({ multipartRows: { 'tab-1': [picked] }, bodyModes: { 'tab-1': 'binary' } })
+    const pasted = { id: 'bin-1', key: '', value: '', enabled: true, kind: 'binary' as const, fileName: 'other.csv' }
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/upload',
+      headers: [],
+      body: '{"file_name":"other.csv"}',
+      binary: pasted,
+    })
+
+    expect(useUIStore.getState().multipartRows['tab-1']).toEqual([pasted])
   })
 })
 

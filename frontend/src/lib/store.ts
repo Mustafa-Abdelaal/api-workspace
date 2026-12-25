@@ -2322,11 +2322,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const draft = { waitSeconds: requestDrafts[tabId]?.waitSeconds, ...replacement }
 
     if (binary) {
+      // A picked file is stored by the Binary row's id, so a pasted command naming the same file keeps the tab's row.
+      const current = (multipartRows[tabId] ?? []).find((r) => r.kind === 'binary')
+      const nextBinary = current && binary.fileName && current.fileName === binary.fileName ? current : binary
       // The Form-data rows stay beside the Binary row, as when the user switches the body to Binary.
       set((s) => ({
-        requestDrafts: { ...s.requestDrafts, [tabId]: draft },
+        // The row holds the file; the stored `{"file_name":…}` text would show up as a field in Fields.
+        requestDrafts: { ...s.requestDrafts, [tabId]: { ...draft, body: '' } },
         bodyModes: { ...bodyModes, [tabId]: 'binary' },
-        multipartRows: { ...multipartRows, [tabId]: [...(multipartRows[tabId] ?? []).filter((r) => r.kind !== 'binary'), binary] },
+        multipartRows: { ...multipartRows, [tabId]: [...(multipartRows[tabId] ?? []).filter((r) => r.kind !== 'binary'), nextBinary] },
         formRows: { ...formRows, [tabId]: [] },
         urlencodedRows: { ...urlencodedRows, [tabId]: [] },
       }))

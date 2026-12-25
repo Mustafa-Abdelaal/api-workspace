@@ -25,6 +25,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { dispatch } from '@/lib/requestDispatcher'
 import { multipartParts } from '@/lib/multipartBody'
+import { getPickedFile } from '@/lib/multipartFiles'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
@@ -199,8 +200,9 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
     // are already in place.
     if (!parsed.multipart && !parsed.binary) loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
 
-    // Form-data goes out from the tab's rows, so a file already picked on a matching row is sent;
-    // without one, `dispatch` refuses with "Choose the file again".
+    // Form-data and Binary go out from the tab's rows. The tab is new, so no file is picked on them yet and
+    // `dispatch` refuses a command that names one with "Choose the file again".
+    const binaryRow = parsed.binary ? useUIStore.getState().multipartRows[tabId]?.find((r) => r.kind === 'binary') : undefined
     // As on Send: the boundary is the sender's to write, so a pasted Content-Type doesn't go out with Form-data.
     const sentHeaders = Object.fromEntries(
       Object.entries(parsed.headers).filter(([key]) => !(parsed.multipart && normalizeHeaderKey(key) === 'content-type')),
@@ -211,8 +213,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       headers: sentHeaders,
       body: parsed.multipart || parsed.binary ? null : parsed.body,
       ...(parsed.multipart && { multipart: multipartParts(useUIStore.getState().multipartRows[tabId] ?? []) }),
-      // No file is picked yet, so `dispatch` refuses to send until the user chooses it on the tab.
-      ...(parsed.binary && { binary: { fileId: parsed.binary.id, fileName: parsed.binary.fileName ?? '', size: 0 } }),
+      ...(binaryRow && { binary: { fileId: binaryRow.id, fileName: binaryRow.fileName ?? '', size: getPickedFile(binaryRow.id)?.size ?? 0 } }),
     }
     setIsRunning(true)
     setLastExecutedRequest(tabId, request)
@@ -303,6 +304,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           // loadExampleIntoDraft would otherwise no-op against a draft that doesn't exist yet.
           if (parsed.multipart || parsed.binary) {
             initDraft(endpoint.id, { method, url: path, headers: draftHeaders, body: parsed.body ?? '', bodyMode: parsed.binary ? 'binary' : 'multipart' })
+            // The row, seeded from that body, now holds the file name; the text would show up as a field in Fields.
+            if (parsed.binary) useUIStore.getState().setDraftBody(endpoint.id, '')
           } else {
             initDraft(endpoint.id, { method, url: path, headers: draftHeaders })
             loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')

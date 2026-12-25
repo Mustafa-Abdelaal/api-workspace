@@ -401,6 +401,21 @@ describe('parseCurl', () => {
     expect(parseCurl("curl 'https://api.example.com/u' --data-raw @x")).toMatchObject({ bodyMode: 'raw', body: '@x', binary: null })
   })
 
+  it('makes no Binary body for --data-binary @file with -G, since curl puts it in the URL', () => {
+    const r = parseCurl("curl -G 'https://api.example.com/u' --data-binary @q.txt")
+    expect(r.binary).toBeNull()
+    expect(r.method).toBe('GET')
+  })
+
+  it('names the --data-binary file as skipped when -G or --data-urlencode leaves it out of the body', () => {
+    expect(parseCurl("curl -G 'https://api.example.com/u' --data-binary @q.txt").skippedFiles).toEqual(['q.txt'])
+    const withData = parseCurl("curl 'https://api.example.com/u' --data-binary @q.txt --data-urlencode 'a=1'")
+    expect(withData).toMatchObject({ body: 'a=1', binary: null, skippedFiles: ['q.txt'] })
+    const replaced = parseCurl("curl 'https://api.example.com/u' --data-binary @q.txt -d 'a=1'")
+    expect(replaced).toMatchObject({ body: 'a=1', binary: null, skippedFiles: ['q.txt'] })
+    expect(parseCurl("curl 'https://api.example.com/u' --data-binary @q.txt").skippedFiles).toEqual([])
+  })
+
   it('keeps a pasted Content-Type as a header and an explicit method beside a Binary body', () => {
     const r = parseCurl("curl -X PUT 'https://api.example.com/u' -H 'Content-Type: text/csv' --data-binary @a.csv")
     expect(r.method).toBe('PUT')

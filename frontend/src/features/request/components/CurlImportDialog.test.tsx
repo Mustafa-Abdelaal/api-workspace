@@ -414,6 +414,7 @@ describe('CurlImportDialog', () => {
     expect(JSON.parse(saved!.body!)).toEqual({ file_name: 'books.csv' })
     await waitFor(() => expect(useUIStore.getState().bodyModes[mockCreatedEndpointId]).toBe('binary'))
     expect(useUIStore.getState().multipartRows[mockCreatedEndpointId]).toMatchObject([{ kind: 'binary', fileName: 'books.csv' }])
+    expect(useUIStore.getState().requestDrafts[mockCreatedEndpointId]?.body).toBe('')
   })
 
   it('Run Only opens a --data-binary @file command in the Scratchpad as Binary and asks for the file', async () => {

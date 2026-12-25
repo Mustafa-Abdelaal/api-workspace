@@ -35,7 +35,8 @@ export interface ParsedCurl {
    *  saved form. `null` for any other body. */
   binary: MultipartRow | null
   /** Parts whose text is read from a file (`-F name=<path`, `--data-urlencode name@path`) — dropped
-   *  from the body; the field names are kept so the preview can name what was skipped. */
+   *  from the body; the field names are kept so the preview can name what was skipped. A
+   *  `--data-binary @file` that can't be the body (`-G`, other data beside it) is listed by file name. */
   skippedFiles: string[]
 }
 
@@ -83,6 +84,8 @@ export function parseCurl(input: string): ParsedCurl {
       tok === '--data-ascii' ||
       tok === '--data-binary'
     ) {
+      // A later data flag replaces an earlier file body; name the file rather than drop it silently.
+      if (binaryFileName !== null) skippedFiles.push(binaryFileName)
       body = tokens[++i] ?? null
       // Only `--data-binary @file` names a file (`@-` is stdin, so it stays text); `-d @file` stays text.
       const fileName = tok === '--data-binary' && body?.startsWith('@') && body !== '@-' ? fileBaseName(body.slice(1)) : ''
@@ -162,9 +165,10 @@ export function parseCurl(input: string): ParsedCurl {
   // curl refuses data flags beside form parts, so a Form-data body is the parts alone.
   if (isMultipart) body = serializeMultipartRows(multipartRows)
 
-  // curl refuses a file body beside form parts; a later data flag replaced it (cleared above).
-  const binary = binaryFileName !== null && body === null && !isMultipart ? newBinaryRow(binaryFileName) : null
+  // curl refuses a file body beside form parts; a later data flag replaced it (cleared above). With -G curl puts the file in the URL, not the body.
+  const binary = binaryFileName !== null && body === null && !isMultipart && !hasGet ? newBinaryRow(binaryFileName) : null
   if (binary) body = serializeBinaryBody([binary])
+  else if (binaryFileName !== null) skippedFiles.push(binaryFileName)
 
   const sentFormBody = formParts.length > 0 || (!hasGet && urlEncodedParts.length > 0)
   if ((sentFormBody || body) && !hasExplicitMethod) {
